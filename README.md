@@ -31,7 +31,7 @@ After installing and launching the app:
 
 1. Upload a fitting dataset whose first four columns contain in vitro time, in vitro response, in vivo time, and in vivo response. (The included `toy-data.xlsx` file can be used as a test.)
 2. Optionally upload an in vitro prediction dataset whose first two columns contain time and response.
-3. Select at least one analysis approach and, for model-based approaches, at least one candidate model.
+3. Select at least one analysis approach and, for model-based approaches, at least one candidate model or Approach 2 model pair.
 4. Review or modify measurement uncertainty (Approach 2 only), preprocessing, performance-metric, cross-validation, diagnostic-plot, and other analysis options as applicable.
 5. Select **Analyze** to process the data and open the results page.
 6. Review the processed data, fitted or mapped relationships, model-comparison and diagnostic results, predictions where applicable, downloadable data, and report outputs.
@@ -40,11 +40,21 @@ To rebuild the example workbook from the app's model functions, run
 `python tools/generate_toy_data.py`. See [toy-data generation](tools/TOY_DATA.md)
 for parameters, noise settings, and alternate output paths.
 
+### Approach 2 model pairs
+
+The existing Standard/Normalized checkboxes select the same model family and variant for both environments, with independently fitted parameters. Expand **Additional model pairs** to choose a separate **In vitro model** and **In vivo model** in each row. The equations and numbers of fitted parameters can differ. Selecting a Normalized variant fixes model-specific response levels; it does not normalize the data.
+
+Use checkboxes, additional pairs, or both. **Selected model pairs** shows exactly which ordered pairs will be analyzed. Complete each added row or remove it. Duplicate pairs are identified and evaluated once; reversed mixed pairs remain distinct. Turning Approach 2 off excludes its selections while retaining them on the page for re-enabling.
+
+Response-value ratios use both fitted curves at the supplied prediction time. Time-constant ratios use both integral time constants in **in vivo / in vitro** order; one global time multiplier does not generally align different curve shapes. Observed-response inverse mapping uses only the fitted in vivo curve and the supplied prediction response. Each method retains its existing availability checks, and successful fits remain reportable when predictions are unavailable.
+
+A compact synthetic example with different model shapes, variants and parameter counts is available in [examples/approach2_model_pairs.py](examples/approach2_model_pairs.py). Run `python -m examples.approach2_model_pairs --output-dir mixed-pair-example` to create its input and numerical-output CSVs. The example demonstrates software behavior; it does not establish IVIVC transferability.
+
 ## Main inputs
 
 - **Fitting dataset:** required time/response columns in the first four positions.
 - **Prediction dataset:** optional in vitro time and response in the first two positions.
-- **Approaches/models:** mathematical methods and candidate functions to evaluate.
+- **Approaches/models:** mathematical methods and candidate functions or explicit Approach 2 pairs to evaluate.
 - **Measurement uncertainty:** optional absolute SD/SEM, supplied as a constant or named column for Approach 2.
 - **Preprocessing:** optional normalization, scaling, and interpolation settings.
 - **Metrics:** goodness-of-fit and model-comparison metrics.
@@ -57,7 +67,7 @@ Use SD for individual observations and SEM for reported means. Replicate counts 
 ## What the app does
 
 - Applies selected normalization and scaling, and uses interpolation where required for paired-data approaches and mappings.
-- Fits user-selected IVIVC approaches and model families to paired in vitro and in vivo data.
+- Fits user-selected IVIVC approaches and model families to paired in vitro and in vivo data, including explicit model pairs for Approach 2.
 - Calculates selected goodness-of-fit, model-comparison, and cross-validation metrics.
 - Generates fitting, comparison, and prediction plots with uncertainty displays where supported.
 - Creates summaries for user-selected approaches or models for downstream review and documentation.
@@ -73,11 +83,13 @@ Use SD for individual observations and SEM for reported means. Replicate counts 
 
 ## Command-line interface
 
-Run `cli.py` from the repository root with the app's Python environment activated. It handles one approach and model per run. For fraction-remaining responses expressed relative to an initial value of 1, an example using `calibration.csv` and `prediction.csv` is:
+Run `cli.py` from the repository root with the app's Python environment activated. It handles one model or one explicit Approach 2 pair per run. For fraction-remaining responses expressed relative to an initial value of 1, an example using `calibration.csv` and `prediction.csv` is:
 
 ```bash
 python cli.py calibration.csv --approach approach2 --model exponential_normalized --metric rmse --metric aicc --prediction prediction.csv --out fits.csv --prediction-out predictions.csv
 ```
+
+For different environment models, replace the model argument with `--model 'exponential_normalized|stretched_exponential'`. The first identifier is in vitro; the second is in vivo. Quote the token so the shell does not interpret `|` as a pipe. Mixed-pair CSV rows retain both model identifiers and, for prediction rows, the method.
 
 Repeat `--metric` for additional scores. Input files or quoted glob patterns are accepted. Excel fitting inputs require `--sheet` with zero-based indices; Excel prediction inputs require `--prediction-sheet` selecting exactly one sheet. Fitting and prediction outputs are separate CSVs; omit either output option to print that result to the terminal.
 

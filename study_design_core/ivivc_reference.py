@@ -59,6 +59,10 @@ def reference_from_ivivc(
     through fitted covariance, and of independent target-input SD/SEM through
     joint time/response draws. No future in vivo measurement noise is added;
     specify that separately with the study's ObservationModel.
+
+    Mixed calibration pairs retain both component identities in
+    ``ivivc_calibration_model_pair`` metadata. Identical pairs retain the
+    existing common ``ivivc_calibration_model`` name and metadata shape.
     """
     if not isinstance(analysis, IVIVCAnalysis):
         raise TypeError('analysis must be an IVIVCAnalysis.')
@@ -172,4 +176,10 @@ def reference_from_ivivc(
         },
         'ivivc_required_times': None if required is None else required.copy(),
     }
+    pair = fit.model_pair
+    if pair is not None and not pair.is_same_model:
+        reference.metadata['ivivc_calibration_model_pair'] = {
+            'in_vitro_model': pair.in_vitro_model,
+            'in_vivo_model': pair.in_vivo_model,
+        }
     return reference

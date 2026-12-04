@@ -35,3 +35,33 @@ These cover parameter-only percentile propagation, non-unit ratio scaling,
 pointwise validity, denominator safeguards, reproducibility, response-unit
 invariance, and fidelity of plots/downloads/reports. They do not establish
 frequentist coverage of the local parameter approximation on real datasets.
+
+## Approach 2 model pairs
+
+Run the focused integration check with the app requirements and pytest installed:
+
+```bash
+python -m pytest -q tests/test_model_pair_integration.py
+```
+
+This checks public-core predictions and the example's CSV/JSON outputs. The
+request-to-report check also exercises pair-row submission, comparisons and
+selected Word/Excel outputs; it skips when the full web/report runtime is unavailable.
+
+For the complete model-pair regression group and browser selection/download checks:
+
+```bash
+python -m pytest -q tests/test_model_pair_*.py
+node tests/test_model_pair_editor.cjs
+node tests/test_model_pair_downloads.cjs
+```
+
+The runnable synthetic example uses different model shapes and parameter counts:
+
+```bash
+python -m examples.approach2_model_pairs --output-dir mixed-pair-example
+```
+
+It writes calibration and prediction inputs, fitted parameters, method-specific
+outputs and a numerical summary. These checks demonstrate software behavior;
+they do not establish interval coverage or the credibility of a particular IVIVC.

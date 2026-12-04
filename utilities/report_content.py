@@ -13,7 +13,11 @@ import numpy as np
 
 from metrics import metrics
 from utilities.descriptions import CV_SCHEME_LABELS, PREPROCESSING_DESCRIPTIONS
-from utilities.prediction_validity import tau_estimate_is_available, tau_uncertainty_is_available
+from utilities.model_display import describe_model_selection
+from utilities.prediction_validity import (
+    describe_tau_prediction_skip_reason, tau_estimate_is_available,
+    tau_uncertainty_is_available,
+)
 
 
 REPORT_DETAIL_FIELDS = (
@@ -428,8 +432,32 @@ def _stats_rows(stats, selected_metrics, finite_scores=None, fit_cv_ratios=None,
 
 
 def _model_label(key, registry):
-    approach, _, model = key.partition(':')
-    return approach, registry.get(model, {}).get('display_name', model) if model else 'Direct mapping'
+    display = describe_model_selection(key, registry)
+    return display['approach_id'], display['label'] if ':' in key else 'Direct mapping'
+
+
+def _prediction_token(option):
+    """Use the ordered pair token, retaining legacy single-model options."""
+    return option.get('model_token') or option.get('model_name') or option['model_key'].partition(':')[2]
+
+
+def _model_definition_sections(model, parameters, latex, variables, label=None):
+    """Describe one environment's fitted model without evaluating it."""
+    sections = [_heading(label, 2)] if label else []
+    sections.append({'type': 'equation', 'latex': latex, 'text': latex})
+    if model.get('description'):
+        sections.append(_paragraph(model['description']))
+    sections.append(_paragraph(variables))
+    if (model.get('fit_kwargs') or {}).get('bounds') is not None:
+        bounds = model['fit_kwargs']['bounds']
+        names = list(parameters)
+        lower = np.broadcast_to(np.asarray(bounds[0], dtype=float), (len(names),))
+        upper = np.broadcast_to(np.asarray(bounds[1], dtype=float), (len(names),))
+        title = label + ' parameter fitting constraints' if label else 'Parameter fitting constraints'
+        sections.append(_table(title, ['Parameter', 'Lower bound', 'Upper bound'],
+                               [[name, lo if np.isfinite(lo) else 'Unbounded', hi if np.isfinite(hi) else 'Unbounded']
+                                for name, lo, hi in zip(names, lower, upper)]))
+    return sections
 
 
 def _parameter_table(result, index, metadata, label):
@@ -465,7 +493,7 @@ def _fit_metadata(result, index):
 
 
 def _prediction_records(context, option):
-    approach, model, method = option['approach_id'], option.get('model_name'), option.get('method_id')
+    approach, model, method = option['approach_id'], _prediction_token(option), option.get('method_id')
     predictions = context.get('prediction_results') or {}
     if predictions.get('error'):
         return [], str(predictions['error'])
@@ -515,7 +543,7 @@ def _diagnostic_sections(result, context, option, index, label):
             statuses.append([title, 'Not requested'])
             continue
         plot = _at(result.get(key), index) or {}
-        if plot.get('available') and plot.get('plot'):
+        if plot.get('available', True) and plot.get('plot'):
             statuses.append([title, 'Included'])
             sections.append(_image(prefix + dom_id + suffix, label + ' ' + title, description))
         else:
@@ -530,15 +558,21 @@ def _candidate_sections(context, option):
     results = context.get('results') or {}
     sections = [_heading('Candidate model context', 2)]
     outcomes = []
-    for key in selected:
+    seen_candidates = set()
+    for selection in selected:
+        key = describe_model_selection(selection, registry)['key']
+        if key in seen_candidates:
+            continue
+        seen_candidates.add(key)
         approach, model = _model_label(key, registry)
-        result = results.get(key)
+        result = results.get(selection, results.get(key))
         status = ('Not completed' if result is None else str(result['error']) if result.get('error') else
                   'Mapping completed' if approach == 'approach3' else 'Fit completed')
-        outcomes.append([approach, model, status, 'Reported selection' if key == option['model_key'] else ''])
+        reported_key = describe_model_selection(option['model_key'], registry)['key']
+        outcomes.append([approach, model, status, 'Reported selection' if key == reported_key else ''])
     sections.append(_table('Candidates evaluated in this run', ['Approach', 'Model', 'Outcome', 'Selection'], outcomes))
     panels = (context.get('evidence_tables') or {}).get(option['approach_id'], {})
-    # Prefer joint evidence for Approach 2; never compare unlike approaches.
+    # Prefer the existing summed component criteria for Approach 2.
     panel = panels.get('combined' if option['approach_id'] == 'approach2' else 'fit') or {}
     criteria = panel.get('criteria') or []
     evidence = panel.get('rows') or []
@@ -549,24 +583,37 @@ def _candidate_sections(context, option):
                 rows.append([row.get('model'), criterion.upper(), row.get(criterion), row.get('delta_' + criterion),
                              row.get(criterion + '_weight'), row.get(criterion + '_evidence_ratio')])
         sections.append(_table('Relative evidence within the selected approach', ['Model', 'Criterion', 'Value', 'Delta', 'Weight', 'Evidence ratio'], rows))
-        joint = 'This table combines the in vitro and in vivo evidence. ' if option['approach_id'] == 'approach2' else ''
+        joint = ('Each row identifies one ordered in vitro/in vivo model pair. Combined AIC, AICc, and BIC are sums '
+                 'of the corresponding component-fit criteria; AICc requires both components to be defined. '
+                 'They are not recalculated from pooled observations or a shared parameter count. '
+                 if option['approach_id'] == 'approach2' else '')
         sections.append(_paragraph('These information criteria compare successfully fitted candidates for the same approach and data preparation. '
                                    + joint + 'Lower criterion values indicate stronger relative support within this candidate set; they are not quality grades.'))
+        if option['approach_id'] == 'approach2':
+            sections.append(_paragraph('Pair weights depend on the candidate pairs shown. Calibration-fit evidence and within-environment cross-validation do not establish IVIVC transferability or performance on separate in vivo prediction data.'))
     elif option['approach_id'] != 'approach3':
         # Selected full-fit metrics provide context when no IC comparison exists.
         rows = []
-        for key in selected:
+        seen_components = set()
+        for selection in selected:
+            display = describe_model_selection(selection, registry)
+            key = display['key']
             approach, label = _model_label(key, registry)
-            result = results.get(key) or {}
+            result = results.get(selection, results.get(key)) or {}
             if approach != option['approach_id'] or result.get('error') or 'stats' not in result:
                 continue
             for index, dataset in enumerate(('In vitro', 'In vivo') if approach == 'approach2' else ('Correlation',)):
+                component = display['in_vitro' if index == 0 else 'in_vivo'] if approach == 'approach2' else display
+                identity = (dataset, component['model_name'])
+                if identity in seen_components:
+                    continue
+                seen_components.add(identity)
                 stats = _at(result['stats'], index)
                 if stats is None:
                     continue
                 stats = stats.iloc[0] if hasattr(stats, 'iloc') else stats
                 for metric in context.get('selected_metrics') or []:
-                    rows.append([label, dataset, metrics.get(metric, {}).get('display_name', metric), stats.get(metric)])
+                    rows.append([component['label'], dataset, metrics.get(metric, {}).get('display_name', metric), stats.get(metric)])
         sections.append(_table('Candidate full-fit metrics within the selected approach', ['Model', 'Dataset', 'Metric', 'Full-fit value'], rows))
         sections.append(_paragraph('Relative information-criterion evidence was not available for this selection. Full-fit metrics are shown without an automatic model recommendation.'))
     return sections
@@ -579,6 +626,9 @@ def build_report_sections(context, option):
     if result.get('error'):
         raise ValueError('A report cannot describe a failed fit as a completed model.')
     approach, method = option['approach_id'], option.get('method_id')
+    registry = context.get('models_registry') or {}
+    display = describe_model_selection(option['model_key'], registry)
+    mixed_pair = approach == 'approach2' and display['is_mixed']
     uncertainty_records = _uncertainty_records(context)
     prediction_uncertainty = approach == 'approach2' and 'prediction' in uncertainty_records
     prediction_records, prediction_error = _prediction_records(context, option) if method else ([], None)
@@ -594,6 +644,15 @@ def build_report_sections(context, option):
         ['App version', info.get('version', 'Not recorded')],
         ['Source revision', info.get('revision', 'Not recorded')],
     ] + _source_rows('Calibration', context.get('fitting_source')) + _source_rows('Prediction', context.get('prediction_source'))))
+    if mixed_pair:
+        sections.append(_table('Selected model pair and prediction method', ['Item', 'Value'], [
+            ['Selection key', option['model_key']],
+            ['In vitro model', display['in_vitro']['label']],
+            ['In vitro model key', display['in_vitro']['model_name']],
+            ['In vivo model', display['in_vivo']['label']],
+            ['In vivo model key', display['in_vivo']['model_name']],
+            ['Prediction method', method or 'None (calibration fitting only)'],
+        ]))
 
     sections.append(_heading('Data preparation'))
     raw = context.get('raw_fitting_data') or {}
@@ -658,22 +717,22 @@ def build_report_sections(context, option):
     if approach == 'approach3':
         sections.append(_paragraph('Direct interpolation-based mapping was used. No parametric model, fitted-parameter confidence interval, cross-validation, or grid-search initialization applies.'))
     else:
-        registry = context.get('models_registry') or {}
-        model = registry.get(option.get('model_name'), {})
-        latex = result.get('function') or model.get('latex_equation') or ''
-        sections.append({'type': 'equation', 'latex': latex, 'text': latex})
-        if model.get('description'):
-            sections.append(_paragraph(model['description']))
-        sections.append(_paragraph('Equation variables: x is analyzed in vitro time and y is the corresponding analyzed in vivo time.' if approach == 'approach1' else
-                                   'Equation variables: x is analyzed time and y is analyzed response. The same model family is fitted separately to the in vitro and in vivo calibration series.'))
-        if (model.get('fit_kwargs') or {}).get('bounds') is not None:
-            bounds = model['fit_kwargs']['bounds']
-            names = list((_at(result.get('params'), 0) or {}).keys())
-            lower = np.broadcast_to(np.asarray(bounds[0], dtype=float), (len(names),))
-            upper = np.broadcast_to(np.asarray(bounds[1], dtype=float), (len(names),))
-            sections.append(_table('Parameter fitting constraints', ['Parameter', 'Lower bound', 'Upper bound'],
-                                   [[name, lo if np.isfinite(lo) else 'Unbounded', hi if np.isfinite(hi) else 'Unbounded']
-                                    for name, lo, hi in zip(names, lower, upper)]))
+        if mixed_pair:
+            for index, (source, environment) in enumerate((('in_vitro', 'In vitro'), ('in_vivo', 'In vivo'))):
+                component = display[source]
+                sections.extend(_model_definition_sections(
+                    registry.get(component['model_name'], {}), _at(result.get('params'), index) or {},
+                    component['equation'],
+                    f'Equation variables: x is analyzed time and y is analyzed response for the {environment.lower()} calibration series.',
+                    environment + ': ' + component['label'],
+                ))
+        else:
+            model = registry.get(option.get('model_name'), {})
+            sections.extend(_model_definition_sections(
+                model, _at(result.get('params'), 0) or {}, result.get('function') or model.get('latex_equation') or '',
+                'Equation variables: x is analyzed in vitro time and y is the corresponding analyzed in vivo time.' if approach == 'approach1' else
+                'Equation variables: x is analyzed time and y is analyzed response. The same model family is fitted separately to the in vitro and in vivo calibration series.',
+            ))
         scheme = config.get('cv_scheme', 'shuffle_split')
         settings = [['Cross-validation scheme', CV_SCHEME_LABELS.get(scheme, scheme)]]
         if scheme == 'shuffle_split':
@@ -699,6 +758,10 @@ def build_report_sections(context, option):
 
     if method in _METHODS:
         explanation, formula, uncertainty = _METHODS[method]
+        if mixed_pair and method == 'observed_response_inverse':
+            explanation += (' For this pair, the mapped time uses the fitted in vivo '
+                            + display['in_vivo']['label'] + ' model; the in vitro '
+                            + display['in_vitro']['label'] + ' fit is retained as calibration context.')
         sections.extend([_heading(option.get('method_display') or 'Selected prediction method', 2), _paragraph(explanation), _paragraph(formula)])
 
     sections.extend(_candidate_sections(context, option))
@@ -706,6 +769,8 @@ def build_report_sections(context, option):
     fit_caption = ('Response-aligned analyzed in vitro and in vivo calibration times and their fitted relationship; shading shows the available approximate 95% parameter-uncertainty band.' if approach == 'approach1' else
                    'Independent in vitro and in vivo fits to preprocessed observed time-response points; shading shows available approximate 95% parameter-uncertainty bands.' if approach == 'approach2' else
                    'Deterministic ratios derived from the calibration observations and selected alignment; no statistical uncertainty band is calculated.')
+    if mixed_pair:
+        fit_caption += ' ' + display['label'] + '.'
     for source in option.get('fit_plot_sources') or []:
         sections.append(_image(source['source_id'], source['title'], fit_caption))
     for warning in (result.get('plot') or {}).get('uncertainty_warnings', []):
@@ -726,6 +791,8 @@ def build_report_sections(context, option):
             sections.append(_paragraph('Shading and error bars show uncertainty in fitted or calculated values because the model parameters were estimated from data. They are approximate pointwise 95% parameter-uncertainty intervals, with the selected model, preprocessing, and prediction inputs held fixed. They exclude the additional scatter of future observations, uncertainty about model choice, and errors from an unsuitable model. These are not prediction intervals for future observations or a 95% envelope for the whole curve. Calibration variability still affects fitted covariance. Parameter tables separately report approximate local 95% confidence intervals for individual coefficients; the half-width is the amount added to or subtracted from the estimate.'))
             sections.append(_paragraph('Fitted-curve intervals use 1,000 parameter draws and uncertainty seed 12345, independently of the CV/initialization seeds. Prediction draw counts and seeds are method-specific and recorded with their calculated results. Parameter sets are sampled from the fitted multivariate normal covariance approximation, preserving correlations within each fit; separate fits are sampled independently. Bounds are the pointwise 2.5th and 97.5th percentiles. Central values use fitted parameters. An invalid sampled calculation makes the interval unavailable at that point, except for inverse intervals under the recorded conditional policy; a missing interval does not mean zero uncertainty. Plots, downloads, and reports use the same calculated bounds.'))
         for index, label in enumerate(('In vitro', 'In vivo') if approach == 'approach2' else ('Time correlation',)):
+            if mixed_pair:
+                label += ': ' + display['in_vitro' if index == 0 else 'in_vivo']['label']
             metadata = _fit_metadata(result, index)
             sections.append(_heading(label, 2))
             sections.append(_table(label + ' fitting data and degrees of freedom', ['Quantity', 'Value'], [[key.replace('_', ' '), metadata[key]] for key in ('n_observations', 'n_parameters', 'residual_df')]))
@@ -760,6 +827,8 @@ def build_report_sections(context, option):
         if method == 'tau_ratio':
             rows = []
             for index, label in enumerate(('In vitro', 'In vivo')):
+                if mixed_pair:
+                    label += ': ' + display['in_vitro' if index == 0 else 'in_vivo']['label']
                 value = _at(result.get('tau'), index)
                 metadata = _fit_metadata(result, index)
                 diagnostics = _at(result.get('tau_diagnostics'), index) or {}
@@ -780,9 +849,32 @@ def build_report_sections(context, option):
         sections.append(_heading('Prediction results'))
         if not method:
             prediction_results = context.get('prediction_results') or {}
-            error = prediction_results.get('error') or prediction_results.get(approach, {}).get(option.get('model_name'), {}).get('error')
+            selected_prediction = prediction_results.get(approach, {}).get(_prediction_token(option), {})
+            error = prediction_results.get('error') or selected_prediction.get('error')
             sections.append(_paragraph('A prediction dataset was supplied, but prediction processing failed: ' + str(error) if error else
                                        'A prediction dataset was supplied, but no prediction method is active for this report.'))
+            if mixed_pair and selected_prediction and not error:
+                availability = []
+                for label, plot_key, reason_key in (
+                    ('Response-value ratio rescaling', 'plot', 'plot_value_ratio_note'),
+                    ('Time-constant-ratio rescaling', 'plot_tau', 'plot_tau_skip_reason'),
+                    ('Observed-response inverse mapping', 'plot_inverse_response', 'plot_inverse_response_skip_reason'),
+                ):
+                    tau_reason = (describe_tau_prediction_skip_reason(result.get('tau', []))
+                                  if plot_key == 'plot_tau' else None)
+                    status = ('Available; not selected for this fit-only report'
+                              if selected_prediction.get(plot_key) is not None and tau_reason is None else
+                              selected_prediction.get(reason_key) or tau_reason or 'No prediction output was recorded')
+                    availability.append([label, status])
+                sections.append(_table('Prediction method availability', ['Method', 'Status'], availability))
+                inverse_records = selected_prediction.get('prediction_tables', {}).get('observed_response_inverse') or []
+                if inverse_records and selected_prediction.get('plot_inverse_response') is None:
+                    sections.append(_paragraph('The recorded inverse mapping statuses use the fitted in vivo '
+                                               + display['in_vivo']['label'] + ' model only.'))
+                    sections.append(_table('Observed-response inverse mapping statuses',
+                        ['Row', 'Input time', 'Input response', 'Predicted in vivo time', 'Mapping status', 'Interval status'],
+                        [[index + 1, row.get('in_vitro_time'), row.get('in_vitro_value'), row.get('predicted_in_vivo_time'),
+                          row.get('status'), row.get('interval_status')] for index, row in enumerate(inverse_records)]))
         else:
             if method in _METHODS:
                 sections.append(_paragraph(_method_uncertainty_text(method, prediction_uncertainty, future_prediction)))
@@ -875,7 +967,7 @@ def build_report_sections(context, option):
                     if extra:
                         sections.append(_table('Calculated inverse interval diagnostics', ['Row', 'Calculated lower 95%', 'Calculated upper 95%', 'Valid Monte Carlo draws', 'Requested draws'], extra))
                         sections.append(_paragraph('Finite calculated bounds are retained even when they do not contain the point estimate; such intervals are drawn as separate horizontal segments. Unavailable intervals and failed-draw counts are reported explicitly.'))
-            selected_predictions = (context.get('prediction_results') or {}).get(approach, {}).get(option.get('model_name'), {})
+            selected_predictions = (context.get('prediction_results') or {}).get(approach, {}).get(_prediction_token(option), {})
             if method == 'direct_time_correlation' and selected_predictions.get('plot_note'):
                 sections.append(_paragraph(selected_predictions['plot_note']))
             if method == 'value_ratio' and selected_predictions.get('plot_value_ratio_note'):
@@ -896,6 +988,8 @@ def build_report_sections(context, option):
                 if future_prediction:
                     caption = ('Predicted in vivo responses with combined approximate 95% future-response prediction intervals.' if method == 'value_ratio' else
                                'Predicted in vivo times with their existing horizontal uncertainty intervals and combined approximate 95% future-response intervals vertically.')
+                if mixed_pair:
+                    caption += ' ' + display['label'] + '.'
                 sections.append(_image(source['source_id'], source['title'], caption))
     else:
         sections.append(_paragraph('No prediction dataset was supplied. This report describes calibration fitting or mapping only.'))

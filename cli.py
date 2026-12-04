@@ -17,8 +17,10 @@ from engine import (
     process_predictions,
 )
 from metrics import metrics
-from models import approaches, models
+from models import models
+from ivivc_core.selections import Approach2ModelPair, parse_selection
 from preprocessing import preprocessing_options
+from utilities.model_display import describe_model_selection
 from utilities.uncertainty_inputs import (
     future_uncertainty_from_options, uncertainty_from_options, validate_uncertainty_options,
 )
@@ -128,6 +130,22 @@ def _json_values(value):
     return json.dumps(clean(value), separators=(',', ':'), allow_nan=False)
 
 
+def _selection_key(approach, model):
+    """Validate one explicit selection and preserve canonical legacy keys."""
+    key = f'{approach}:{model}'
+    _, selection = parse_selection(key)
+    return selection.key if isinstance(selection, Approach2ModelPair) else key
+
+
+def _model_pair_columns(model_key):
+    """Add ordered provenance only for mixed pairs; legacy CSV shapes stay fixed."""
+    display = describe_model_selection(model_key, models)
+    if not display['is_mixed']:
+        return {}
+    return {source + '_model': display[source]['model_name']
+            for source in ('in_vitro', 'in_vivo')}
+
+
 def _uncertainty_columns(raw, analyzed, preprocessing_metadata=None):
     """Record supplied and analyzed precision without converting SEM again."""
     row = {'uncertainty_mode': raw.get('mode', 'none') if raw else 'none'}
@@ -207,12 +225,13 @@ def _prediction_rows(data, frame, results, approach, model, base, *, interpolati
     return rows
 
 def rows_from_result(file_path, sheet_idx, sheet_name, model_key, result):
+    pair_columns = _model_pair_columns(model_key)
     base = {
         "file": str(file_path),
         "sheet_index": "" if sheet_idx is None else sheet_idx,
         "sheet_name": "" if sheet_name is None else sheet_name,
         "model_key": model_key,
-    }
+    } | pair_columns
 
     if "error" in result:
         return [base | {"error": result["error"]}]
@@ -223,6 +242,8 @@ def rows_from_result(file_path, sheet_idx, sheet_name, model_key, result):
     if isinstance(stats, list):  # approach2
         for idx, stats_df in enumerate(stats, start=1):
             row = base | {"dataset": idx}
+            if pair_columns:
+                row['component_model'] = pair_columns[('in_vitro_model', 'in_vivo_model')[idx - 1]]
             for k, v in stats_df.iloc[0].items():
                 row[k] = float(v)
             if "tau" in result:
@@ -262,8 +283,8 @@ def run_one_df(file_path, sheet_idx, sheet_name, df, approach, model, metrics,
             "Use approach1 or approach2 for batch summaries."
         )
 
-    if model not in approaches[approach]["models"]:
-        raise ValueError(f"Model {model!r} is not available for {approach}.")
+    model_key = _selection_key(approach, model)
+    model = model_key.partition(':')[2]
 
     options = uncertainty_options or {}
     if uncertainty_options is not None:
@@ -293,8 +314,6 @@ def run_one_df(file_path, sheet_idx, sheet_name, df, approach, model, metrics,
     if supplied_calibration or future_active:
         data, preprocessing_metadata = data
 
-    model_key = f"{approach}:{model}"
-
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=OptimizeWarning)
         warnings.filterwarnings("ignore", category=UndefinedMetricWarning)
@@ -322,6 +341,7 @@ def run_one_df(file_path, sheet_idx, sheet_name, df, approach, model, metrics,
         base = dict(file=str(file_path), sheet_index='' if sheet_idx is None else sheet_idx,
                     sheet_name='' if sheet_name is None else sheet_name, model_key=model_key,
                     prediction_file=str(prediction_file or ''))
+        base.update(_model_pair_columns(model_key))
         if 'error' in result:
             prediction_rows.append(base | {'error': result['error']})
         else:
@@ -355,7 +375,7 @@ def print_results(df: pd.DataFrame):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description='Fit one IVIVC model to calibration files, with optional in vitro prediction data.',
+        description='Fit one IVIVC model or Approach 2 model pair to calibration files, with optional in vitro prediction data.',
         epilog=('Supplied absolute SD/SEM requires Approach 2 and --independent-errors. '
                 'Log10 response scaling (log_y) is unavailable with supplied uncertainty. '
                 'See the user guide for uncertainty interpretation and CLI examples.'),
@@ -370,7 +390,9 @@ def build_parser():
         ),
     )
     parser.add_argument("--approach", required=True, choices=["approach1", "approach2"], help="One approach per run; supplied SD/SEM requires approach2.")
-    parser.add_argument("--model", required=True, choices=sorted(models), help="One model key from the selected approach.")
+    parser.add_argument("--model", required=True,
+                        help="One registered model key, or an Approach 2 pair in in-vitro/in-vivo order, "
+                             "quoted for the shell: 'exponential|stretched_exponential'.")
     parser.add_argument("--metric", dest="metrics", action="append", choices=sorted(metrics), required=True,
                         help="Metric key; repeat --metric for multiple metrics.")
     parser.add_argument(
@@ -428,6 +450,7 @@ def main():
     if args.prediction_out and not args.prediction:
         parser.error('--prediction-out requires --prediction.')
     try:
+        args.model = _selection_key(args.approach, args.model).partition(':')[2]
         validate_uncertainty_options(vars(args), [args.approach], args.scalings,
                                      has_prediction=bool(args.prediction))
         prediction_frame = None
@@ -436,7 +459,7 @@ def main():
             if len(prediction_frames) != 1:
                 raise ValueError('Select exactly one prediction worksheet with --prediction-sheet.')
             prediction_frame = prediction_frames[0][2]
-    except (ValueError, TypeError, OSError) as exc:
+    except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.error(str(exc))
     analysis_config = build_analysis_config(args)
 
@@ -478,6 +501,7 @@ def main():
                 "model_key": f"{args.approach}:{args.model}",
                 "error": str(e),
             }
+            error_row.update(_model_pair_columns(error_row['model_key']))
             rows.append(error_row)
             if args.prediction:
                 prediction_rows.append(error_row | {'prediction_file': str(args.prediction)})

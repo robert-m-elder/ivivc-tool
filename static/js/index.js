@@ -95,9 +95,18 @@ function showClientErrors(errors) {
     errors.forEach(function(error) {
         var item = $('<li></li>');
         if (error.targetId && document.getElementById(error.targetId)) {
+            var target = document.getElementById(error.targetId);
+            var details = target.closest('details');
+            if (details) {
+                details.open = true;
+            }
             item.append($('<a></a>').attr('href', '#' + error.targetId).text(error.message));
             describedTargets[error.targetId] = true;
-            $('#' + error.targetId).attr('aria-invalid', 'true').attr('aria-describedby', 'form-error-summary');
+            var descriptions = (target.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+            if (descriptions.indexOf('form-error-summary') === -1) {
+                descriptions.push('form-error-summary');
+            }
+            $('#' + error.targetId).attr('aria-invalid', 'true').attr('aria-describedby', descriptions.join(' '));
         } else {
             item.text(error.message);
         }
@@ -243,9 +252,242 @@ function updateApproachModelState(approachInput) {
         if ($(this).val().startsWith(approach + ':')) {
             $(this).prop('disabled', !isChecked);
             $(this).closest('label').toggleClass('checkbox-disabled', !isChecked);
-            if (!isChecked) {
+            if (!isChecked && approach !== 'approach2') {
                 $(this).prop('checked', false);
             }
+        }
+    });
+    if (approach === 'approach2') {
+        refreshApproach2Pairs();
+    }
+}
+
+function summarizeApproach2Pairs(checkedModels, rows, labels, enabled) {
+    // Checkbox selections precede additional rows; identity matches the server parser.
+    var pairs = [], seen = Object.create(null), errors = [];
+    var additional = 0, attention = 0, duplicates = 0;
+    function addPair(vitro, vivo) {
+        var key = 'approach2:' + vitro + (vitro === vivo ? '' : '|' + vivo);
+        if (seen[key]) {
+            return false;
+        }
+        seen[key] = true;
+        pairs.push({key: key, in_vitro_model: vitro, in_vivo_model: vivo,
+                    in_vitro_label: labels[vitro], in_vivo_label: labels[vivo]});
+        return true;
+    }
+    checkedModels.forEach(function(value) {
+        if (!value.startsWith('approach2:')) {
+            return;
+        }
+        var names = value.slice('approach2:'.length).split('|');
+        var vitro = names[0], vivo = names.length === 1 ? vitro : names[1];
+        if (names.length <= 2 && Object.hasOwn(labels, vitro) && Object.hasOwn(labels, vivo)) {
+            addPair(vitro, vivo);
+        }
+    });
+    var rowStates = rows.map(function(row, index) {
+        var rowErrors = [];
+        ['in_vitro', 'in_vivo'].forEach(function(environment) {
+            var value = row[environment + '_model'];
+            var role = environment.replace('_', ' ');
+            if (!value || !Object.hasOwn(labels, value)) {
+                rowErrors.push({targetId: 'approach2-pair-' + (index + 1) + '-' + environment.replace('_', '-'),
+                    message: 'Pair ' + (index + 1) + ': ' + (!value
+                        ? 'choose an ' + role + ' model or remove the row.'
+                        : 'choose an available ' + role + ' model; "' + value + '" is unavailable.')});
+            }
+        });
+        if (rowErrors.length) {
+            attention += 1;
+            errors.push.apply(errors, rowErrors);
+            return {errors: rowErrors, message: rowErrors.map(function(error) { return error.message; }).join(' ')};
+        }
+        var duplicate = !addPair(row.in_vitro_model, row.in_vivo_model);
+        if (duplicate) {
+            duplicates += 1;
+        } else {
+            additional += 1;
+        }
+        return {errors: [], duplicate: duplicate,
+                message: duplicate ? 'This pair is already selected and will be evaluated once.' : ''};
+    });
+    return {pairs: enabled ? pairs : [], errors: enabled ? errors : [], rowStates: rowStates,
+            additional: additional, attention: attention, duplicates: duplicates, enabled: enabled};
+}
+
+function approach2PairRows() {
+    return Array.from(document.querySelectorAll('#approach2-pair-rows [data-model-pair-row]'));
+}
+
+function reindexApproach2PairRows() {
+    approach2PairRows().forEach(function(row, index) {
+        var number = index + 1;
+        row.dataset.pairIndex = number;
+        row.querySelector('[data-pair-heading]').textContent = 'Pair ' + number;
+        row.querySelector('[data-remove-model-pair]').setAttribute('aria-label', 'Remove model pair ' + number);
+        var message = row.querySelector('[data-pair-message]');
+        message.id = 'approach2-pair-' + number + '-message';
+        row.querySelectorAll('[data-pair-environment]').forEach(function(select) {
+            var label = row.querySelector('label[for="' + select.id + '"]');
+            select.id = 'approach2-pair-' + number + '-' + select.dataset.pairEnvironment.replace('_', '-');
+            label.htmlFor = select.id;
+            select.setAttribute('aria-describedby', message.id);
+        });
+        // These static messages refer to the previous submitted row numbers.
+        row.querySelectorAll('.field-error').forEach(function(error) { error.remove(); });
+    });
+}
+
+function refreshApproach2Pairs() {
+    var template = document.getElementById('approach2-pair-template');
+    if (!template) {
+        return {pairs: [], errors: []};
+    }
+    var enabled = document.querySelector('input[name="approaches"][value="approach2"]').checked;
+    var labels = Object.create(null);
+    template.content.querySelector('[data-pair-environment]').querySelectorAll('option[value]').forEach(function(option) {
+        if (option.value && !option.hasAttribute('data-invalid-model')) {
+            labels[option.value] = option.getAttribute('data-model-label') || option.textContent;
+        }
+    });
+    var rows = approach2PairRows();
+    var selections = rows.map(function(row) {
+        var result = {};
+        row.querySelectorAll('[data-pair-environment]').forEach(function(select) {
+            result[select.dataset.pairEnvironment + '_model'] = select.value;
+            select.disabled = !enabled;
+        });
+        row.querySelector('[data-remove-model-pair]').disabled = !enabled;
+        return result;
+    });
+    var checked = Array.from(document.querySelectorAll('input[name="models"]:checked')).map(function(input) { return input.value; });
+    var state = summarizeApproach2Pairs(checked, selections, labels, enabled);
+    rows.forEach(function(row, index) {
+        var rowState = state.rowStates[index], message = row.querySelector('[data-pair-message]');
+        message.textContent = rowState.message;
+        message.hidden = !enabled || !rowState.message;
+        row.querySelectorAll('[data-pair-environment]').forEach(function(select) {
+            select.setAttribute('aria-describedby', message.id);
+            if (enabled && rowState.errors.some(function(error) { return error.targetId === select.id; })) {
+                select.setAttribute('aria-invalid', 'true');
+            } else {
+                select.removeAttribute('aria-invalid');
+            }
+        });
+    });
+    document.getElementById('add-approach2-pair').disabled = !enabled;
+    var count = state.additional + ' additional pair' + (state.additional === 1 ? '' : 's');
+    if (state.attention) {
+        count += ' · ' + state.attention + ' row' + (state.attention === 1 ? ' needs' : 's need') + ' attention';
+    }
+    if (state.duplicates) {
+        count += ' · ' + state.duplicates + ' duplicate row' + (state.duplicates === 1 ? '' : 's');
+    }
+    document.getElementById('approach2-pair-count').textContent = count + (enabled ? '' : ' · inactive');
+    var preview = document.getElementById('approach2-pair-preview');
+    preview.replaceChildren();
+    state.pairs.forEach(function(pair) {
+        var row = document.createElement('tr');
+        row.dataset.pairKey = pair.key;
+        ['in_vitro_label', 'in_vivo_label'].forEach(function(role) {
+            var cell = document.createElement('td');
+            cell.textContent = pair[role];
+            row.appendChild(cell);
+        });
+        preview.appendChild(row);
+    });
+    preview.closest('table').hidden = !state.pairs.length;
+    var status = !enabled ? 'Approach 2 is not included. Selections are retained for re-enabling it.'
+        : state.pairs.length ? state.pairs.length + ' selected pair' + (state.pairs.length === 1 ? '' : 's') + '.'
+        : 'No model pairs selected.';
+    if (enabled && state.attention) {
+        status += ' Complete or remove the rows that need attention before analysis.';
+    }
+    document.getElementById('approach2-pair-preview-status').textContent = status;
+    return state;
+}
+
+function clearApproach2SelectionErrors() {
+    // Row numbers can change after editing. Keep unrelated errors, but discard
+    // stale selection links; the next submission validates the current rows.
+    var summary = document.getElementById('form-error-summary');
+    if (summary) {
+        summary.querySelectorAll('a[href]').forEach(function(link) {
+            var target = link.getAttribute('href');
+            if (target.startsWith('#approach2-pair-') || target === '#approach2-models'
+                    || target === '#approach2-additional-pairs') {
+                link.closest('li').remove();
+            }
+        });
+        if (!summary.querySelector('li')) {
+            summary.replaceChildren();
+            summary.hidden = true;
+        }
+    }
+    var group = document.getElementById('approach2-models');
+    group.removeAttribute('aria-invalid');
+    var descriptions = (group.getAttribute('aria-describedby') || '').split(/\s+/).filter(function(id) {
+        return id && id !== 'approach2-models-error' && id !== 'form-error-summary';
+    });
+    if (descriptions.length) {
+        group.setAttribute('aria-describedby', descriptions.join(' '));
+    } else {
+        group.removeAttribute('aria-describedby');
+    }
+    var groupError = document.getElementById('approach2-models-error');
+    if (groupError) {
+        groupError.remove();
+    }
+}
+
+function handleApproach2PairChange() {
+    clearApproach2SelectionErrors();
+    refreshApproach2Pairs();
+}
+
+function addApproach2Pair() {
+    clearApproach2SelectionErrors();
+    var template = document.getElementById('approach2-pair-template');
+    var row = template.content.querySelector('[data-model-pair-row]').cloneNode(true);
+    document.getElementById('approach2-pair-rows').appendChild(row);
+    reindexApproach2PairRows();
+    refreshApproach2Pairs();
+    document.getElementById('approach2-additional-pairs').open = true;
+    row.querySelector('[data-pair-environment="in_vitro"]').focus();
+    announceFormStatus('Model pair ' + row.dataset.pairIndex + ' added. Choose its in vitro and in vivo models.');
+}
+
+function removeApproach2Pair(row) {
+    clearApproach2SelectionErrors();
+    var rows = approach2PairRows(), index = rows.indexOf(row);
+    var nextRow = rows[index + 1] || rows[index - 1];
+    row.remove();
+    reindexApproach2PairRows();
+    refreshApproach2Pairs();
+    (nextRow ? nextRow.querySelector('[data-pair-environment="in_vitro"]')
+             : document.getElementById('add-approach2-pair')).focus();
+    announceFormStatus('Model pair ' + (index + 1) + ' removed.');
+}
+
+function initializeApproach2PairEditor() {
+    var container = document.getElementById('approach2-pair-rows');
+    if (!container) {
+        return;
+    }
+    reindexApproach2PairRows();
+    refreshApproach2Pairs();
+    document.getElementById('add-approach2-pair').addEventListener('click', addApproach2Pair);
+    container.addEventListener('click', function(event) {
+        var button = event.target.closest('[data-remove-model-pair]');
+        if (button) {
+            removeApproach2Pair(button.closest('[data-model-pair-row]'));
+        }
+    });
+    container.addEventListener('change', handleApproach2PairChange);
+    document.querySelectorAll('input[name="models"]').forEach(function(input) {
+        if (input.value.startsWith('approach2:')) {
+            input.addEventListener('change', handleApproach2PairChange);
         }
     });
 }
@@ -310,10 +552,19 @@ function collectFormErrors(form) {
         errors.push({message: 'Select at least one analysis approach.', targetId: 'approaches-group'});
     }
 
-    var selectedParametricApproaches = selectedApproaches.filter(function(value) { return value !== 'approach3'; });
-    if (selectedParametricApproaches.length > 0 && $('input[name="models"]:checked:not(:disabled)').length === 0) {
-        errors.push({message: 'Select at least one model for the selected parametric approach.', targetId: 'approaches-group'});
-    }
+    var pairState = refreshApproach2Pairs();
+    errors.push.apply(errors, pairState.errors);
+    selectedApproaches.filter(function(value) { return value !== 'approach3'; }).forEach(function(approach) {
+        var hasModel = approach === 'approach2' ? pairState.pairs.length > 0
+            : $('input[name="models"]:checked:not(:disabled)').filter(function() {
+                return this.value.startsWith(approach + ':');
+            }).length > 0;
+        if (!hasModel && !(approach === 'approach2' && pairState.errors.length)) {
+            errors.push({message: approach === 'approach2'
+                ? 'Select at least one same-model checkbox or complete an additional model pair for Approach 2.'
+                : 'Select at least one model for Approach 1.', targetId: approach + '-models'});
+        }
+    });
 
     if ($('input[name="metrics"]:checked').length === 0) {
         errors.push({message: 'Select at least one performance metric.', targetId: 'metrics-group'});
@@ -369,10 +620,14 @@ $(document).ready(function() {
     });
 
     $('input[name="approaches"]').on('change', function() {
+        if (this.value === 'approach2') {
+            clearApproach2SelectionErrors();
+        }
         updateApproachModelState($(this));
     }).each(function() {
         updateApproachModelState($(this));
     });
+    initializeApproach2PairEditor();
 
     $('#upload-form').on('submit', function(event) {
         clearClientErrors();
@@ -396,6 +651,10 @@ $(document).ready(function() {
     $(document).on('click', '#form-error-summary a', function() {
         var target = document.querySelector(this.getAttribute('href'));
         if (target) {
+            var details = target.closest('details');
+            if (details) {
+                details.open = true;
+            }
             window.setTimeout(function() { target.focus(); }, 0);
         }
     });
@@ -431,4 +690,5 @@ $(document).ready(function() {
 
 $(window).on('pageshow', function() {
     restoreFileSelections();
+    $('input[name="approaches"]').each(function() { updateApproachModelState($(this)); });
 });

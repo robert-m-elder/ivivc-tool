@@ -15,11 +15,13 @@ import numpy as np
 
 from utilities.prediction_validity import (
     describe_tau_prediction_skip_reason,
+    tau_estimate_is_available,
 )
 
 from .inverse import inverse_response_times, DEFAULT_INVERSE_EXPANSIONS
 from .extrapolation import annotate_prediction_domain
 from .registry import get_model_spec
+from .selections import Approach2ModelPair, _resolve_model_pair
 from .types import PredictedTrajectory, TimeCourse
 from .prediction_inputs import (
     prediction_uncertainty, sample_prediction_responses,
@@ -259,19 +261,26 @@ def predict_time_mapping(
 def predict_value_ratio(
     prediction: TimeCourse,
     *,
-    model_name: str,
+    model_name: str | None = None,
+    model_pair: Approach2ModelPair | None = None,
     in_vitro_parameters: Mapping[str, float],
     in_vivo_parameters: Mapping[str, float],
     minimum_plot_points: int = 50,
 ) -> PredictedTrajectory:
-    """Return nominal response-ratio predictions; intervals use the wrapper."""
+    """Return nominal response-ratio predictions using each environment's model.
+
+    ``model_name`` retains the identical-model call form; ``model_pair`` selects
+    the in vitro denominator and in vivo numerator independently.
+    """
+    pair = _resolve_model_pair(model_name=model_name, model_pair=model_pair)
     prediction_uncertainty(prediction)
-    model_function = get_model_spec(model_name).model_function
+    in_vitro_function = get_model_spec(pair.in_vitro_model).model_function
+    in_vivo_function = get_model_spec(pair.in_vivo_model).model_function
     in_vitro_model_value = np.asarray(
-        model_function(prediction.time, **in_vitro_parameters)
+        in_vitro_function(prediction.time, **in_vitro_parameters)
     )
     in_vivo_model_value = np.asarray(
-        model_function(prediction.time, **in_vivo_parameters)
+        in_vivo_function(prediction.time, **in_vivo_parameters)
     )
     with np.errstate(over='ignore', divide='ignore', invalid='ignore'):
         ratio = safe_ratio(in_vivo_model_value, in_vitro_model_value)
@@ -289,16 +298,16 @@ def predict_value_ratio(
         max(len(prediction.time), int(minimum_plot_points)),
     )
     in_vitro_model_plot = np.asarray(
-        model_function(plot_time, **in_vitro_parameters)
+        in_vitro_function(plot_time, **in_vitro_parameters)
     )
     in_vivo_model_plot = np.asarray(
-        model_function(plot_time, **in_vivo_parameters)
+        in_vivo_function(plot_time, **in_vivo_parameters)
     )
 
     return PredictedTrajectory(
         source_approach='approach2',
         source_method='value_ratio',
-        model_name=model_name,
+        model_name=pair.in_vitro_model if pair.is_same_model else None,
         in_vitro_time=prediction.time,
         in_vitro_value=prediction.value,
         in_vivo_time=prediction.time,
@@ -307,6 +316,10 @@ def predict_value_ratio(
         status=status,
         scaling_factor=ratio,
         auxiliary={
+            **({} if pair.is_same_model else {'model_pair': {
+                'in_vitro_model': pair.in_vitro_model,
+                'in_vivo_model': pair.in_vivo_model,
+            }}),
             'in_vitro_model_value': in_vitro_model_value,
             'in_vivo_model_value': in_vivo_model_value,
             'plot_time': plot_time,
@@ -320,7 +333,8 @@ def predict_value_ratio(
 def predict_value_ratio_with_uncertainty(
     prediction: TimeCourse,
     *,
-    model_name: str,
+    model_name: str | None = None,
+    model_pair: Approach2ModelPair | None = None,
     in_vitro_parameters: Mapping[str, float],
     in_vitro_covariance,
     in_vivo_parameters: Mapping[str, float],
@@ -333,10 +347,11 @@ def predict_value_ratio_with_uncertainty(
 ) -> PredictedTrajectory:
     """Add pointwise calibration/input intervals to response-ratio predictions.
 
-    Both calibration parameter vectors are sampled independently, preserving
-    covariance within each vector. Prediction times are fixed; supplied response
-    SD/SEM contributes independent normal input draws. Optional future-response
-    noise is added only after propagation; residual/model discrepancy is excluded.
+    Each environment uses its selected model and independent parameter vector,
+    preserving covariance within each vector. Prediction times are fixed;
+    supplied response SD/SEM contributes independent normal input draws. Optional
+    future-response noise is added only after propagation; residual/model
+    discrepancy is excluded.
     The fitted-parameter prediction, not the sampled mean, remains the center.
 
     A bounded interval is withheld at a point if any requested draw is unusable
@@ -344,6 +359,10 @@ def predict_value_ratio_with_uncertainty(
     is a conservative display safeguard, not a formal ratio-confidence method.
     Nothing is clipped or silently conditioned on successful evaluations.
     """
+    pair = _resolve_model_pair(model_name=model_name, model_pair=model_pair)
+    model_options = (
+        {'model_name': pair.in_vitro_model} if pair.is_same_model else {'model_pair': pair}
+    )
     uncertainty = prediction_uncertainty(prediction)
     from .uncertainty import sample_value_ratio_trajectories, summarize_draws
 
@@ -367,7 +386,7 @@ def predict_value_ratio_with_uncertainty(
     try:
         ensemble = sample_value_ratio_trajectories(
             prediction,
-            model_name=model_name,
+            **model_options,
             in_vitro_parameters=in_vitro_parameters,
             in_vitro_covariance=in_vitro_covariance,
             in_vivo_parameters=in_vivo_parameters,
@@ -380,7 +399,7 @@ def predict_value_ratio_with_uncertainty(
         # prevent the other Approach 2 prediction methods from being evaluated.
         trajectory = predict_value_ratio(
             prediction,
-            model_name=model_name,
+            **model_options,
             in_vitro_parameters=in_vitro_parameters,
             in_vivo_parameters=in_vivo_parameters,
         )
@@ -451,7 +470,8 @@ def predict_value_ratio_with_uncertainty(
 def predict_tau_ratio(
     prediction: TimeCourse,
     *,
-    model_name: str,
+    model_name: str | None = None,
+    model_pair: Approach2ModelPair | None = None,
     tau_values: Sequence[Any] | None,
     residual_dof: Sequence[int | None] = (),
     confidence_level: float = 0.95,
@@ -465,7 +485,17 @@ def predict_tau_ratio(
     future_observation_uncertainty=None,
     calibration_in_vivo=None,
 ) -> PredictedTrajectory:
-    """Predict in vivo times using the ratio of fitted time constants."""
+    """Predict in vivo times using each component's fitted time constant.
+
+    The ratio is in vivo / in vitro. Each component's sampled integral uses
+    its own model function, parameter vector, covariance, and constraints.
+    """
+    pair = _resolve_model_pair(model_name=model_name, model_pair=model_pair)
+    model_name = pair.in_vitro_model if pair.is_same_model else None
+    model_options = {'model_name': model_name} if pair.is_same_model else {'model_pair': pair}
+    pair_metadata = {} if pair.is_same_model else {'model_pair': {
+        'in_vitro_model': pair.in_vitro_model, 'in_vivo_model': pair.in_vivo_model,
+    }}
     uncertainty = prediction_uncertainty(prediction)
     confidence_level, n_samples = validate_interval_settings(confidence_level, n_samples)
     skip_reason = describe_tau_prediction_skip_reason(tau_values)
@@ -477,6 +507,17 @@ def predict_tau_ratio(
         ]
         if unsupported and all('not supported for this model' in reason.lower() for reason in unsupported):
             skip_reason = 'Time-constant rescaling is not available for this model.'
+        if not pair.is_same_model:
+            details = []
+            for index, (environment, name) in enumerate((
+                ('in vitro', pair.in_vitro_model), ('in vivo', pair.in_vivo_model),
+            )):
+                tau = tau_values[index] if tau_values is not None and index < len(tau_values) else None
+                if not tau_estimate_is_available(tau):
+                    diagnostic = tau_diagnostics[index] if index < len(tau_diagnostics) else {}
+                    reason = diagnostic.get('reason') or 'No finite positive time constant is available.'
+                    details.append(f'{environment} model {name!r}: {reason}')
+            skip_reason = 'Time-constant rescaling is unavailable. ' + ' '.join(details)
         return PredictedTrajectory(
             source_approach='approach2',
             source_method='tau_ratio',
@@ -487,7 +528,7 @@ def predict_tau_ratio(
             in_vivo_value=prediction.value,
             available=False,
             skip_reason=skip_reason,
-            auxiliary=prediction_input_metadata(prediction, propagated=False),
+            auxiliary={**pair_metadata, **prediction_input_metadata(prediction, propagated=False)},
         )
 
     tau1, tau2 = tau_values
@@ -501,14 +542,14 @@ def predict_tau_ratio(
             in_vivo_time=np.full(prediction.time.shape, np.nan),
             in_vivo_value=prediction.value, available=False,
             skip_reason='Time-constant rescaling was not performed because a valid time-constant ratio could not be calculated.',
-            auxiliary=prediction_input_metadata(prediction, propagated=False),
+            auxiliary={**pair_metadata, **prediction_input_metadata(prediction, propagated=False)},
         )
     trajectory = PredictedTrajectory(
         source_approach='approach2', source_method='tau_ratio', model_name=model_name,
         in_vitro_time=prediction.time, in_vitro_value=prediction.value,
         in_vivo_time=in_vivo_time, in_vivo_value=prediction.value,
         scaling_factor=np.full(prediction.time.shape, nominal_ratio),
-        auxiliary={'time_ratio': nominal_ratio},
+        auxiliary={**pair_metadata, 'time_ratio': nominal_ratio},
     )
     # The legacy tau SD and residual_dof are not a parameter distribution for
     # the ratio. Use the fitted vectors/covariances or report missing intervals.
@@ -521,7 +562,7 @@ def predict_tau_ratio(
     else:
         try:
             ensemble = sample_tau_ratio_trajectories(
-                prediction, model_name=model_name,
+                prediction, **model_options,
                 in_vitro_parameters=in_vitro_parameters, in_vitro_covariance=in_vitro_covariance,
                 in_vivo_parameters=in_vivo_parameters, in_vivo_covariance=in_vivo_covariance,
                 n_samples=n_samples, random_state=random_state,
@@ -552,7 +593,8 @@ def predict_tau_ratio(
 def predict_inverse_response(
     prediction: TimeCourse,
     *,
-    model_name: str,
+    model_name: str | None = None,
+    model_pair: Approach2ModelPair | None = None,
     parameters: Mapping[str, float],
     covariance,
     residuals,
@@ -571,11 +613,17 @@ def predict_inverse_response(
     future_observation_uncertainty=None,
     calibration_in_vivo=None,
 ) -> PredictedTrajectory:
-    """Map nominal responses, propagating in vivo parameters and input SD/SEM."""
+    """Map responses through the in vivo model and retain the full pair identity.
+
+    Only the selected in vivo parameters and independent input SD/SEM enter
+    this calculation; the in vitro model is provenance, not an inverse input.
+    """
+    pair = _resolve_model_pair(model_name=model_name, model_pair=model_pair)
+    model_name = pair.in_vitro_model if pair.is_same_model else None
     uncertainty = prediction_uncertainty(prediction)
     confidence_level, n_samples = validate_interval_settings(confidence_level, n_samples)
     policy, fraction = _inverse_interval_settings(interval_policy, min_valid_fraction)
-    function = get_model_spec(model_name).model_function
+    function = get_model_spec(pair.in_vivo_model).model_function
     mapper_options = dict(minimum_time=minimum_time, allow_extrapolation=allow_extrapolation,
                           max_expansions=max_expansions)
     times, status, skip_reason = inverse_mapper(
@@ -616,6 +664,9 @@ def predict_inverse_response(
         in_vivo_time=times, in_vivo_value=prediction.value,
         available=bool(skip_reason is None and np.any(supported)),
         skip_reason=skip_reason, status=status,
+        auxiliary={} if pair.is_same_model else {'model_pair': {
+            'in_vitro_model': pair.in_vitro_model, 'in_vivo_model': pair.in_vivo_model,
+        }},
     )
     interval.setdefault('interval_policy', policy)
     interval.setdefault('interval_min_valid_fraction', fraction)

@@ -86,15 +86,6 @@ def _record_failure(
     errors[key] = _analysis_error(exception)
 
 
-def _require_same_model_pair(pair: Approach2ModelPair | None, operation: str) -> None:
-    """Keep mixed-pair execution explicit until its calculations are extended."""
-    if pair is not None and not pair.is_same_model:
-        raise ValueError(
-            f'Approach 2 {operation} with different in vitro and in vivo models '
-            'is not yet supported.'
-        )
-
-
 def _resolved_prediction_methods(
     methods: Mapping[str, Sequence[str] | str] | None,
 ) -> dict[str, tuple[str, ...]]:
@@ -224,8 +215,9 @@ def fit_ivivc(
     Supplied calibration uncertainty is used by Approach 2 only. With mixed
     selections, unsupported approaches are returned as selection errors while
     successful Approach 2 fits are retained, unless ``fail_fast`` is requested.
-    Component fitting failures identify the environment and model. Mixed-pair
-    prediction and ensemble generation are not yet supported.
+    Component fitting failures identify the environment and model. Mixed pairs
+    support all three Approach 2 prediction methods and their ensembles,
+    subject to each method's existing numerical availability checks.
     """
     if not prepared_data.has_in_vivo:
         raise ValueError('Paired in vitro and in vivo data are required for IVIVC fitting.')
@@ -394,6 +386,10 @@ def predict_in_vivo(
     to reuse input precision or ``'calibration'`` for nearest-time in vivo
     calibration precision. Optional inverse settings override the backend
     conditional/strict policy and success threshold.
+
+    Mixed Approach 2 pairs support all three methods. Their outputs carry both
+    model identities in auxiliary metadata. Inverse mapping uses the in vivo
+    component only; tau rescaling requires valid time constants for both.
     """
     _validate_prediction_measurements(analysis, prediction)
     selected_methods = _resolved_prediction_methods(methods)
@@ -426,8 +422,10 @@ def predict_in_vivo(
                         n_samples=n_samples, random_state=random_state,
                     )
                 elif model_fit.approach_id == 'approach2':
-                    _require_same_model_pair(model_fit.model_pair, 'prediction')
-                    assert model_fit.model_name is not None
+                    pair = model_fit.model_pair
+                    assert pair is not None
+                    model_options = ({'model_name': pair.in_vitro_model}
+                                     if pair.is_same_model else {'model_pair': pair})
                     assert model_fit.in_vitro_fit is not None
                     assert model_fit.in_vivo_fit is not None
                     in_vitro_fit = model_fit.in_vitro_fit
@@ -435,7 +433,7 @@ def predict_in_vivo(
                     if method == 'value_ratio':
                         trajectory = predict_value_ratio_with_uncertainty(
                             prediction,
-                            model_name=model_fit.model_name,
+                            **model_options,
                             in_vitro_parameters=in_vitro_fit.parameters,
                             in_vitro_covariance=in_vitro_fit.covariance,
                             in_vivo_parameters=in_vivo_fit.parameters,
@@ -447,7 +445,7 @@ def predict_in_vivo(
                     elif method == 'tau_ratio':
                         trajectory = predict_tau_ratio(
                             prediction,
-                            model_name=model_fit.model_name,
+                            **model_options,
                             tau_values=(
                                 _tau_uncertain_value(in_vitro_fit),
                                 _tau_uncertain_value(in_vivo_fit),
@@ -473,7 +471,7 @@ def predict_in_vivo(
                             inverse_options['min_valid_fraction'] = inverse_min_valid_fraction
                         trajectory = predict_inverse_response(
                             prediction,
-                            model_name=model_fit.model_name,
+                            **model_options,
                             parameters=in_vivo_fit.parameters,
                             covariance=in_vivo_fit.covariance,
                             residuals=in_vivo_fit.residuals,
@@ -549,7 +547,9 @@ def generate_trajectory_ensembles(
 
     Parametric approaches retain joint parameter draws across the full
     prediction grid. Approach 3 has no fitted covariance and is therefore
-    returned as a deterministic one-draw ensemble when requested.
+    returned as a deterministic one-draw ensemble when requested. Mixed
+    Approach 2 pairs support all three methods. Inverse ensembles depend on
+    the in vivo fit only; tau ensembles sample both components independently.
     """
     _validate_prediction_measurements(analysis, prediction)
     n_samples = int(n_samples)
@@ -587,8 +587,10 @@ def generate_trajectory_ensembles(
                     random_state=method_random_state,
                 )
             elif model_fit.approach_id == 'approach2':
-                _require_same_model_pair(model_fit.model_pair, 'ensemble generation')
-                assert model_fit.model_name is not None
+                pair = model_fit.model_pair
+                assert pair is not None
+                model_options = ({'model_name': pair.in_vitro_model}
+                                 if pair.is_same_model else {'model_pair': pair})
                 assert model_fit.in_vitro_fit is not None
                 assert model_fit.in_vivo_fit is not None
                 in_vitro_fit = model_fit.in_vitro_fit
@@ -596,7 +598,7 @@ def generate_trajectory_ensembles(
                 if method == 'value_ratio':
                     ensemble = sample_value_ratio_trajectories(
                         prediction,
-                        model_name=model_fit.model_name,
+                        **model_options,
                         in_vitro_parameters=in_vitro_fit.parameters,
                         in_vitro_covariance=in_vitro_fit.covariance,
                         in_vivo_parameters=in_vivo_fit.parameters,
@@ -607,7 +609,7 @@ def generate_trajectory_ensembles(
                 elif method == 'tau_ratio':
                     ensemble = sample_tau_ratio_trajectories(
                         prediction,
-                        model_name=model_fit.model_name,
+                        **model_options,
                         in_vitro_parameters=in_vitro_fit.parameters,
                         in_vitro_covariance=in_vitro_fit.covariance,
                         in_vivo_parameters=in_vivo_fit.parameters,
@@ -618,7 +620,7 @@ def generate_trajectory_ensembles(
                 else:
                     ensemble = sample_inverse_response_trajectories(
                         prediction,
-                        model_name=model_fit.model_name,
+                        **model_options,
                         parameters=in_vivo_fit.parameters,
                         covariance=in_vivo_fit.covariance,
                         calibration_time_range=(

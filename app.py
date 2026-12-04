@@ -40,7 +40,8 @@ from utilities.uncertainty_inputs import (
 from utilities.word_report import build_word_report, safe_report_filename, WORD_MIME_TYPE
 from utilities.excel_export import build_accessible_excel, EXCEL_MIME_TYPE
 from utilities.app_info import get_app_info
-from utilities.model_display import get_human_readable_function
+from utilities.model_display import describe_model_selection, model_pair_export_filename
+from utilities.model_pair_inputs import parse_model_selections
 from metrics import metrics
 from engine import (
     create_comparison,
@@ -92,6 +93,7 @@ def _form_float(name, default):
 
 def _index_template_context(form_errors=None):
     errors = form_errors or []
+    selections = parse_model_selections(request.form)
     return {
         'models': models,
         'approaches': approaches,
@@ -109,6 +111,9 @@ def _index_template_context(form_errors=None):
         'default_grid_search_random_state': '12345',
         'form_errors': errors,
         'error_field_ids': {error.get('field_id') for error in errors if error.get('field_id')},
+        'checkbox_selected_models': selections['checkbox_selected_models'],
+        'approach2_pair_rows': selections['approach2_pair_rows'],
+        'approach2_pair_preview': selections['approach2_pair_preview'],
     }
 
 
@@ -140,8 +145,9 @@ def index():
     if request.method == 'POST':
         file = request.files.get('file')
         prediction_file = request.files.get('prediction_file')
-        selected_models = request.form.getlist('models')
-        selected_approaches = request.form.getlist('approaches')
+        selections = parse_model_selections(request.form)
+        selected_models = selections['selected_models']
+        selected_approaches = selections['selected_approaches']
         selected_normalizations = request.form.getlist('normalizations')
         selected_scalings = request.form.getlist('scalings')
         selected_interpolation = request.form.getlist('interpolation')
@@ -149,11 +155,11 @@ def index():
         try:
             analysis_config = parse_analysis_config()
         except (TypeError, ValueError):
-            return _render_index([
+            return _render_index(selections['errors'] + [
                 {'message': 'Enter valid numeric values for the advanced analysis parameters.', 'field_id': 'advanced-analysis-group'}
             ], status=400)
 
-        validation_errors = []
+        validation_errors = list(selections['errors'])
         has_prediction_dataset = bool(prediction_file and prediction_file.filename)
         future_active = (request.form.get('future_uncertainty_mode', 'none') or 'none') != 'none'
         try:
@@ -166,10 +172,6 @@ def index():
             validation_errors.append({'message': str(exc), 'field_id': 'uncertainty-group'})
         if not file or not file.filename:
             validation_errors.append({'message': 'Upload a fitting dataset.', 'field_id': 'file'})
-        if not selected_approaches:
-            validation_errors.append({'message': 'Select at least one analysis approach.', 'field_id': 'approaches-group'})
-        if any(approach_id != 'approach3' for approach_id in selected_approaches) and not selected_models:
-            validation_errors.append({'message': 'Select at least one model for the selected parametric approach.', 'field_id': 'approaches-group'})
         if not selected_metrics:
             validation_errors.append({'message': 'Select at least one performance metric.', 'field_id': 'metrics-group'})
 
@@ -189,11 +191,6 @@ def index():
 
         if validation_errors:
             return _render_index(validation_errors, status=400)
-
-        human_readable_functions = {
-            model_name: models[model_name].get('latex_equation') or get_human_readable_function(models[model_name]['model_function'])
-            for model_name in set([m.split(':')[-1] for m in selected_models])
-        }
 
         # add placeholder for approach3
         if 'approach3' in selected_approaches:
@@ -273,11 +270,15 @@ def index():
             warnings.filterwarnings("ignore", category=UndefinedMetricWarning)
             warnings.filterwarnings("ignore", category=RuntimeWarning)
             results = process_data(calculation_data, selected_models, selected_approaches, selected_metrics, analysis_config=analysis_config)
-        for model_key in results:
-            # special for approach3
-            if len(model_key.split(':'))>1:
-                model_name = model_key.split(':')[-1]
-                results[model_key]['function'] = human_readable_functions[model_name]
+        model_displays = {
+            key: describe_model_selection(key, models) for key in results
+        }
+        for model_key, model_results in results.items():
+            # Retain the legacy equation field for existing report consumers.
+            # A mixed pair has one equation for each environment in its display.
+            equation = model_displays[model_key]['equation']
+            if ':' in model_key and equation is not None:
+                model_results['function'] = equation
 
         # Compare model performance
         comparisons, ks_tables, cv_summary_tables, parameter_diagnostic_tables = {}, {}, {}, {}
@@ -373,6 +374,12 @@ def index():
                 prediction_results = {'error': str(e)}
 
         include_prediction_methods = bool(prediction_results and prediction_results != {} and 'error' not in prediction_results)
+        for approach_id, predictions in prediction_results.items():
+            if approach_id in ('approach1', 'approach2'):
+                for model_token in predictions:
+                    key = f'{approach_id}:{model_token}'
+                    if key not in model_displays:
+                        model_displays[key] = describe_model_selection(key, models)
         final_model_options = build_final_model_options(
             results,
             models,
@@ -447,7 +454,9 @@ def index():
             for option in final_model_options
         }
 
-        return render_template('results.html', results=results, models=models, raw_data_info=raw_data_info, time_interpolation_info=time_interpolation_info, value_interpolation_info=value_interpolation_info, prediction_interpolation_info=prediction_interpolation_info,
+        return render_template('results.html', results=results, models=models, model_displays=model_displays,
+                               model_pair_export_filename=model_pair_export_filename,
+                               raw_data_info=raw_data_info, time_interpolation_info=time_interpolation_info, value_interpolation_info=value_interpolation_info, prediction_interpolation_info=prediction_interpolation_info,
                                comparisons=comparisons, ks_tables=ks_tables, cv_summary_tables=cv_summary_tables,
                                approaches=approaches, selected_approaches=selected_approaches, 
                                selected_scalings=selected_scalings, selected_normalizations=selected_normalizations, selected_interpolation=selected_interpolation,
@@ -527,7 +536,7 @@ def download_word_report():
         traceback.print_exc()
         return jsonify({'error': str(e)}), 400
 
-    filename = f"{safe_report_filename(report_label)}.docx"
+    filename = f"{safe_report_filename(payload.get('report_filename') or report_label)}.docx"
     return send_file(
         document_io,
         as_attachment=True,

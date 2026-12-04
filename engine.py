@@ -34,6 +34,7 @@ from ivivc_core.predictions import (
 from ivivc_core.preprocessing import prepare_data
 from ivivc_core.types import TimeCourse, PreparedIVIVCData
 from utilities.misc import hex_to_rgba
+from utilities.model_display import describe_model_selection
 from utilities.parameter_diagnostics import (
     _diagnostic_unavailable as _parameter_diagnostics_unavailable,
     build_parameter_diagnostics_html,
@@ -598,6 +599,22 @@ def _profile_fit_to_legacy_components(profile_fit, *, include_tau=False):
     return components
 
 
+def _approach2_plot_model_info(model_pair):
+    """Keep each reference curve's function and label with its environment."""
+    display = describe_model_selection(model_pair.key, models)
+    info = {
+        'model_name': display['label'],
+        'is_mixed': not model_pair.is_same_model,
+        'model_name1': display['in_vitro']['label'],
+        'model_name2': display['in_vivo']['label'],
+        'model_function1': models[model_pair.in_vitro_model]['model_function'],
+        'model_function2': models[model_pair.in_vivo_model]['model_function'],
+    }
+    if model_pair.is_same_model:
+        info['model_function'] = info['model_function1']
+    return info
+
+
 def process_data(data, selected_models, selected_approaches, selected_metrics, analysis_config=None):
     prepared = data if isinstance(data, PreparedIVIVCData) else None
     if prepared is not None:
@@ -643,13 +660,7 @@ def process_data(data, selected_models, selected_approaches, selected_metrics, a
                 continue
             seen_selections.add(model_key)
             if isinstance(model, Approach2ModelPair):
-                if not model.is_same_model:
-                    raise ValueError(
-                        'App presentation for different in vitro and in vivo '
-                        'models is not yet supported; use the numerical '
-                        'fit_ivivc API for mixed-pair fitting.'
-                    )
-                model_name = model.in_vitro_model
+                model_name = model.in_vitro_model if model.is_same_model else None
             else:
                 model_name = model
             if (in_vitro_uncertainty is not None or in_vivo_uncertainty is not None) and approach_id != 'approach2':
@@ -720,8 +731,7 @@ def process_data(data, selected_models, selected_approaches, selected_metrics, a
                     profile_fit2.time,
                     profile_fit2.response,
                     {
-                        'model_name': models[model_name]['display_name'],
-                        'model_function': models[model_name]['model_function'],
+                        **_approach2_plot_model_info(model),
                         'params1': profile_fit1.parameters,
                         'params2': profile_fit2.parameters,
                         'pcov1': profile_fit1.covariance,
@@ -903,11 +913,8 @@ def process_predictions(data, prediction_data, results, selected_approaches, int
         approach_predictions = {}
 
         for model_key, model_results in results.items():
-            if len(model_key.split(':')) > 1:
-                approach_id, model_name = model_key.split(':')
-            else:
-                approach_id = model_key
-                model_name = None
+            approach_id, separator, model_name = model_key.partition(':')
+            model_name = model_name if separator else None
 
             if approach_id == approach and 'error' not in model_results:
                 try:
@@ -952,11 +959,18 @@ def process_predictions(data, prediction_data, results, selected_approaches, int
                         }
 
                     elif approach == 'approach2':
+                        _, model_pair = parse_selection(model_key)
+                        assert isinstance(model_pair, Approach2ModelPair)
+                        model_name = model_pair.key.split(':', 1)[1]
+                        plot_model_info = {
+                            **_approach2_plot_model_info(model_pair),
+                            'approach': approaches[approach_id]['display_name'],
+                        }
                         params1, params2 = model_results['params']
 
                         value_prediction = predict_value_ratio_with_uncertainty(
                             prediction_course,
-                            model_name=model_name,
+                            model_pair=model_pair,
                             in_vitro_parameters=params1,
                             in_vitro_covariance=model_results['pcov'][0],
                             in_vivo_parameters=params2,
@@ -980,9 +994,7 @@ def process_predictions(data, prediction_data, results, selected_approaches, int
                             model1_plot,
                             model2_plot,
                             {
-                                'model_name': models[model_name]['display_name'],
-                                'approach': approaches[approach_id]['display_name'],
-                                'model_function': models[model_name]['model_function'],
+                                **plot_model_info,
                                 'params': model_results['params'],
                                 'pcov': model_results['pcov'],
                                 'residuals': model_results['residuals'],
@@ -997,7 +1009,7 @@ def process_predictions(data, prediction_data, results, selected_approaches, int
                         try:
                             tau_prediction = predict_tau_ratio(
                                 prediction_course,
-                                model_name=model_name,
+                                model_pair=model_pair,
                                 tau_values=model_results.get('tau'),
                                 tau_diagnostics=model_results.get('tau_diagnostics', []),
                                 in_vitro_parameters=params1,
@@ -1021,11 +1033,7 @@ def process_predictions(data, prediction_data, results, selected_approaches, int
                                     plot_time,
                                     model1_plot,
                                     model2_plot,
-                                    {
-                                        'model_name': models[model_name]['display_name'],
-                                        'approach': approaches[approach_id]['display_name'],
-                                        'model_function': models[model_name]['model_function'],
-                                    },
+                                    plot_model_info,
                                     tau_prediction.time_error_upper,
                                     prediction_mode='tau_ratio',
                                     time_prediction=tau_prediction,
@@ -1045,7 +1053,7 @@ def process_predictions(data, prediction_data, results, selected_approaches, int
 
                         inverse_prediction = predict_inverse_response(
                             prediction_course,
-                            model_name=model_name,
+                            model_pair=model_pair,
                             parameters=params2,
                             covariance=model_results['pcov'][1],
                             residuals=model_results['residuals'][1],
@@ -1071,9 +1079,7 @@ def process_predictions(data, prediction_data, results, selected_approaches, int
                                 model1_plot,
                                 model2_plot,
                                 {
-                                    'model_name': models[model_name]['display_name'],
-                                    'approach': approaches[approach_id]['display_name'],
-                                    'model_function': models[model_name]['model_function'],
+                                    **plot_model_info,
                                     'params': model_results['params'],
                                 },
                                 time_prediction=inverse_prediction,
@@ -1550,17 +1556,16 @@ def _attach_cv_fit_variability_plots(results, analysis_config=None):
         approach_id, model_name = model_key.split(':', 1)
         if approach_id not in ('approach1', 'approach2'):
             continue
-        model_function = models[model_name]['model_function']
-        model_display = models[model_name]['display_name']
+        display = describe_model_selection(model_key, models)
 
         if approach_id == 'approach1':
             model_results['cv_fit_variability_plot'] = create_cv_fit_variability_plotly(
                 model_results.get('residual_x'),
                 model_results.get('residual_y'),
-                model_function,
+                models[model_name]['model_function'],
                 model_results.get('params', {}),
                 model_results.get('cv_fit_params', []),
-                f'Cross-Validation Fit Variability: {model_display}',
+                f"Cross-Validation Fit Variability: {display['label']}",
                 x_axis_title='Time (In Vitro Data)',
                 y_axis_title='Time (In Vivo Data)',
                 marker_color='black',
@@ -1572,15 +1577,13 @@ def _attach_cv_fit_variability_plots(results, analysis_config=None):
             cv_fit_params = model_results.get('cv_fit_params', [[], []])
             model_results['cv_fit_variability_plot'] = [
                 create_cv_fit_variability_plotly(
-                    residual_x[0], residual_y[0], model_function, final_params[0], cv_fit_params[0],
-                    f'In Vitro Cross-Validation Fit Variability: {model_display}',
-                    x_axis_title='Time', y_axis_title='Response value', marker_color=colors['in_vitro'],
-                ),
-                create_cv_fit_variability_plotly(
-                    residual_x[1], residual_y[1], model_function, final_params[1], cv_fit_params[1],
-                    f'In Vivo Cross-Validation Fit Variability: {model_display}',
-                    x_axis_title='Time', y_axis_title='Response value', marker_color=colors['in_vivo'],
-                ),
+                    residual_x[index], residual_y[index],
+                    models[display[source]['model_name']]['model_function'],
+                    final_params[index], cv_fit_params[index],
+                    f"{label} Cross-Validation Fit Variability: {display[source]['label']}",
+                    x_axis_title='Time', y_axis_title='Response value', marker_color=colors[source],
+                )
+                for index, (source, label) in enumerate((('in_vitro', 'In Vitro'), ('in_vivo', 'In Vivo')))
             ]
 
 
@@ -1791,11 +1794,12 @@ def _collect_residual_contexts(results):
                 'x_axis_title': 'Time (In Vitro Data)',
             })
         elif approach_id == 'approach2' and isinstance(model_results.get('residuals'), list):
+            display = describe_model_selection(model_key, models)
             residual_x = model_results.get('residual_x', [None, None])
             residual_y = model_results.get('residual_y', [None, None])
             contexts[('approach2', 'in_vitro')].append({
                 'model_key': model_key,
-                'model_name': model_name,
+                'model_name': display['in_vitro']['model_name'],
                 'x': residual_x[0],
                 'y': residual_y[0],
                 'residuals': model_results['residuals'][0],
@@ -1805,7 +1809,7 @@ def _collect_residual_contexts(results):
             })
             contexts[('approach2', 'in_vivo')].append({
                 'model_key': model_key,
-                'model_name': model_name,
+                'model_name': display['in_vivo']['model_name'],
                 'x': residual_x[1],
                 'y': residual_y[1],
                 'residuals': model_results['residuals'][1],
@@ -1985,8 +1989,40 @@ def _cross_validation_table(rows):
 def _parameter_diagnostic_table(rows):
     if not rows:
         return '<p class="evidence-note">Fitted parameter diagnostics are not available for this approach.</p>'
-    df = pd.DataFrame(rows)
+    # Badge markup is intentional, but an error result may carry an unknown
+    # submitted model identifier. Escape that label before rendering HTML.
+    df = pd.DataFrame([{**row, 'Model': escape(str(row.get('Model', '')))} for row in rows])
     return df.to_html(classes='table table-striped parameter-diagnostics-summary-table', index=False, escape=False)
+
+
+def _comparison_components(results, approach, *, include_errors=False):
+    """Return each environment/model once, preferring an available fit.
+
+    A pair may fail because of its other component. Such a pair must not mask
+    diagnostics from a successful reuse of the same environment/model fit.
+    """
+    components = {}
+    for model_key, model_results in results.items():
+        if model_key.partition(':')[0] != approach:
+            continue
+        if model_results.get('error') and not include_errors:
+            continue
+        display = describe_model_selection(model_key, models)
+        if approach == 'approach1':
+            candidates = [(None, None, display)]
+        else:
+            candidates = [
+                (index, label, display[source])
+                for index, (source, label) in enumerate((('in_vitro', 'In Vitro'), ('in_vivo', 'In Vivo')))
+            ]
+        for index, dataset_label, component in candidates:
+            if component is None:
+                continue
+            identity = (dataset_label, component['model_name'])
+            previous = components.get(identity)
+            if previous is None or (previous[3].get('error') and not model_results.get('error')):
+                components[identity] = (component['label'], dataset_label, index, model_results)
+    return components.values()
 
 
 def create_parameter_diagnostics_summary(results, approach):
@@ -1995,38 +2031,22 @@ def create_parameter_diagnostics_summary(results, approach):
         return '<p class="evidence-note">Fitted parameter diagnostics are not applicable because no parametric model is used.</p>'
 
     rows = []
-    for model_key, model_results in results.items():
-        if len(model_key.split(':')) > 1:
-            approach_id, model_name = model_key.split(':')
-        else:
-            approach_id = model_key
-        if approach_id != approach:
-            continue
-
-        model_display_name = models[model_name]['display_name']
+    for model_display_name, dataset_label, index, model_results in _comparison_components(
+        results, approach, include_errors=True,
+    ):
         if model_results.get('error'):
-            unavailable = '<span class="evidence-badge evidence-badge-minimal">Parameter uncertainty unavailable</span>'
-            if approach == 'approach1':
-                rows.append({'Model': model_display_name, 'Fitted parameter diagnostics': unavailable})
-            else:
-                rows.append({'Model': model_display_name, 'Dataset': 'In Vitro', 'Fitted parameter diagnostics': unavailable})
-                rows.append({'Model': model_display_name, 'Dataset': 'In Vivo', 'Fitted parameter diagnostics': unavailable})
-            continue
-
-        if approach == 'approach1':
-            rows.append({
-                'Model': model_display_name,
-                'Fitted parameter diagnostics': extract_parameter_diagnostic_badges_html(model_results.get('parameter_diagnostics_html')),
-            })
-        elif approach == 'approach2':
+            diagnostic = '<span class="evidence-badge evidence-badge-minimal">Parameter uncertainty unavailable</span>'
+        elif approach == 'approach1':
+            diagnostic = extract_parameter_diagnostic_badges_html(model_results.get('parameter_diagnostics_html'))
+        else:
             diagnostics = model_results.get('parameter_diagnostics_html') or []
-            for i, dataset_label in enumerate(['In Vitro', 'In Vivo']):
-                diagnostics_html = diagnostics[i] if i < len(diagnostics) else ''
-                rows.append({
-                    'Model': model_display_name,
-                    'Dataset': dataset_label,
-                    'Fitted parameter diagnostics': extract_parameter_diagnostic_badges_html(diagnostics_html),
-                })
+            diagnostics_html = diagnostics[index] if index < len(diagnostics) else ''
+            diagnostic = extract_parameter_diagnostic_badges_html(diagnostics_html)
+        row = {'Model': model_display_name}
+        if dataset_label is not None:
+            row['Dataset'] = dataset_label
+        row['Fitted parameter diagnostics'] = diagnostic
+        rows.append(row)
 
     return _parameter_diagnostic_table(rows)
 
@@ -2041,39 +2061,25 @@ def create_cross_validation_summary(results, approach, selected_metrics):
         return '<p class="evidence-note">Cross-validation summary is not applicable because no parametric model is used.</p>'
 
     rows = []
-    for model_key, model_results in results.items():
-        if len(model_key.split(':')) > 1:
-            approach_id, model_name = model_key.split(':')
-        else:
-            approach_id = model_key
-        if approach_id != approach or model_results.get('error'):
-            continue
+    for model_display_name, dataset_label, index, model_results in _comparison_components(results, approach):
+        stats = model_results['stats'] if index is None else model_results['stats'][index]
+        row = _cross_validation_row(
+            model_display_name, stats.iloc[0], selected_metrics, dataset_label=dataset_label,
+        )
+        if row:
+            rows.append(row)
 
-        model_display_name = models[model_name]['display_name']
-        if approach == 'approach1':
-            row = _cross_validation_row(
-                model_display_name,
-                model_results['stats'].iloc[0],
-                selected_metrics,
-            )
-            if row:
-                rows.append(row)
-        elif approach == 'approach2':
-            for i, dataset_label in enumerate(['In Vitro', 'In Vivo']):
-                row = _cross_validation_row(
-                    model_display_name,
-                    model_results['stats'][i].iloc[0],
-                    selected_metrics,
-                    dataset_label=dataset_label,
-                )
-                if row:
-                    rows.append(row)
-
-    return _cross_validation_table(rows)
+    table = _cross_validation_table(rows)
+    if approach == 'approach2' and rows:
+        table += ('<p class="evidence-note">Each model is shown once per environment. '
+                  'Cross-validation uses held-out observations within that calibration environment; '
+                  'it does not establish IVIVC transferability or performance on a separate in vivo prediction dataset.</p>')
+    return table
 
 def create_comparison(results, approach):
     comparison_data = []
-    model_keys, model_display_names = [],[]
+    seen_components = set()
+    seen_pairs = set()
     for model_key, model_results in results.items():
         parts = model_key.split(':', 1)
         approach_id = parts[0]
@@ -2086,16 +2092,18 @@ def create_comparison(results, approach):
         if model_name is None:
             continue
 
-        model_keys.append(model_key)
-        model_display_names.append(models[model_name]['display_name'])
+        display = describe_model_selection(model_key, models)
+        if display['key'] in seen_pairs:
+            continue
+        seen_pairs.add(display['key'])
         if 'error' in model_results and model_results['error'] is not None:
             comparison_data.append({
-                'Model': models[model_name]['display_name'],
+                'Model': display['label'],
                 'error': model_results['error']
             })
         else:
             if approach == 'approach1':
-                tmp_comparison_data = {'Model': models[model_name]['display_name']}
+                tmp_comparison_data = {'Model': display['label']}
                 for k,v in model_results['stats'].iloc[0].items():
                     if k.startswith('CV '):
                         continue
@@ -2105,9 +2113,14 @@ def create_comparison(results, approach):
                     tmp_comparison_data.update({f'{metrics[metric]["display_name"]}':v})
                 comparison_data.append(tmp_comparison_data)
             if approach == 'approach2':
-                for i in [1,2]:
-                    tmp_comparison_data = {'Model': models[model_name]['display_name'], 'Dataset':('In Vitro' if i == 1 else 'In Vivo')}
-                    for k,v in model_results['stats'][i-1].iloc[0].items():
+                for i, (source, dataset_label) in enumerate((('in_vitro', 'In Vitro'), ('in_vivo', 'In Vivo'))):
+                    component = display[source]
+                    identity = (source, component['model_name'])
+                    if identity in seen_components:
+                        continue
+                    seen_components.add(identity)
+                    tmp_comparison_data = {'Model': component['label'], 'Dataset': dataset_label}
+                    for k,v in model_results['stats'][i].iloc[0].items():
                         if k.startswith('CV '):
                             continue
                             #metric = k[3:]
@@ -2769,6 +2782,11 @@ def create_plotly_a1(x, y, model_info, include_bands=True):
     }
 
 def create_plotly_a2(x1, y1, x2, y2, model_info, include_bands=True):
+    # The singular fields remain supported for existing same-model callers.
+    model_function1 = model_info.get('model_function1', model_info.get('model_function'))
+    model_function2 = model_info.get('model_function2', model_info.get('model_function'))
+    model_name1 = model_info.get('model_name1', model_info['model_name'])
+    model_name2 = model_info.get('model_name2', model_info['model_name'])
     # Create traces for the datasets
     trace1 = go.Scatter(
         x=x1, y=y1,
@@ -2814,8 +2832,8 @@ def create_plotly_a2(x1, y1, x2, y2, model_info, include_bands=True):
 
     # Create smooth lines for model fits
     x_smooth = np.linspace(min(np.concatenate([x1,x2])), max(np.concatenate([x1,x2])), 200)
-    y_smooth1 = model_info['model_function'](x_smooth, **model_info['params1'])
-    y_smooth2 = model_info['model_function'](x_smooth, **model_info['params2'])
+    y_smooth1 = model_function1(x_smooth, **model_info['params1'])
+    y_smooth2 = model_function2(x_smooth, **model_info['params2'])
 
     # Manual axis ranges: observed data + final fits, with 10% padding.
     x_range = _padded_axis_range(x1, x2, x_smooth)
@@ -2833,7 +2851,7 @@ def create_plotly_a2(x1, y1, x2, y2, model_info, include_bands=True):
         else:
             try:
                 bands1 = curve_parameter_intervals(
-                    model_info['model_function'],
+                    model_function1,
                     x_smooth,
                     model_info['params1'],
                     model_info['pcov1'],
@@ -2883,7 +2901,7 @@ def create_plotly_a2(x1, y1, x2, y2, model_info, include_bands=True):
         else:
             try:
                 bands2 = curve_parameter_intervals(
-                    model_info['model_function'],
+                    model_function2,
                     x_smooth,
                     model_info['params2'],
                     model_info['pcov2'],
@@ -2928,7 +2946,7 @@ def create_plotly_a2(x1, y1, x2, y2, model_info, include_bands=True):
     trace3 = go.Scatter(
         x=x_smooth, y=y_smooth1,
         mode='lines',
-        name=f"{model_info['model_name']} Fit (In Vitro Data)",
+        name=f"{model_name1} Fit (In Vitro Data)",
         line=dict(color=colors['in_vitro'], dash='dash', width=3),
         zorder=9
     )
@@ -2936,7 +2954,7 @@ def create_plotly_a2(x1, y1, x2, y2, model_info, include_bands=True):
     trace4 = go.Scatter(
         x=x_smooth, y=y_smooth2,
         mode='lines',
-        name=f"{model_info['model_name']} Fit (In Vivo Data)",
+        name=f"{model_name2} Fit (In Vivo Data)",
         line=dict(color=colors['in_vivo'], dash='dash', width=3),
         zorder=9
     )
@@ -3503,27 +3521,35 @@ def create_prediction_plot_a2(data, t_pred, m_pred, mt_pred_vivo, t_pred_plot, m
         reference_times = reference_times[np.isfinite(reference_times)]
         if reference_times.size > 1 and np.ptp(reference_times) > 0:
             t_pred_plot = np.linspace(np.min(reference_times), np.max(reference_times), 200)
-            def reference_curve(parameters):
+            def reference_curve(model_function, parameters):
                 try:
                     with np.errstate(all='ignore'):
-                        values = np.asarray(model_info['model_function'](t_pred_plot, **parameters), dtype=float)
+                        values = np.asarray(model_function(t_pred_plot, **parameters), dtype=float)
                     return np.where(np.isfinite(values), values, np.nan)
                 except (ValueError, TypeError, OverflowError, FloatingPointError):
                     return np.full(t_pred_plot.shape, np.nan)
-            model1_pred_plot, model2_pred_plot = [reference_curve(p) for p in model_info['params']]
+            model1_pred_plot, model2_pred_plot = [
+                reference_curve(model_info.get(f'model_function{index}', model_info.get('model_function')), parameters)
+                for index, parameters in enumerate(model_info['params'], start=1)
+            ]
 
     # Model predictions for reference
+    model_name1 = model_info.get('model_name1', model_info['model_name'])
+    model_name2 = model_info.get('model_name2', model_info['model_name'])
+    mixed_models = model_info.get('is_mixed', model_name1 != model_name2)
     fig.add_trace(go.Scatter(
         x=t_pred_plot, y=model1_pred_plot,
         mode='lines',
-        name='In Vitro (Fitted Model)',
+        name=(f"In Vitro ({model_name1} Fitted Model)" if mixed_models
+              else 'In Vitro (Fitted Model)'),
         line=dict(color=colors['in_vitro'], dash='dash', width=2)
     ))
 
     fig.add_trace(go.Scatter(
         x=t_pred_plot, y=model2_pred_plot,
         mode='lines',
-        name='In Vivo (Fitted Model)',
+        name=(f"In Vivo ({model_name2} Fitted Model)" if mixed_models
+              else 'In Vivo (Fitted Model)'),
         line=dict(color=colors['in_vivo'], dash='dash', width=2)
     ))
 

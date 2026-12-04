@@ -26,7 +26,7 @@ The following provides a brief orientation for a first run of the app. The setti
 
 \textbf{Minimum input.} A fitting dataset is required whose first four columns contain in vitro time, in vitro response, in vivo time, and in vivo response. A separate in vitro prediction dataset, whose first two columns contain time and response, is optional. Additional columns can contain measurement uncertainty and replicate counts.
 
-\textbf{From setup to results.} On the setup page, upload the fitting dataset and, if desired, a prediction dataset. Select at least one analysis approach and, for model-based approaches, at least one candidate model. Review or modify the preprocessing, model-fitting, performance-metric, cross-validation, and diagnostic-plot options as applicable, then select \textbf{Analyze}. The app processes the uploaded data, performs the selected analyses, and opens the results page, where results are organized by processing, fitting, model comparison, and prediction outputs as applicable.
+\textbf{From setup to results.} On the setup page, upload the fitting dataset and, if desired, a prediction dataset. Select at least one analysis approach and, for model-based approaches, at least one candidate model or Approach 2 model pair. Review or modify the preprocessing, model-fitting, performance-metric, cross-validation, and diagnostic-plot options as applicable, then select \textbf{Analyze}. The app processes the uploaded data, performs the selected analyses, and opens the results page, where results are organized by processing, fitting, model comparison, and prediction outputs as applicable.
 
 \textbf{Optional measurement uncertainty.} To use supplied SD or SEM, select Approach 2 on its own and expand \textbf{Measurement uncertainty}. See Section~\ref{sec:measurement-uncertainty} for the input choices and assumptions.
 
@@ -142,7 +142,11 @@ Candidate models are the mathematical equations available for fitting within the
 
 \input{includes/generated/candidate_model_functional_forms_table.tex}
 
-Approach 2 lists one row per model family with independent \textbf{Standard} and \textbf{Normalized} checkboxes. Select either variant or both for comparison. Results and reports identify each selected variant separately.
+Approach 2 uses an \textbf{ordered model pair}: one model for the in vitro profile and one for the in vivo profile. The two models can have different equations and different numbers of fitted parameters. Each environment's parameters are fitted independently, including when both environments use the same model.
+
+The existing \textbf{Standard} and \textbf{Normalized} checkboxes select the same family and variant for both environments. To use different models, expand \textbf{Additional model pairs}, select \textbf{Add model pair}, and choose the in vitro and in vivo models in that row. You can use checkboxes, additional rows, or both. The \textbf{Selected model pairs} preview shows exactly which ordered pairs will be analyzed; the app does not generate other combinations.
+
+Complete both selectors in every added row or remove that row. Duplicate pairs, including a row that repeats a checkbox selection, are identified and analyzed once. Reversing a mixed pair changes the selection. Collapsing the editor retains its rows; disabling Approach 2 excludes its selections while retaining their values on the page for re-enabling. After an input error, the form retains the submitted model choices so they can be corrected.
 
 \textbf{Response profile model notes}
 
@@ -181,7 +185,7 @@ The Data Processing results tab shows these two representations separately so th
 
 \textbf{Approach 1: Direct Correlation.} Approach 1 relates the in vitro and in vivo \emph{times associated with the same response value}. If the two datasets contain exactly matching response values, those observed pairs can be used directly. Otherwise, interpolation by response value estimates the time at common response values so that the in vitro and in vivo times can be paired for fitting. Matching the original experimental time schedules is not required because the fitted relationship is in vivo time as a function of in vitro time at equivalent response states.
 
-\textbf{Approach 2: Independent Model Fitting.} Approach 2 fits the selected model family independently to each preprocessed observed dataset. The in vitro and in vivo time points do not need to match, and the response values do not need to match, so no alignment by interpolation is required. The app therefore excludes interpolated points from Approach 2 fitting. Interpolated values are deterministic estimates from the measured observations rather than additional independent observations; treating them as fitting data could change the apparent sample size, fit metrics, cross-validation inputs, residual degrees of freedom, and covariance-based parameter uncertainty without adding new experimental information. Normalization and scaling, when selected, are still applied before the independent fits.
+\textbf{Approach 2: Independent Model Fitting.} Approach 2 fits each environment's selected model to its own preprocessed observed dataset. The in vitro and in vivo time points do not need to match, and the response values do not need to match, so no alignment by interpolation is required. The app therefore excludes interpolated points from Approach 2 fitting. Interpolated values are deterministic estimates from the measured observations rather than additional independent observations; treating them as fitting data could change the apparent sample size, fit metrics, cross-validation inputs, residual degrees of freedom, and covariance-based parameter uncertainty without adding new experimental information. Normalization and scaling, when selected, are still applied before the independent fits.
 
 \textbf{Approach 3: Direct Mapping.} Approach 3 does not fit a parametric model and instead uses both interpolation directions. Response values at shared times are used to calculate response-value ratios or mappings over time. Times at shared response values are used to calculate time ratios or mappings across the response range. Both representations are therefore relevant when Approach 3 is selected.
 
@@ -278,12 +282,16 @@ Selected model \& summary of outputs & User-selected report summaries and option
 
 Review Data Processing to confirm which observations and errors were used, especially after normalization or removal of missing data. Entered and analyzed errors are reported separately so their rescaling can be checked. Plot-data downloads and reports retain the calculated interval endpoints and reasons for unavailable or extrapolated results.
 
+Approach 2 results identify both component models and show each environment's equation, parameters and diagnostics. Select the ordered pair and prediction method when preparing a Word report. A successful calibration fit remains reportable without prediction data or when prediction processing fails; its recorded failure or unavailability reasons are retained. Mixed-pair download names distinguish the ordered pair and output, while captions and reports retain the full model labels.
+
 
 \subsection{Relative model evidence}
 
 Relative model evidence tables compare candidate parametric models using information criteria (i.e., AIC, AIC\textsubscript{c}, and/or BIC), showing which models have more support from the observed data after balancing fit quality against model complexity. These comparisons are only meaningful among models fitted to the same data, with the same preprocessing and uncertainty assumptions, and within the same IVIVC approach.
 
 These tables are shown only when one or more information criteria are selected as metrics. Each selected criterion is interpreted separately because AIC, AIC\textsubscript{c}, and BIC can rank the same models differently. Approach 2 provides separate in vitro and in vivo summaries and combined evidence where the required values are available. With supplied errors, the criteria reflect that observation-error model; AIC\textsubscript{c} retains the app's conventional correction. See Appendix~\ref{app:model-performance} for interpretation guidance and limitations.
+
+For Approach 2, component summaries contain each environment/model fit once, even when it is reused in several pairs. The combined table contains one row per ordered pair. Combined AIC, AIC\textsubscript{c} and BIC are sums of the corresponding component criteria; AIC\textsubscript{c} requires both component values to be defined. They are not recalculated from pooled observations or a shared parameter count. Adding a pair that reuses existing component fits leaves the component candidate sets unchanged, but can change the relative weights across pairs. Calibration-fit and within-environment CV evidence do not establish IVIVC transferability or performance on separate in vivo prediction data.
 
 The relative model evidence tables contain the following quantities. 
 
@@ -326,15 +334,59 @@ The file must contain both columns. The table below identifies which columns ent
 Approach 1: Direct correlation & In vitro time & Applies the fitted relationship between in vitro time and in vivo time: $t_{\mathrm{vivo,pred}}=f(t_{\mathrm{vitro,pred}})$. The prediction response value is not used in this calculation. & In vivo time \\
 Approach 2: Response-value ratio & In vitro time and response & Evaluates the fitted in vitro and in vivo curves at the prediction time, calculates their response ratio, and uses that ratio to scale the observed prediction response: $y_{\mathrm{vivo,pred}}=y_{\mathrm{vitro,pred}}\,f_{\mathrm{vivo}}(t)/f_{\mathrm{vitro}}(t)$. & In vivo response \\
 Approach 2: Time-constant ratio & In vitro time & Scales the prediction time by the ratio of the fitted in vivo and in vitro time constants: $t_{\mathrm{vivo,pred}}=t_{\mathrm{vitro,pred}}(\tau_{\mathrm{vivo}}/\tau_{\mathrm{vitro}})$. The prediction response value is not used in this calculation. & In vivo time \\
-Approach 2: Observed-response inverse mapping & In vitro response & Finds the time at which the fitted in vivo curve reaches the observed prediction response: $t_{\mathrm{vivo,pred}}=f_{\mathrm{vivo}}^{-1}(y_{\mathrm{vitro,pred}})$. The prediction time is not used to calculate the mapped time. & In vivo time \\
+Approach 2: Observed-response inverse mapping & In vitro response & Finds the time at which the fitted in vivo curve reaches the observed prediction response: $t_{\mathrm{vivo,pred}}=f_{\mathrm{vivo}}^{-1}(y_{\mathrm{vitro,pred}})$. Neither the prediction time nor the fitted in vitro curve enters this calculation. & In vivo time \\
 Approach 3: Response-value scaling & In vitro time and response & Uses the fitting datasets to estimate the in vivo/in vitro response ratio at the prediction time, then multiplies the observed prediction response by that ratio. & In vivo response \\
 Approach 3: Time scaling & In vitro time and response & Uses the fitting datasets to estimate the in vivo/in vitro time ratio associated with the prediction response, then multiplies the prediction time by that ratio. & In vivo time \\
 \bottomrule
 \end{longtable}
 
-The three Approach 2 methods emphasize different features of the profiles. Response-value-ratio rescaling preserves time-dependent differences between the fitted curves but can become unstable near a zero fitted in vitro response. A zero or nonfinite fitted denominator makes the point unavailable; if the denominator's uncertainty interval includes zero, the prediction interval is unavailable. Time-constant-ratio rescaling provides one overall time scale and can miss differences in curve shape; its time constants also depend on fitted behavior beyond the observed times. Observed-response inverse mapping treats the supplied response as a degradation state.
+The three Approach 2 methods remain available for mixed pairs subject to their calculation checks. Response-value-ratio rescaling uses both selected equations at the same prediction time and can become unstable near a zero fitted in vitro response. A zero or nonfinite fitted denominator makes the point unavailable; if the denominator's uncertainty interval includes zero, the prediction interval is unavailable.
 
-\textbf{Uncertainty in Approach 2 predictions.} Calibration uncertainty comes from the relevant fitted curves. A source with supplied SD/SEM uses that error scale; a source without supplied errors uses scatter around its fitted curve. Without prediction-input SD/SEM, the prediction responses are treated as fixed. The table below shows how supplying prediction-response uncertainty affects the approximate 95\% intervals before adding optional future measurement variability.
+Time-constant-ratio rescaling requires finite, positive time constants for both fitted curves. Its ratio is \textbf{in vivo / in vitro}, so a ratio below 1 maps a given in vitro time to an earlier in vivo time. Different model families do not by themselves prevent this calculation. However, one global multiplier cannot generally align curves with different shapes, and the integrals depend on fitted behavior beyond the observed times. A valid central ratio can remain available when sampled integrations do not support an interval.
+
+Observed-response inverse mapping treats the supplied response as a degradation state and uses only the fitted in vivo curve. Pairs that share the same in vivo fit therefore have the same inverse point mapping for the same prediction inputs. They retain separate result/report entries so the selected calibration context remains explicit.
+
+\subsubsection{Worked example: different curve shapes}
+\label{sec:mixed-pair-example}
+
+The executable example \texttt{examples/approach2\_model\_pairs.py} creates synthetic, noiseless calibration profiles in illustrative time units:
+\[
+f_{\mathrm{vitro}}(t)=e^{-0.1t},\qquad
+f_{\mathrm{vivo}}(t)=0.9e^{-(t/20)^2}.
+\]
+The in vitro curve uses \textbf{Exponential (Normalized)}, with one fitted rate parameter. The in vivo curve uses the \textbf{Standard Stretched Exponential}, with fitted amplitude, rate and shape parameters. The observation schedules differ: in vitro times are $0,2,5,8,12,16,20,24$; in vivo times are $0,3,6,10,15,20,25,30$. The supplied prediction rows are $(5,0.6)$, $(10,0.4)$ and $(15,0.2)$.
+
+From the repository root, run:
+\begin{quote}
+\small
+\begin{verbatim}
+python -m examples.approach2_model_pairs \
+  --output-dir mixed-pair-example
+\end{verbatim}
+\end{quote}
+The output directory contains \texttt{calibration.csv} and \texttt{prediction.csv}, fitted parameters and method-specific numerical results. To inspect the example in the browser, upload those input files, select Approach 2, check Exponential (Normalized), and add a row pairing Exponential (Normalized) in vitro with Standard Stretched Exponential in vivo. Leave normalization, scaling, supplied measurement uncertainty and future variability off. Use CV \textbf{None}; the executable example uses five grid-search points per parameter over $[-2,2]$ and one core. These settings make the illustration reproducible; they do not prescribe an analysis configuration.
+
+The example's exported bounds are pointwise 95\% percentiles of fitted-parameter trajectory draws; the browser uses its existing method-specific interval calculations, so the interval endpoints need not match.
+
+For the mixed pair's first prediction row, the three methods give different quantities:
+\begin{center}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.32\textwidth}@{}}
+\toprule
+\textbf{Method} & \textbf{Time coordinate} & \textbf{Response coordinate} \\
+\midrule
+Response-value ratio & $5$ (retained input time) & $0.83637$ (predicted) \\
+Time-constant ratio & $8.86227$ (predicted) & $0.6$ (retained input response) \\
+Observed-response inverse & $12.73523$ (predicted) & $0.6$ (retained input response) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Here $\tau_{\mathrm{vitro}}=10$ and $\tau_{\mathrm{vivo}}\approx17.72454$, so global time rescaling multiplies $5$ by about $1.77245$. Inverse mapping instead finds the time when the fitted in vivo response equals $0.6$. Their difference illustrates why a global time scale does not generally align different curve shapes. Compare the two selected candidates' fits and report the chosen pair and method explicitly; the app does not choose between them.
+
+Because the calibration data follow the generating equations exactly, the correctly specified mixed fits have negligible residual-based parameter uncertainty. This is an arithmetic and software example, not evidence of experimental precision, interval coverage or IVIVC transferability. Supplied SD/SEM and future-measurement variability would be separate assumptions, as described next.
+
+\subsubsection{Uncertainty in Approach 2 predictions}
+
+Calibration uncertainty comes from the relevant fitted curves. A source with supplied SD/SEM uses that error scale; a source without supplied errors uses scatter around its fitted curve. Without prediction-input SD/SEM, the prediction responses are treated as fixed. The table below shows how supplying prediction-response uncertainty affects the approximate 95\% intervals before adding optional future measurement variability.
 
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.32\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}@{}}
 \toprule
@@ -410,7 +462,7 @@ Software verification concerns whether the app works as described and performs i
 
 \subsection{Command-line interface}
 
-Run \texttt{cli.py} from the repository root with the app's Python environment activated. The CLI supports Approach 1 or 2, with one approach and one model per invocation. Use internal model and metric keys; repeat \texttt{--metric} for additional metrics. Run \texttt{python cli.py --help} to see the available choices.
+Run \texttt{cli.py} from the repository root with the app's Python environment activated. The CLI supports Approach 1 or 2, with one model or one explicit Approach 2 pair per invocation. Use internal model and metric keys; repeat \texttt{--metric} for additional metrics. Run \texttt{python cli.py --help} to see the available choices.
 
 CSV and Excel files use the same first-four/first-two column conventions as the browser. Files or quoted glob patterns, such as \texttt{data/*.csv}, can be supplied. Excel fitting files require \texttt{--sheet}; selectors use zero-based indices and support negative indices, lists, and Python-style slices. For example, \texttt{--sheet 0} selects the first sheet and \texttt{--sheet 0,2} selects the first and third. Excel prediction files require \texttt{--prediction-sheet} selecting exactly one sheet. The same settings and prediction dataset apply to all selected fitting files and sheets.
 
@@ -424,6 +476,15 @@ python cli.py calibration.csv --approach approach2 \
   --cv-scheme none --grid-search-num-cores 1 --out fits.csv
 \end{verbatim}
 \end{quote}
+
+For a mixed pair, replace the model argument with a quoted token in \textbf{in vitro / in vivo} order:
+\begin{quote}
+\small
+\begin{verbatim}
+--model 'exponential_normalized|stretched_exponential'
+\end{verbatim}
+\end{quote}
+Quote the whole token so the shell does not interpret its separator as a pipe. An explicit identical-model pair resolves to the existing single-model key. Mixed fit and prediction CSV rows include both model identifiers; fitting rows also identify the component model, and prediction rows retain the method.
 
 \textbf{Uncertainty options.} Use the prefixes \texttt{in-vitro}, \texttt{in-vivo}, and \texttt{prediction} for the three datasets. Replace \texttt{PREFIX} in the flags below with the relevant prefix. The SD/SEM interpretation, original response units, and count rules in Section~\ref{sec:measurement-uncertainty} apply to the CLI as well.
 

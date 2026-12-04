@@ -18,6 +18,7 @@ import scipy as sp
 
 from .inverse import DEFAULT_INVERSE_EXPANSIONS
 from .registry import get_model_spec
+from .selections import Approach2ModelPair, _resolve_model_pair
 from .types import (
     CurveDraws,
     IntervalSummary,
@@ -484,7 +485,8 @@ def sample_time_mapping_trajectories(
 def sample_value_ratio_trajectories(
     prediction: TimeCourse,
     *,
-    model_name: str,
+    model_name: str | None = None,
+    model_pair: Approach2ModelPair | None = None,
     in_vitro_parameters: Mapping[str, float],
     in_vitro_covariance,
     in_vivo_parameters: Mapping[str, float],
@@ -494,6 +496,8 @@ def sample_value_ratio_trajectories(
 ) -> TrajectoryEnsemble:
     """Generate complete Approach 2 response-value-ratio trajectory draws.
 
+    Each component uses its own model, parameter order, and sampling constraints.
+    ``model_name`` remains the identical-model shorthand for ``model_pair``.
     Supplied input responses are sampled once per row and multiplied by the
     joint calibration ratio; the reported responses remain the central values.
     """
@@ -502,31 +506,36 @@ def sample_value_ratio_trajectories(
         prediction_uncertainty, sample_prediction_responses, prediction_input_metadata,
     )
 
+    pair = _resolve_model_pair(model_name=model_name, model_pair=model_pair)
+    model_options = (
+        {'model_name': pair.in_vitro_model} if pair.is_same_model else {'model_pair': pair}
+    )
     input_uncertainty = prediction_uncertainty(prediction)
-    spec = get_model_spec(model_name)
+    in_vitro_spec = get_model_spec(pair.in_vitro_model)
+    in_vivo_spec = get_model_spec(pair.in_vivo_model)
     random_states = _split_random_state(random_state, 2)
     in_vitro_samples = sample_parameter_sets(
         in_vitro_parameters,
         in_vitro_covariance,
         n_samples=n_samples,
         random_state=random_states[0],
-        model_name=model_name,
+        model_name=pair.in_vitro_model,
     )
     in_vivo_samples = sample_parameter_sets(
         in_vivo_parameters,
         in_vivo_covariance,
         n_samples=n_samples,
         random_state=random_states[1],
-        model_name=model_name,
+        model_name=pair.in_vivo_model,
     )
     in_vitro_draws = evaluate_curve_draws(
-        spec.model_function,
+        in_vitro_spec.model_function,
         prediction.time,
         in_vitro_samples,
         require_finite=False,
     )
     in_vivo_draws = evaluate_curve_draws(
-        spec.model_function,
+        in_vivo_spec.model_function,
         prediction.time,
         in_vivo_samples,
         require_finite=False,
@@ -546,7 +555,7 @@ def sample_value_ratio_trajectories(
     valid &= bool(np.all(np.isfinite(prediction.time)))
     central = predict_value_ratio(
         prediction,
-        model_name=model_name,
+        **model_options,
         in_vitro_parameters=in_vitro_parameters,
         in_vivo_parameters=in_vivo_parameters,
     )
@@ -563,6 +572,7 @@ def sample_value_ratio_trajectories(
         value_draws=value_draws,
         valid_draws=valid,
         metadata={
+            **({} if pair.is_same_model else {'model_pair': dict(central.auxiliary['model_pair'])}),
             **input_metadata,
             'in_vitro_model_draws': in_vitro_draws.values,
             'in_vitro_parameter_names': in_vitro_samples.parameter_names,
@@ -589,7 +599,8 @@ def _tau_from_parameter_vector(model_function, parameters) -> float:
 def sample_tau_ratio_trajectories(
     prediction: TimeCourse,
     *,
-    model_name: str,
+    model_name: str | None = None,
+    model_pair: Approach2ModelPair | None = None,
     in_vitro_parameters: Mapping[str, float],
     in_vitro_covariance,
     in_vivo_parameters: Mapping[str, float],
@@ -599,40 +610,48 @@ def sample_tau_ratio_trajectories(
 ) -> TrajectoryEnsemble:
     """Generate complete time-scaling draws from sampled fitted time constants.
 
+    Each component uses its own model and parameter distribution. The time
+    ratio is in vivo / in vitro, subject to the existing integral checks.
     Input-response errors affect the value axis, not the fitted tau ratio.
     """
     from .prediction_inputs import (
         prediction_uncertainty, sample_prediction_responses, prediction_input_metadata,
     )
 
+    pair = _resolve_model_pair(model_name=model_name, model_pair=model_pair)
+    model_name = pair.in_vitro_model if pair.is_same_model else None
+    pair_metadata = {} if pair.is_same_model else {'model_pair': {
+        'in_vitro_model': pair.in_vitro_model, 'in_vivo_model': pair.in_vivo_model,
+    }}
     input_uncertainty = prediction_uncertainty(prediction)
-    spec = get_model_spec(model_name)
+    in_vitro_spec = get_model_spec(pair.in_vitro_model)
+    in_vivo_spec = get_model_spec(pair.in_vivo_model)
     random_states = _split_random_state(random_state, 2)
     in_vitro_samples = sample_parameter_sets(
         in_vitro_parameters,
         in_vitro_covariance,
         n_samples=n_samples,
         random_state=random_states[0],
-        model_name=model_name,
+        model_name=pair.in_vitro_model,
     )
     in_vivo_samples = sample_parameter_sets(
         in_vivo_parameters,
         in_vivo_covariance,
         n_samples=n_samples,
         random_state=random_states[1],
-        model_name=model_name,
+        model_name=pair.in_vivo_model,
     )
 
     in_vitro_tau = np.asarray(
         [
-            _tau_from_parameter_vector(spec.model_function, sample)
+            _tau_from_parameter_vector(in_vitro_spec.model_function, sample)
             for sample in in_vitro_samples.values
         ],
         dtype=float,
     )
     in_vivo_tau = np.asarray(
         [
-            _tau_from_parameter_vector(spec.model_function, sample)
+            _tau_from_parameter_vector(in_vivo_spec.model_function, sample)
             for sample in in_vivo_samples.values
         ],
         dtype=float,
@@ -644,20 +663,24 @@ def sample_tau_ratio_trajectories(
         & (in_vivo_tau > 0)
     )
     ratio_draws = np.full(int(n_samples), np.nan, dtype=float)
-    ratio_draws[valid] = in_vivo_tau[valid] / in_vitro_tau[valid]
-    time_draws = prediction.time.reshape(1, -1) * ratio_draws.reshape(-1, 1)
+    with np.errstate(over='ignore', under='ignore', invalid='ignore', divide='ignore'):
+        ratio_draws[valid] = in_vivo_tau[valid] / in_vitro_tau[valid]
+    valid &= np.isfinite(ratio_draws) & (ratio_draws > 0)
+    ratio_draws[~valid] = np.nan
+    with np.errstate(over='ignore', invalid='ignore'):
+        time_draws = prediction.time.reshape(1, -1) * ratio_draws.reshape(-1, 1)
     value_draws = sample_prediction_responses(prediction, len(time_draws), random_state)
     valid &= np.all(np.isfinite(time_draws), axis=1)
     if input_uncertainty is not None:
         valid &= np.all(np.isfinite(value_draws), axis=1)
 
     nominal_in_vitro_tau = _tau_from_parameter_vector(
-        spec.model_function,
-        [in_vitro_parameters[name] for name in spec.parameter_names],
+        in_vitro_spec.model_function,
+        [in_vitro_parameters[name] for name in in_vitro_spec.parameter_names],
     )
     nominal_in_vivo_tau = _tau_from_parameter_vector(
-        spec.model_function,
-        [in_vivo_parameters[name] for name in spec.parameter_names],
+        in_vivo_spec.model_function,
+        [in_vivo_parameters[name] for name in in_vivo_spec.parameter_names],
     )
     nominal_valid = (
         np.isfinite(nominal_in_vitro_tau)
@@ -665,8 +688,14 @@ def sample_tau_ratio_trajectories(
         and nominal_in_vitro_tau > 0
         and nominal_in_vivo_tau > 0
     )
+    nominal_ratio = np.nan
+    invalid_ratio = False
     if nominal_valid:
-        nominal_ratio = nominal_in_vivo_tau / nominal_in_vitro_tau
+        with np.errstate(over='ignore', under='ignore', invalid='ignore', divide='ignore'):
+            nominal_ratio = float(np.float64(nominal_in_vivo_tau) / np.float64(nominal_in_vitro_tau))
+        invalid_ratio = not np.isfinite(nominal_ratio) or nominal_ratio <= 0
+        nominal_valid = not invalid_ratio
+    if nominal_valid:
         central_time = prediction.time * nominal_ratio
         central = PredictedTrajectory(
             source_approach='approach2',
@@ -678,12 +707,28 @@ def sample_tau_ratio_trajectories(
             in_vivo_value=prediction.value,
             scaling_factor=np.full(prediction.time.shape, nominal_ratio),
             auxiliary={
+                **pair_metadata,
                 'in_vitro_tau': nominal_in_vitro_tau,
                 'in_vivo_tau': nominal_in_vivo_tau,
                 'time_ratio': nominal_ratio,
             },
         )
     else:
+        skip_reason = 'Time-constant ratio prediction is unavailable for the fitted parameter values.'
+        if invalid_ratio:
+            skip_reason = ('Time-constant rescaling was not performed because the '
+                           'in vivo / in vitro time-constant ratio is not finite and positive.')
+        elif not pair.is_same_model:
+            details = []
+            for environment, spec, tau in (
+                ('in vitro', in_vitro_spec, nominal_in_vitro_tau),
+                ('in vivo', in_vivo_spec, nominal_in_vivo_tau),
+            ):
+                if not np.isfinite(tau) or tau <= 0:
+                    reason = ('Time-constant calculation is not supported for this model.'
+                              if not spec.supports_tau else 'The integral did not yield a finite positive time constant.')
+                    details.append(f'{environment} model {spec.key!r}: {reason}')
+            skip_reason = 'Time-constant rescaling is unavailable. ' + ' '.join(details)
         central = PredictedTrajectory(
             source_approach='approach2',
             source_method='tau_ratio',
@@ -693,7 +738,8 @@ def sample_tau_ratio_trajectories(
             in_vivo_time=np.full(prediction.time.shape, np.nan),
             in_vivo_value=prediction.value,
             available=False,
-            skip_reason='Time-constant ratio prediction is unavailable for the fitted parameter values.',
+            skip_reason=skip_reason,
+            auxiliary=pair_metadata,
         )
 
     input_metadata = prediction_input_metadata(prediction, propagated=True)
@@ -706,6 +752,7 @@ def sample_tau_ratio_trajectories(
         value_draws=value_draws,
         valid_draws=valid,
         metadata={
+            **({} if pair.is_same_model else {'model_pair': dict(central.auxiliary['model_pair'])}),
             **input_metadata,
             'in_vitro_parameter_samples': in_vitro_samples.values,
             'in_vivo_parameter_samples': in_vivo_samples.values,
@@ -724,7 +771,8 @@ def sample_tau_ratio_trajectories(
 def sample_inverse_response_trajectories(
     prediction: TimeCourse,
     *,
-    model_name: str,
+    model_name: str | None = None,
+    model_pair: Approach2ModelPair | None = None,
     parameters: Mapping[str, float],
     covariance,
     calibration_time_range,
@@ -740,14 +788,18 @@ def sample_inverse_response_trajectories(
 
     Each supplied response draw is retained as the value coordinate and mapped
     through the same trajectory's sampled in vivo curve for its time coordinate.
+    Only that in vivo model enters the inverse calculation; a mixed pair's
+    in vitro model is retained as provenance.
     """
     from .predictions import inverse_response_times
     from .prediction_inputs import (
         prediction_uncertainty, sample_prediction_responses, prediction_input_metadata,
     )
 
+    pair = _resolve_model_pair(model_name=model_name, model_pair=model_pair)
+    model_name = pair.in_vitro_model if pair.is_same_model else None
     input_uncertainty = prediction_uncertainty(prediction)
-    spec = get_model_spec(model_name)
+    spec = get_model_spec(pair.in_vivo_model)
     central_time, status, skip_reason = inverse_response_times(
         spec.model_function,
         parameters,
@@ -770,6 +822,9 @@ def sample_inverse_response_trajectories(
         available=bool(skip_reason is None and np.any(central_supported)),
         skip_reason=skip_reason,
         status=status,
+        auxiliary={} if pair.is_same_model else {'model_pair': {
+            'in_vitro_model': pair.in_vitro_model, 'in_vivo_model': pair.in_vivo_model,
+        }},
     )
 
     from .extrapolation import annotate_prediction_domain
@@ -780,7 +835,7 @@ def sample_inverse_response_trajectories(
         covariance,
         n_samples=n_samples,
         random_state=random_state,
-        model_name=model_name,
+        model_name=pair.in_vivo_model,
     )
     time_draws = np.full(
         (parameter_samples.n_samples, len(prediction.time)),
@@ -826,6 +881,7 @@ def sample_inverse_response_trajectories(
         value_draws=response_draws,
         valid_draws=valid,
         metadata={
+            **({} if pair.is_same_model else {'model_pair': dict(central.auxiliary['model_pair'])}),
             **input_metadata,
             'inverse_minimum_time': minimum_time,
             'inverse_max_expansions': max_expansions,

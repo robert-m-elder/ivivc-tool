@@ -966,6 +966,7 @@ button.dt-button2:active {
 .submit-button,
 .dt-button,
 .clear-file-btn,
+.model-pair-action,
 input[type="file"]::-webkit-file-upload-button,
 input[type="file"]::file-selector-button,
 a.dt-button2,
@@ -987,6 +988,7 @@ button.dt-button2 {
 .submit-button:hover,
 .dt-button:hover,
 .clear-file-btn:hover,
+.model-pair-action:hover:not(:disabled),
 a.dt-button2:hover,
 button.dt-button2:hover {
     background-color: var(--app-primary-hover);
@@ -996,6 +998,7 @@ button.dt-button2:hover {
 .submit-button:active,
 .dt-button:active,
 .clear-file-btn:active,
+.model-pair-action:active:not(:disabled),
 a.dt-button2:active,
 button.dt-button2:active {
     background-color: var(--app-primary-active); /* Slightly darker shade for pressed state */
@@ -1005,6 +1008,7 @@ button.dt-button2:active {
 .submit-button:focus,
 .dt-button:focus,
 .clear-file-btn:focus,
+.model-pair-action:focus,
 a.dt-button2:focus,
 button.dt-button2:focus {
     outline: 2px solid var(--app-button-focus);
@@ -1977,6 +1981,107 @@ main:focus {
 
 .model-variant-label {
     display: none;
+    overflow-wrap: anywhere;
+}
+
+.model-pair-help,
+.model-pair-message {
+    margin: 8px 0;
+    font-size: 0.9rem;
+    line-height: 1.45;
+}
+
+.model-pair-editor,
+.model-pair-selection {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--app-border);
+}
+
+.model-pair-editor > summary {
+    color: var(--app-heading-accent);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.model-pair-count {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.85rem;
+    font-weight: 400;
+    color: var(--app-text-secondary);
+}
+
+.model-pair-row {
+    min-width: 0;
+    margin: 12px 0;
+    padding: 10px;
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius-small);
+}
+
+.model-pair-row > legend {
+    padding: 0 4px;
+    font-weight: 700;
+}
+
+.model-pair-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.model-pair-field {
+    flex: 1 1 11rem;
+    min-width: 0;
+}
+
+.model-pair-field label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: 700;
+}
+
+.model-pair-field select {
+    width: 100%;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 6px;
+    border: 1px solid var(--app-border-strong);
+    border-radius: var(--app-radius-small);
+    font: inherit;
+}
+
+.model-pair-action {
+    padding: 8px 10px;
+    font-size: 0.9rem;
+}
+
+.model-pair-remove {
+    align-self: flex-end;
+}
+
+.model-pair-action:disabled,
+.model-pair-field select:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.model-pair-field .field-error,
+.model-fieldset > .field-error {
+    margin: 5px 0 0;
+}
+
+.model-pair-preview-table {
+    width: 100%;
+    table-layout: fixed;
+    font-size: 0.9rem;
+}
+
+.model-pair-preview-table th,
+.model-pair-preview-table td {
+    width: 50%;
     overflow-wrap: anywhere;
 }
 

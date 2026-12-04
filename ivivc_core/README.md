@@ -138,9 +138,14 @@ For example, `selections=["approach2:exponential",
 "approach2:exponential|stretched_exponential"]` fits the in vitro Exponential
 component once and the two different in vivo components separately.
 
-Mixed-pair prediction and ensemble generation still return explicit
-unsupported-calculation errors. The browser/CLI retains its same-model inputs
-and presentation, using the shared component fitter internally. Mixed-pair
+Mixed pairs support all three Approach 2 methods through `predict_in_vivo` and
+`generate_trajectory_ensembles`: `value_ratio`, `tau_ratio`, and
+`observed_response_inverse`. Each method retains its numerical availability
+checks. An unavailable time constant or inverse mapping does not remove a
+usable result from another method.
+
+The browser/CLI retains its same-model inputs and presentation, using the shared
+component fitter and pair-aware prediction calculations internally. Mixed-pair
 presentation and the additional-pair UI are subsequent development steps.
 
 ## Central predictions and complete uncertainty draws
@@ -177,6 +182,24 @@ one-draw ensemble.
 
 ### Response-value ratio uncertainty
 
+The response ratio is the fitted in vivo response divided by the fitted in vitro
+response at each prediction time. Each environment uses its own model function,
+parameter order, covariance, and parameter constraints. The prediction input's
+response is multiplied by this ratio once.
+
+The three low-level functions `predict_value_ratio`,
+`predict_value_ratio_with_uncertainty`, and `sample_value_ratio_trajectories`
+accept `model_pair=Approach2ModelPair(...)`. The existing `model_name=...` call
+form remains supported for identical models. Supplying both forms is allowed
+only when they describe the same identical pair; contradictions are argument
+errors and do not become unavailable-interval results.
+
+For mixed Approach 2 prediction outputs, `model_name` is `None` and
+`trajectory.auxiliary["model_pair"]` records `in_vitro_model` and `in_vivo_model`.
+Ensembles also retain this dictionary in `ensemble.metadata["model_pair"]`.
+The API result key includes the ordered pair and prediction method. Identical
+pairs retain the existing common `model_name` and metadata shape.
+
 `predict_value_ratio` remains the point-only operation.
 `predict_value_ratio_with_uncertainty` (also used by `predict_in_vivo`) returns
 `value_lower`/`value_upper` and per-point diagnostics in `auxiliary`. It samples
@@ -204,13 +227,43 @@ The ratio ensemble preserves partially finite rows for these pointwise checks.
 Its `valid_draws` mask still identifies **complete** finite trajectories for
 study-design callers; observation-noise simulation remains separate.
 
-Approach 2 time-constant scaling carries input-response uncertainty on the
-response axis; its time intervals still depend only on calibration. Inverse
-mapping uses the same sampled response for its mapped time and response value.
+### Time-constant and observed-response inverse prediction
+
+`predict_tau_ratio`, `sample_tau_ratio_trajectories`, `predict_inverse_response`,
+and `sample_inverse_response_trajectories` accept the same `model_pair` and
+legacy `model_name` forms described above.
+
+Time-constant scaling uses `tau_in_vivo / tau_in_vitro`. Each integral and its
+sampled values use that environment's own model and parameter distribution.
+Existing model support and integration checks still apply. Both time constants
+and their ratio must be finite and positive; mixed failures identify the
+affected environment/model. Extreme ratios that overflow or underflow are
+unavailable in both point predictions and ensembles. An unavailable interval
+can still leave a usable central prediction.
+
+Observed-response inverse mapping uses the selected in vivo model, parameters,
+and covariance. The in vitro model remains part of the pair's provenance but
+does not enter this calculation. Pairs sharing an in vivo fit therefore have
+the same nominal inverse result for the same prediction inputs and settings.
+Finite Monte Carlo bounds can differ because the existing ensemble dispatcher
+assigns separate random streams to separate requested results; no cross-pair
+draw cache is introduced. Inverse extrapolation, failed-draw accounting, and
+conditional/strict interval policies retain their existing definitions.
+
+Time-constant scaling carries input-response uncertainty on the response axis;
+its time intervals still depend only on calibration. Inverse mapping uses the
+same sampled response for its mapped time and response value.
 Both methods report input-only response-axis bounds analytically from the
 supplied normal SD/SEM. Prediction measurements must be independent of the
 calibration measurements. Approach 1 and 3 reject supplied input errors per
 selected method, retaining successful Approach 2 results in mixed batches.
+
+`study_design_core.reference_from_ivivc` can convert an explicitly selected
+mixed-pair ensemble into a reference. It retains both model names in
+`ivivc_calibration_model_pair` metadata; the singular `ivivc_calibration_model`
+is `None` for mixed pairs. Identical pairs retain their existing common name
+and metadata shape. This backend support adds no study-design pair-selection
+controls or additional observation noise.
 
 ## Error handling
 

@@ -11,6 +11,8 @@ from math import exp, isfinite, log
 import numpy as np
 import pandas as pd
 
+from utilities.model_display import describe_model_selection
+
 
 _EPS = np.finfo(float).eps
 CRITERION_LABELS = {
@@ -397,8 +399,8 @@ def _approach1_rows(results, models_registry, criteria):
 
 def _approach2_rows(results, models_registry, criteria):
     combined_rows = []
-    in_vitro_rows = []
-    in_vivo_rows = []
+    component_rows = {"in_vitro": {}, "in_vivo": {}}
+    pair_rows = {}
     excluded_count = 0
 
     for model_key, model_results in results.items():
@@ -416,11 +418,26 @@ def _approach2_rows(results, models_registry, criteria):
             excluded_count += 1
             continue
 
-        display = models_registry.get(model_name, {}).get("display_name", model_name)
+        display = describe_model_selection(model_key, models_registry)
+        pair_key = display["key"]
+        if pair_key in pair_rows:
+            # Legacy and explicit same-model spellings describe one candidate.
+            pair_rows[model_key] = pair_rows[pair_key]
+            continue
         in_vitro_values = _criteria_from_evidence_data(in_vitro)
         in_vivo_values = _criteria_from_evidence_data(in_vivo)
-        in_vitro_rows.append(_row_from_evidence_data(model_key, display, in_vitro, "In vitro fit", in_vitro_values))
-        in_vivo_rows.append(_row_from_evidence_data(model_key, display, in_vivo, "In vivo fit", in_vivo_values))
+        components = []
+        for source, evidence, values, label in (
+            ("in_vitro", in_vitro, in_vitro_values, "In vitro fit"),
+            ("in_vivo", in_vivo, in_vivo_values, "In vivo fit"),
+        ):
+            component = display[source]
+            name = component["model_name"]
+            if name not in component_rows[source]:
+                component_rows[source][name] = _row_from_evidence_data(
+                    f"approach2:{name}", component["label"], evidence, label, values,
+                )
+            components.append(component_rows[source][name])
 
         both_aicc_defined = in_vitro_values.get("aicc_defined") and in_vivo_values.get("aicc_defined")
         combined_values = {
@@ -432,13 +449,18 @@ def _approach2_rows(results, models_registry, criteria):
             "bic": _as_float(in_vitro_values.get("bic")) + _as_float(in_vivo_values.get("bic")),
             "aicc_defined": both_aicc_defined,
         }
-        combined_rows.append(_row_from_evidence_data(model_key, display, {}, "Combined in vitro + in vivo", combined_values))
+        combined = _row_from_evidence_data(
+            pair_key, display["label"], {}, "Combined in vitro + in vivo", combined_values,
+        )
+        combined_rows.append(combined)
+        pair_rows[pair_key] = [combined, *components]
+        pair_rows[model_key] = pair_rows[pair_key]
 
     return {
         "combined": _add_relative_fields(combined_rows, criteria),
-        "in_vitro": _add_relative_fields(in_vitro_rows, criteria),
-        "in_vivo": _add_relative_fields(in_vivo_rows, criteria),
-    }, excluded_count
+        "in_vitro": _add_relative_fields(list(component_rows["in_vitro"].values()), criteria),
+        "in_vivo": _add_relative_fields(list(component_rows["in_vivo"].values()), criteria),
+    }, excluded_count, pair_rows
 
 
 def _excluded_note(excluded_count):
@@ -448,12 +470,15 @@ def _excluded_note(excluded_count):
     return [f"{excluded_count} model{plural} with fitting errors or incomplete evidence data were excluded from relative evidence calculations."]
 
 
-def _panel_from_rows(rows, criteria, excluded_count=0):
+def _panel_from_rows(rows, criteria, excluded_count=0, extra_notes=None):
     if not criteria:
         return _unavailable_panel("Relative model evidence is not shown because no information-criterion metric (AIC, AICc, or BIC) was selected.")
     if len(rows) < 2:
-        return _unavailable_panel("Relative evidence requires at least two successfully fitted candidate models for this approach.")
-    return {"html": _panel_html(rows, criteria, _excluded_note(excluded_count)), "rows": rows, "criteria": criteria}
+        panel = _unavailable_panel("Relative evidence requires at least two successfully fitted candidate models for this approach.")
+        panel["html"] += "".join(f'<p class="evidence-note">{note}</p>' for note in extra_notes or [])
+        return panel
+    notes = _excluded_note(excluded_count) + list(extra_notes or [])
+    return {"html": _panel_html(rows, criteria, notes), "rows": rows, "criteria": criteria}
 
 
 def build_relative_evidence_tables(results, models_registry, selected_approaches, selected_metrics=None):
@@ -469,12 +494,31 @@ def build_relative_evidence_tables(results, models_registry, selected_approaches
             evidence_lookup.setdefault(row["model_key"], {}).setdefault("rows", []).append(row)
 
     if "approach2" in selected_approaches:
-        row_sets, excluded_count = _approach2_rows(results, models_registry, criteria)
+        row_sets, excluded_count, pair_rows = _approach2_rows(results, models_registry, criteria)
         evidence_tables.setdefault("approach2", {})
         for key, rows in row_sets.items():
-            evidence_tables["approach2"][key] = _panel_from_rows(rows, criteria, excluded_count if key == "combined" else 0)
-            for row in rows:
-                evidence_lookup.setdefault(row["model_key"], {}).setdefault("rows", []).append(row)
+            if key == "combined":
+                notes = [
+                    "Each row represents one ordered in vitro/in vivo model pair. "
+                    "Combined AIC, AICc, and BIC are sums of the corresponding component-fit criteria; "
+                    "AICc is available only when it is defined for both fits. "
+                    "These are not criteria recalculated from pooled observations or a shared parameter count.",
+                    "Relative weights depend on the candidate pairs shown. They summarize calibration-fit "
+                    "evidence and do not establish IVIVC transferability or prediction performance.",
+                ]
+            else:
+                notes = [
+                    "Each model is included once for this environment, even when its fit is reused in "
+                    "several pairs. Relative weights depend on the unique component candidates shown.",
+                ]
+            evidence_tables["approach2"][key] = _panel_from_rows(
+                rows, criteria, excluded_count if key == "combined" else 0, notes,
+            )
+        for model_key, rows in pair_rows.items():
+            # Every pair retains both component summaries, including a component
+            # with no competing candidate in its environment. Copy only identity;
+            # its relative evidence was calculated once in the component set.
+            evidence_lookup[model_key] = {"rows": [dict(row, model_key=model_key) for row in rows]}
 
     if "approach3" in selected_approaches:
         evidence_tables.setdefault("approach3", {})["fit"] = _unavailable_panel(

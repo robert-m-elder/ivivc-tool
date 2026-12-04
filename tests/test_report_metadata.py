@@ -19,13 +19,15 @@ try:
 except ModuleNotFoundError as exc:
     if exc.name not in {'plotly', 'uncertainties'}:
         raise
+    from ivivc_core.preprocessing import prepare_data
     # The pure metadata/preprocessing functions remain testable when the local
     # verification runtime lacks the optional app visualization dependencies.
     # This executes the actual function bodies; it does not replace any fits.
     tree = ast.parse((Path(__file__).resolve().parents[1] / 'engine.py').read_text())
     selected = [node for node in tree.body if isinstance(node, ast.FunctionDef)
                 and node.name in {'preprocess_data', '_prediction_records_for_report'}]
-    namespace = {'np': np, 'pd': pd, 'preprocessing_options': preprocessing_options}
+    namespace = {'np': np, 'pd': pd, 'preprocessing_options': preprocessing_options,
+                 'prepare_data': prepare_data}
     exec(compile(ast.Module(body=selected, type_ignores=[]), 'engine.py', 'exec'), namespace)
     engine = SimpleNamespace(**namespace)
     FULL_ENGINE_AVAILABLE = False

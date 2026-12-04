@@ -46,6 +46,28 @@ class Approach2ModelPair:
         return f'approach2:{models}'
 
 
+def _resolve_model_pair(
+    *, model_name: str | None = None,
+    model_pair: Approach2ModelPair | None = None,
+) -> Approach2ModelPair:
+    """Resolve numerical prediction arguments without selection eligibility checks.
+
+    A legacy model name applies to both environments. If both forms are supplied,
+    they must describe the same identical-model pair.
+    """
+    if model_pair is None:
+        if model_name is None:
+            raise ValueError('Supply model_name or model_pair for an Approach 2 prediction.')
+        return Approach2ModelPair(model_name, model_name)
+    if not isinstance(model_pair, Approach2ModelPair):
+        raise TypeError('model_pair must be an Approach2ModelPair.')
+    if model_name is not None and (
+        not model_pair.is_same_model or model_name != model_pair.in_vitro_model
+    ):
+        raise ValueError('model_name conflicts with the supplied model_pair.')
+    return model_pair
+
+
 def validate_model_selection(approach_id: str, model_name: str | None) -> None:
     """Validate a single registered model for an approach."""
     get_approach_spec(approach_id)

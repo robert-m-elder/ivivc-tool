@@ -1,0 +1,76 @@
+{% macro pair_row(index, row, disabled=false) -%}
+<fieldset class="model-pair-row" data-model-pair-row data-pair-index="{{ index }}">
+    <legend data-pair-heading>Pair {{ index }}</legend>
+    <div class="model-pair-controls">
+        {% for environment, label, suffix in [('in_vitro', 'In vitro model', 'in-vitro'), ('in_vivo', 'In vivo model', 'in-vivo')] %}
+        {% set field_id = 'approach2-pair-' ~ index ~ '-' ~ suffix %}
+        {% set selected = row.get(environment ~ '_model', '') %}
+        <div class="model-pair-field">
+            <label for="{{ field_id }}">{{ label }}</label>
+            <select id="{{ field_id }}" name="approach2_{{ environment }}_model" data-pair-environment="{{ environment }}"
+                    aria-describedby="approach2-pair-{{ index }}-message{% if field_id in error_field_ids %} {{ field_id }}-error{% endif %}"
+                    {% if disabled %}disabled{% endif %}{% if field_id in error_field_ids %} aria-invalid="true"{% endif %}>
+                <option value="">Choose a model</option>
+                {% if selected and selected not in approaches['approach2'].models %}
+                <option value="{{ selected }}" data-invalid-model selected>{{ selected }} (unavailable)</option>
+                {% endif %}
+                {% for family in approaches['approach2'].model_families %}
+                <optgroup label="{{ family.display_name }}">
+                    {% for variant, variant_label in [('standard', 'Standard'), ('normalized', 'Normalized')] %}
+                    {% if family[variant] %}
+                    <option value="{{ family[variant] }}" data-model-label="{{ models[family[variant]].display_name }}"{% if selected == family[variant] %} selected{% endif %}>{{ family.display_name }} — {{ variant_label }}</option>
+                    {% endif %}
+                    {% endfor %}
+                </optgroup>
+                {% endfor %}
+            </select>
+            {% for error in form_errors if error.field_id == field_id %}
+            <p id="{{ field_id }}-error" class="field-error">{{ error.message }}</p>
+            {% endfor %}
+        </div>
+        {% endfor %}
+        <button type="button" class="model-pair-action model-pair-remove" data-remove-model-pair aria-label="Remove model pair {{ index }}"{% if disabled %} disabled{% endif %}>Remove</button>
+    </div>
+    <p id="approach2-pair-{{ index }}-message" class="model-pair-message" data-pair-message{% if not row.get('duplicate_message') %} hidden{% endif %}>{{ row.get('duplicate_message', '') }}</p>
+</fieldset>
+{%- endmacro %}
+
+{% set pair_rows = approach2_pair_rows|default([]) %}
+{% set preview_pairs = approach2_pair_preview|default([]) %}
+{% set pair_active = 'approach2' in request.form.getlist('approaches') %}
+{% set pair_state = namespace(additional=0, incomplete=0, duplicate=0, invalid=false) %}
+{% for row in pair_rows %}
+    {% if row.in_vitro_model not in approaches['approach2'].models or row.in_vivo_model not in approaches['approach2'].models %}
+        {% set pair_state.incomplete = pair_state.incomplete + 1 %}
+    {% elif row.get('duplicate_message') %}
+        {% set pair_state.duplicate = pair_state.duplicate + 1 %}
+    {% else %}
+        {% set pair_state.additional = pair_state.additional + 1 %}
+    {% endif %}
+{% endfor %}
+{% for error in form_errors %}
+    {% if error.field_id and (error.field_id.startswith('approach2-pair-') or error.field_id == 'approach2-additional-pairs') %}
+        {% set pair_state.invalid = true %}
+    {% endif %}
+{% endfor %}
+<details id="approach2-additional-pairs" class="model-pair-editor"{% if pair_state.invalid %} open{% endif %}>
+    <summary>Additional model pairs <span id="approach2-pair-count" class="model-pair-count">{{ pair_state.additional }} additional pair{% if pair_state.additional != 1 %}s{% endif %}{% if pair_state.incomplete %} · {{ pair_state.incomplete }} row{% if pair_state.incomplete != 1 %}s{% endif %} need{% if pair_state.incomplete == 1 %}s{% endif %} attention{% endif %}{% if pair_state.duplicate %} · {{ pair_state.duplicate }} duplicate row{% if pair_state.duplicate != 1 %}s{% endif %}{% endif %}{% if not pair_active %} · inactive{% endif %}</span></summary>
+    <p id="approach2-pair-help" class="model-pair-help">Choose each environment's model for every added row. Complete both selections or remove the row. Repeated pairs are analyzed once.</p>
+    <div id="approach2-pair-rows">
+        {% for row in pair_rows %}{{ pair_row(loop.index, row, not pair_active) }}{% endfor %}
+    </div>
+    <button type="button" id="add-approach2-pair" class="model-pair-action" aria-describedby="approach2-pair-help"{% if not pair_active %} disabled{% endif %}>Add model pair</button>
+    <template id="approach2-pair-template">{{ pair_row('template', {}) }}</template>
+</details>
+<section id="approach2-pair-selection" class="model-pair-selection" aria-labelledby="approach2-pair-preview-heading">
+    <h4 id="approach2-pair-preview-heading">Selected model pairs</h4>
+    <p id="approach2-pair-preview-status" class="model-pair-help" role="status" aria-live="polite" aria-atomic="true">{% if not pair_active %}Approach 2 is not included. Selections are retained for re-enabling it.{% elif preview_pairs %}{{ preview_pairs|length }} selected pair{% if preview_pairs|length != 1 %}s{% endif %}.{% else %}No model pairs selected.{% endif %}{% if pair_active and pair_state.incomplete %} Complete or remove the rows that need attention before analysis.{% endif %}</p>
+    <table class="model-pair-preview-table" aria-labelledby="approach2-pair-preview-heading"{% if not preview_pairs %} hidden{% endif %}>
+        <thead><tr><th scope="col">In vitro</th><th scope="col">In vivo</th></tr></thead>
+        <tbody id="approach2-pair-preview">
+            {% for pair in preview_pairs %}
+            <tr data-pair-key="{{ pair.key }}"><td>{{ pair.in_vitro_label }}</td><td>{{ pair.in_vivo_label }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</section>

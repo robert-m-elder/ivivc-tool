@@ -3,11 +3,8 @@
 import re
 
 from utilities.descriptions import APPROACH_DESCRIPTIONS
+from utilities.model_display import describe_model_selection, model_pair_export_filename
 from utilities.prediction_validity import describe_tau_prediction_skip_reason
-
-
-def _model_label(models, model_name):
-    return models.get(model_name, {}).get('display_name', model_name)
 
 
 def _approach_label(approaches, approach_id):
@@ -21,8 +18,9 @@ def _dom_id(value):
     return re.sub(r'[^A-Za-z0-9_-]+', '-', value).strip('-') or 'none'
 
 
-def _plot_source(source_id, title):
-    return {'source_id': source_id, 'title': title}
+def _plot_source(source_id, title, pair_label=None):
+    return {'source_id': source_id,
+            'title': f'{title} — {pair_label}' if pair_label else title}
 
 
 def build_final_model_options(results, models, approaches, include_prediction_methods=False, prediction_results=None):
@@ -43,22 +41,22 @@ def build_final_model_options(results, models, approaches, include_prediction_me
                    fit_plot_sources=None, prediction_plot_sources=None):
         option_id = f"final-{len(options) + 1}"
         approach_description = APPROACH_DESCRIPTIONS.get(approach_id, {})
-        model_dom_id = _dom_id(model_key)
+        display = describe_model_selection(model_key, models)
+        model_dom_id = (f"{approach_id}-{display['dom_id']}" if display['is_mixed']
+                        else _dom_id(display['key']))
+        model_display = display['label'] if model_name else 'Direct mapping'
         label_parts = [_approach_label(approaches, approach_id)]
-        if model_name:
-            label_parts.append(_model_label(models, model_name))
-        else:
-            label_parts.append('Direct mapping')
+        label_parts.append(model_display)
         if include_prediction_methods and method_display:
             label_parts.append(method_display)
 
-        options.append({
+        option = {
             'id': option_id,
             'model_key': model_key,
             'model_dom_id': model_dom_id,
             'approach_id': approach_id,
-            'model_name': model_name,
-            'model_display': _model_label(models, model_name) if model_name else 'Direct mapping',
+            'model_name': display['model_name'] if approach_id == 'approach2' else model_name,
+            'model_display': model_display,
             'approach_display': _approach_label(approaches, approach_id),
             'method_id': method_id,
             'method_display': method_display if include_prediction_methods else '',
@@ -69,7 +67,17 @@ def build_final_model_options(results, models, approaches, include_prediction_me
             'method_html': approach_description.get('method_html', ''),
             'fit_uncertainty_html': approach_description.get('fit_uncertainty_html', ''),
             'prediction_error_html': approach_description.get('prediction_error_html', '') if include_prediction_methods else '',
-        })
+        }
+        if display['is_mixed']:
+            option.update({
+                'model_token': display['token'],
+                'model_pair': {
+                    'in_vitro_model': display['in_vitro']['model_name'],
+                    'in_vivo_model': display['in_vivo']['model_name'],
+                },
+                'report_filename': model_pair_export_filename(model_key, 'report-' + (method_id or 'fit')),
+            })
+        options.append(option)
 
     for model_key, model_results in results.items():
         if 'error' in model_results:
@@ -78,7 +86,9 @@ def build_final_model_options(results, models, approaches, include_prediction_me
             approach_id, model_name = model_key.split(':', 1)
         else:
             approach_id, model_name = model_key, None
-        model_dom_id = _dom_id(model_key)
+        display = describe_model_selection(model_key, models)
+        model_dom_id = (f"{approach_id}-{display['dom_id']}" if display['is_mixed']
+                        else _dom_id(display['key']))
         first_option = len(options)
         if approach_id == 'approach1':
             fit_sources = [_plot_source(f"plot-fit-{model_dom_id}", 'Time-correlation fitting plot')]
@@ -89,8 +99,9 @@ def build_final_model_options(results, models, approaches, include_prediction_me
                            fit_plot_sources=fit_sources,
                            prediction_plot_sources=[_plot_source(f"plot-prediction-{model_dom_id}", 'Prediction plot')])
         elif approach_id == 'approach2':
-            fit_sources = [_plot_source(f"plot-fit-{model_dom_id}", 'In vitro and in vivo fitting plot')]
-            prediction = prediction_results.get(approach_id, {}).get(model_name, {})
+            pair_label = display['label'] if display['is_mixed'] else None
+            fit_sources = [_plot_source(f"plot-fit-{model_dom_id}", 'In vitro and in vivo fitting plot', pair_label)]
+            prediction = prediction_results.get(approach_id, {}).get(display['token'], {})
             if include_prediction_methods and 'error' not in prediction:
                 methods = (
                     ('value_ratio', 'Value-ratio rescaling', 'plot', 'value', 'Response-value ratio prediction plot'),
@@ -104,7 +115,7 @@ def build_final_model_options(results, models, approaches, include_prediction_me
                         continue
                     add_option(model_key, approach_id, model_name, method_id=method_id, method_display=label,
                                fit_plot_sources=fit_sources,
-                               prediction_plot_sources=[_plot_source(f"plot-prediction-{model_dom_id}-{suffix}", plot_title)])
+                               prediction_plot_sources=[_plot_source(f"plot-prediction-{model_dom_id}-{suffix}", plot_title, pair_label)])
         elif approach_id == 'approach3':
             fit_sources = [_plot_source(f"plot-fit-{model_dom_id}-value", 'Value-ratio mapping plot'),
                            _plot_source(f"plot-fit-{model_dom_id}-time", 'Time-ratio mapping plot')]

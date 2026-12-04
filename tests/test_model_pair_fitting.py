@@ -11,7 +11,7 @@ import numpy as np
 import ivivc_core.api as core_api
 from ivivc_core import (
     ObservationUncertainty, TimeCourse, fit_ivivc, fit_profile,
-    generate_trajectory_ensembles, predict_in_vivo, prepare_data,
+    generate_trajectory_ensembles, prepare_data,
 )
 from models import models
 
@@ -199,18 +199,16 @@ class ModelPairFittingTests(unittest.TestCase):
         self.assertIn('in vitro', analysis.errors[MIXED].message)
         self.assertIn(EXP, analysis.errors[MIXED].message)
 
-    def test_successfully_fitted_mixed_pair_still_defers_predictions(self):
+    def test_successfully_fitted_mixed_pair_supports_all_prediction_ensembles(self):
         analysis = self.analyze(prepared())
         self.assertFalse(analysis.errors)
         prediction = TimeCourse([1., 2.], [.8, .6])
-        for operation in (predict_in_vivo, generate_trajectory_ensembles):
-            with self.subTest(operation=operation.__name__):
-                outputs = operation(analysis, prediction, n_samples=2)
-                self.assertFalse(outputs.results)
-                self.assertEqual(len(outputs.errors), 3)
-                for error in outputs.errors.values():
-                    self.assertIn('not yet supported', error.message)
-                    self.assertIn('different in vitro and in vivo models', error.message)
+        outputs = generate_trajectory_ensembles(analysis, prediction, n_samples=2)
+        self.assertFalse(outputs.errors)
+        self.assertEqual(set(outputs.results), {f'{MIXED}:{method}' for method in (
+            'value_ratio', 'tau_ratio', 'observed_response_inverse',
+        )})
+        self.assertTrue(all(result.central.available for result in outputs.results.values()))
 
 
 if __name__ == '__main__':

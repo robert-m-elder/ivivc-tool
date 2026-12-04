@@ -175,25 +175,31 @@ class ModelPairSelectionsTests(unittest.TestCase):
         self.assertEqual(analysis[MIXED].model_pair,
                          Approach2ModelPair('exponential', 'stretched_exponential'))
 
-    def test_mixed_result_prediction_is_explicitly_deferred(self):
+    def test_mixed_result_predictions_and_ensembles_keep_the_pair_identity(self):
         model = IVIVCModelFit('approach2', in_vitro_fit=_profile(),
                               in_vivo_fit=_profile('stretched_exponential'))
         analysis = IVIVCAnalysis(_prepared(), {model.key: model})
         prediction = TimeCourse([0.0, 1.0], [1.0, 0.8])
-        expected_keys = {f'{MIXED}:{method}' for method in (
-            'value_ratio', 'tau_ratio', 'observed_response_inverse',
-        )}
-        for operation in (predict_in_vivo, generate_trajectory_ensembles):
+        cases = (
+            (predict_in_vivo, ('value_ratio', 'observed_response_inverse')),
+            (generate_trajectory_ensembles,
+             ('value_ratio', 'tau_ratio', 'observed_response_inverse')),
+        )
+        for operation, methods in cases:
             with self.subTest(operation=operation.__name__):
-                batch = operation(analysis, prediction, n_samples=2)
-                self.assertEqual(batch.results, {})
-                self.assertEqual(set(batch.errors), expected_keys)
-                for error in batch.errors.values():
-                    self.assertEqual(error.exception_type, 'ValueError')
-                    self.assertIn('different in vitro and in vivo models', error.message)
-                    self.assertIn('not yet supported', error.message)
-                with self.assertRaisesRegex(ValueError, 'different in vitro and in vivo models'):
-                    operation(analysis, prediction, n_samples=2, fail_fast=True)
+                batch = operation(
+                    analysis, prediction, n_samples=2, fail_fast=True,
+                    methods={'approach2': methods},
+                )
+                self.assertFalse(batch.errors)
+                self.assertEqual(set(batch.results), {f'{MIXED}:{method}' for method in methods})
+                for result in batch.results.values():
+                    central = result.central if operation is generate_trajectory_ensembles else result
+                    self.assertIsNone(central.model_name)
+                    self.assertEqual(central.auxiliary['model_pair'], {
+                        'in_vitro_model': 'exponential',
+                        'in_vivo_model': 'stretched_exponential',
+                    })
 
 
 if __name__ == '__main__':

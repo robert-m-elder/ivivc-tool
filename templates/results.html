@@ -29,10 +29,11 @@
     {% endfor %}
 {%- endmacro %}
 
-{% macro render_plot_data_downloads(target, plot_title, table_html) -%}
+{% macro render_plot_data_downloads(target, plot_title, table_html, export_filename=None) -%}
     <div class="plot-data-downloads"
          data-table-target="{{ target }}"
          data-plot-title="{{ plot_title }}"
+         {% if export_filename %}data-export-filename="{{ export_filename }}"{% endif %}
          role="group"
          aria-label="Plot data downloads for {{ plot_title }}">
         <span class="plot-data-download-label" aria-hidden="true">Plot data:</span>
@@ -270,6 +271,7 @@
             {% if "approach2" in selected_approaches %}
                 <section class="comparison-approach-block comparison-approach2">
                     <h3>{{ approaches["approach2"].display_name }}</h3>
+                    <p class="evidence-note">The environment-specific summaries include each fitted model once, even when it appears in several pairs.</p>
                     <h4>Performance Metrics</h4>
                     {{ comparisons["approach2"] | safe }}
                     <h4>Cross-Validation Summary</h4>
@@ -356,7 +358,7 @@
 
                 <script type="application/json" id="structured-report-sections">{{ final_report_sections | tojson }}</script>
                 {% for option in final_model_options %}
-                    <div id="{{ option.id }}-report" class="final-report-content" data-report-id="{{ option.id }}" data-report-label="{{ option.label }}" data-analysis-timestamp="{{ report_analysis_timestamp }}" role="region" aria-label="{{ option.label }} report summary" aria-hidden="{% if option.is_default %}false{% else %}true{% endif %}" style="display: {% if option.is_default %}block{% else %}none{% endif %};">
+                    <div id="{{ option.id }}-report" class="final-report-content" data-report-id="{{ option.id }}" data-report-label="{{ option.label }}" {% if option.report_filename %}data-report-filename="{{ option.report_filename }}"{% endif %} data-analysis-timestamp="{{ report_analysis_timestamp }}" role="region" aria-label="{{ option.label }} report summary" aria-hidden="{% if option.is_default %}false{% else %}true{% endif %}" style="display: {% if option.is_default %}block{% else %}none{% endif %};">
                         {% include 'report_sections.html' %}
                     </div>
                 {% endfor %}
@@ -379,8 +381,8 @@
                         <option value="">Select a model</option>
                         {% for jump_model_key, jump_model_results in results.items() %}
                             {% if jump_model_key.startswith(approach_id ~ ':') %}
-                                {% set jump_model_name = jump_model_key.split(':')[1] %}
-                                <option value="fit-{{ approach_id }}-{{ jump_model_name|replace('_', '-') }}">{{ models[jump_model_name].display_name }}</option>
+                                {% set jump_display = model_displays[jump_model_key] %}
+                                <option value="fit-{{ approach_id }}-{{ jump_display.dom_id }}">{{ jump_display.label }}</option>
                             {% endif %}
                         {% endfor %}
                     </select>
@@ -390,18 +392,21 @@
                 {% endif %}
 {% for model_key, model_results in results.items() %}
                     {% if model_key.startswith(approach_id) %}
+                        {% set display = model_displays[model_key] %}
+                        {% set model_name = display.token %}
+                        {% set model_id = display.dom_id if display.is_mixed else display.token %}
+                        {% set component_caption_suffix = ' (' ~ display.label ~ ')' if display.is_mixed else '' %}
                         {% if approach_id == "approach1" %}
-                        {% set model_name = model_key.split(':')[1] %}
                             <div class="model-result {% if model_results.error %}has-error{% endif %}">
-                                <h3 id="fit-{{ approach_id }}-{{ model_name|replace('_', '-') }}" class="model-jump-target" tabindex="-1">{{ models[model_name].display_name }}</h3>
+                                <h3 id="fit-{{ approach_id }}-{{ display.dom_id }}" class="model-jump-target" tabindex="-1">{{ display.label }}</h3>
                                 {% if model_results.error %}
                                     <p class="error">Error: {{ model_results.error }}</p>
                                 {% else %}
                                     {{ render_uncertainty_warnings(model_results['plot'].get('uncertainty_warnings', [])) }}
-<div id="plot-fit-{{ model_key|replace(':', '-') }}" class="plot-container report-source-plot">
+<div id="plot-fit-{{ approach_id }}-{{ model_id }}" class="plot-container report-source-plot">
                                         {{ model_results['plot']['plot'] | safe }}
                                     </div>
-                                    {{ render_plot_data_downloads('approach1-' ~ model_name ~ '-table', models[model_name].display_name ~ ' Approach 1 fitting plot', model_results['plot']['table_html']) }}
+                                    {{ render_plot_data_downloads('approach1-' ~ model_name ~ '-table', display.label ~ ' Approach 1 fitting plot', model_results['plot']['table_html']) }}
 
 <h4>Function</h4>
                                     <p>\[{{ model_results.function }}\]</p>
@@ -417,10 +422,10 @@
                                     <h4>CV fit variability (mean ± SD)</h4>
                                     {{ cv_fit_variability_html | safe }}
                                     {% if model_results.cv_fit_variability_plot.available %}
-                                    <div id="plot-cv-fit-{{ model_key|replace(':', '-') }}" class="plot-container report-source-plot">
+                                    <div id="plot-cv-fit-{{ approach_id }}-{{ model_id }}" class="plot-container report-source-plot">
                                         {{ model_results.cv_fit_variability_plot.plot | safe }}
                                     </div>
-                                    {{ render_plot_data_downloads('approach1-' ~ model_name ~ '-cv-fit-variability-table', models[model_name].display_name ~ ' Approach 1 CV fit variability plot', model_results.cv_fit_variability_plot.table_html) }}
+                                    {{ render_plot_data_downloads('approach1-' ~ model_name ~ '-cv-fit-variability-table', display.label ~ ' Approach 1 CV fit variability plot', model_results.cv_fit_variability_plot.table_html) }}
                                     {% else %}
                                     <p class="residual-diagnostic-note">{{ model_results.cv_fit_variability_plot.message }}</p>
                                     {% endif %}
@@ -430,18 +435,18 @@
                                     {{ residual_diagnostics_html | safe }}
                                     {% if model_results.residual_plot is defined %}
                                     <h5>Raw residual plot</h5>
-                                    <div id="plot-residual-{{ model_key|replace(':', '-') }}" class="plot-container report-source-plot">
+                                    <div id="plot-residual-{{ approach_id }}-{{ model_id }}" class="plot-container report-source-plot">
                                         {{ model_results.residual_plot.plot | safe }}
                                     </div>
-                                    {{ render_plot_data_downloads('approach1-' ~ model_name ~ '-residual-table', models[model_name].display_name ~ ' Approach 1 residual plot', model_results.residual_plot.table_html) }}
+                                    {{ render_plot_data_downloads('approach1-' ~ model_name ~ '-residual-table', display.label ~ ' Approach 1 residual plot', model_results.residual_plot.table_html) }}
                                     {% endif %}
                                     {% if model_results.residual_qq_plot is defined %}
                                     <h5>Normal Q-Q plot of residuals</h5>
                                     {% if model_results.residual_qq_plot.available %}
-                                    <div id="plot-residual-qq-{{ model_key|replace(':', '-') }}" class="plot-container report-source-plot">
+                                    <div id="plot-residual-qq-{{ approach_id }}-{{ model_id }}" class="plot-container report-source-plot">
                                         {{ model_results.residual_qq_plot.plot | safe }}
                                     </div>
-                                    {{ render_plot_data_downloads('approach1-' ~ model_name ~ '-residual-qq-table', models[model_name].display_name ~ ' Approach 1 residual Q-Q plot', model_results.residual_qq_plot.table_html) }}
+                                    {{ render_plot_data_downloads('approach1-' ~ model_name ~ '-residual-qq-table', display.label ~ ' Approach 1 residual Q-Q plot', model_results.residual_qq_plot.table_html) }}
                                     {% else %}
                                     <p class="residual-diagnostic-note">{{ model_results.residual_qq_plot.message }}</p>
                                     {% endif %}
@@ -451,21 +456,26 @@
                             </div>
                         {% endif %}
                         {% if approach_id == "approach2" %}
-                        {% set model_name = model_key.split(':')[1] %}
                             <div class="model-result {% if model_results.error %}has-error{% endif %}">
-                                <h3 id="fit-{{ approach_id }}-{{ model_name|replace('_', '-') }}" class="model-jump-target" tabindex="-1">Model: {{ models[model_name].display_name }}</h3>
+                                <h3 id="fit-{{ approach_id }}-{{ display.dom_id }}" class="model-jump-target" tabindex="-1">{% if not display.is_mixed %}Model: {% endif %}{{ display.label }}</h3>
                                 {% if model_results.error %}
                                     <p class="error">Error: {{ model_results.error }}</p>
                                 {% else %}
                                     {{ render_uncertainty_warnings(model_results['plot'].get('uncertainty_warnings', [])) }}
-<div id="plot-fit-{{ model_key|replace(':', '-') }}" class="plot-container report-source-plot">
+<div id="plot-fit-{{ approach_id }}-{{ model_id }}" class="plot-container report-source-plot">
                                         {{ model_results['plot']['plot'] | safe }}
                                     </div>
-                                    {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-table', models[model_name].display_name ~ ' Approach 2 fitting plot', model_results['plot']['table_html']) }}
+                                    {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-table', display.label ~ ' Approach 2 fitting plot', model_results['plot']['table_html'], model_pair_export_filename(model_key, 'fit')) }}
+                                    {% if not display.is_mixed %}
 <h4>Function</h4>
-                                    <p>\[{{ model_results.function }}\]</p>
+                                    <p>\[{{ display.equation }}\]</p>
+                                    {% endif %}
                                     <section class="approach2-dataset-section approach2-dataset-in-vitro">
-                                        <h4 class="approach2-dataset-heading">In Vitro Data</h4>
+                                        <h4 class="approach2-dataset-heading">In Vitro Data{% if display.is_mixed %}: {{ display.in_vitro.label }}{% endif %}</h4>
+                                        {% if display.is_mixed %}
+                                        <h4>Function</h4>
+                                        <p>\[{{ display.in_vitro.equation }}\]</p>
+                                        {% endif %}
                                         <h4>Model parameters</h4>
 {% for row in model_results.parameter_intervals[0] %}
                                         <p>{{ row.name }}: {{ row.estimate }}{% if row.is_available %} ± {{ row.half_width }}{% else %} ± N/A{% endif %}</p>
@@ -481,15 +491,20 @@
                                         {% endif %}
                                         {% if tau_row.note %}<p class="evidence-note">{{ tau_row.note }}</p>{% endif %}
                                         <h4>Goodness of Fit</h4>
+                                        {% if display.is_mixed %}
+                                        <div data-table-context="{{ display.label }} — In vitro goodness of fit"
+                                             data-export-filename="{{ model_pair_export_filename(model_key, 'goodness-of-fit-in-vitro') }}">
+                                        {% endif %}
                                         {{ model_results.stats_table[0] | safe }}
+                                        {% if display.is_mixed %}</div>{% endif %}
                                         {% if analysis_config.include_cv_fit_variability_plot and model_results.cv_fit_variability_plot is defined %}
                                         <h4>CV fit variability (mean ± SD)</h4>
                                         {{ cv_fit_variability_html | safe }}
                                         {% if model_results.cv_fit_variability_plot[0].available %}
-                                        <div id="plot-cv-fit-{{ model_key|replace(':', '-') }}-in-vitro" class="plot-container report-source-plot">
+                                        <div id="plot-cv-fit-{{ approach_id }}-{{ model_id }}-in-vitro" class="plot-container report-source-plot">
                                             {{ model_results.cv_fit_variability_plot[0].plot | safe }}
                                         </div>
-                                        {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-cv-fit-variability-table-in-vitro', models[model_name].display_name ~ ' Approach 2 in vitro CV fit variability plot', model_results.cv_fit_variability_plot[0].table_html) }}
+                                        {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-cv-fit-variability-table-in-vitro', display.in_vitro.label ~ ' Approach 2 in vitro CV fit variability plot' ~ component_caption_suffix, model_results.cv_fit_variability_plot[0].table_html, model_pair_export_filename(model_key, 'cv-in-vitro')) }}
                                         {% else %}
                                         <p class="residual-diagnostic-note">{{ model_results.cv_fit_variability_plot[0].message }}</p>
                                         {% endif %}
@@ -499,18 +514,18 @@
                                         {{ residual_diagnostics_html | safe }}
                                         {% if model_results.residual_plot is defined and model_results.residual_plot[0] %}
                                         <h5>Raw residual plot</h5>
-                                        <div id="plot-residual-{{ model_key|replace(':', '-') }}-in-vitro" class="plot-container report-source-plot">
+                                        <div id="plot-residual-{{ approach_id }}-{{ model_id }}-in-vitro" class="plot-container report-source-plot">
                                             {{ model_results.residual_plot[0].plot | safe }}
                                         </div>
-                                        {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-residual-table-in-vitro', models[model_name].display_name ~ ' Approach 2 in vitro residual plot', model_results.residual_plot[0].table_html) }}
+                                        {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-residual-table-in-vitro', display.in_vitro.label ~ ' Approach 2 in vitro residual plot' ~ component_caption_suffix, model_results.residual_plot[0].table_html, model_pair_export_filename(model_key, 'residual-in-vitro')) }}
                                         {% endif %}
                                         {% if model_results.residual_qq_plot is defined and model_results.residual_qq_plot[0] %}
                                         <h5>Normal Q-Q plot of residuals</h5>
                                         {% if model_results.residual_qq_plot[0].available %}
-                                        <div id="plot-residual-qq-{{ model_key|replace(':', '-') }}-in-vitro" class="plot-container report-source-plot">
+                                        <div id="plot-residual-qq-{{ approach_id }}-{{ model_id }}-in-vitro" class="plot-container report-source-plot">
                                             {{ model_results.residual_qq_plot[0].plot | safe }}
                                         </div>
-                                        {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-residual-qq-table-in-vitro', models[model_name].display_name ~ ' Approach 2 in vitro residual Q-Q plot', model_results.residual_qq_plot[0].table_html) }}
+                                        {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-residual-qq-table-in-vitro', display.in_vitro.label ~ ' Approach 2 in vitro residual Q-Q plot' ~ component_caption_suffix, model_results.residual_qq_plot[0].table_html, model_pair_export_filename(model_key, 'qq-in-vitro')) }}
                                         {% else %}
                                         <p class="residual-diagnostic-note">{{ model_results.residual_qq_plot[0].message }}</p>
                                         {% endif %}
@@ -518,7 +533,11 @@
                                         {% endif %}
                                     </section>
                                     <section class="approach2-dataset-section approach2-dataset-in-vivo">
-                                        <h4 class="approach2-dataset-heading">In Vivo Data</h4>
+                                        <h4 class="approach2-dataset-heading">In Vivo Data{% if display.is_mixed %}: {{ display.in_vivo.label }}{% endif %}</h4>
+                                        {% if display.is_mixed %}
+                                        <h4>Function</h4>
+                                        <p>\[{{ display.in_vivo.equation }}\]</p>
+                                        {% endif %}
                                     <h4>Model parameters</h4>
 {% for row in model_results.parameter_intervals[1] %}
                                     <p>{{ row.name }}: {{ row.estimate }}{% if row.is_available %} ± {{ row.half_width }}{% else %} ± N/A{% endif %}</p>
@@ -534,15 +553,20 @@
                                     {% endif %}
                                     {% if tau_row.note %}<p class="evidence-note">{{ tau_row.note }}</p>{% endif %}
                                     <h4>Goodness of Fit</h4>
+                                    {% if display.is_mixed %}
+                                    <div data-table-context="{{ display.label }} — In vivo goodness of fit"
+                                         data-export-filename="{{ model_pair_export_filename(model_key, 'goodness-of-fit-in-vivo') }}">
+                                    {% endif %}
                                     {{ model_results.stats_table[1] | safe }}
+                                    {% if display.is_mixed %}</div>{% endif %}
                                     {% if analysis_config.include_cv_fit_variability_plot and model_results.cv_fit_variability_plot is defined %}
                                     <h4>CV fit variability (mean ± SD)</h4>
                                     {{ cv_fit_variability_html | safe }}
                                     {% if model_results.cv_fit_variability_plot[1].available %}
-                                    <div id="plot-cv-fit-{{ model_key|replace(':', '-') }}-in-vivo" class="plot-container report-source-plot">
+                                    <div id="plot-cv-fit-{{ approach_id }}-{{ model_id }}-in-vivo" class="plot-container report-source-plot">
                                         {{ model_results.cv_fit_variability_plot[1].plot | safe }}
                                     </div>
-                                    {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-cv-fit-variability-table-in-vivo', models[model_name].display_name ~ ' Approach 2 in vivo CV fit variability plot', model_results.cv_fit_variability_plot[1].table_html) }}
+                                    {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-cv-fit-variability-table-in-vivo', display.in_vivo.label ~ ' Approach 2 in vivo CV fit variability plot' ~ component_caption_suffix, model_results.cv_fit_variability_plot[1].table_html, model_pair_export_filename(model_key, 'cv-in-vivo')) }}
                                     {% else %}
                                     <p class="residual-diagnostic-note">{{ model_results.cv_fit_variability_plot[1].message }}</p>
                                     {% endif %}
@@ -552,18 +576,18 @@
                                     {{ residual_diagnostics_html | safe }}
                                     {% if model_results.residual_plot is defined and model_results.residual_plot[1] %}
                                     <h5>Raw residual plot</h5>
-                                    <div id="plot-residual-{{ model_key|replace(':', '-') }}-in-vivo" class="plot-container report-source-plot">
+                                    <div id="plot-residual-{{ approach_id }}-{{ model_id }}-in-vivo" class="plot-container report-source-plot">
                                         {{ model_results.residual_plot[1].plot | safe }}
                                     </div>
-                                    {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-residual-table-in-vivo', models[model_name].display_name ~ ' Approach 2 in vivo residual plot', model_results.residual_plot[1].table_html) }}
+                                    {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-residual-table-in-vivo', display.in_vivo.label ~ ' Approach 2 in vivo residual plot' ~ component_caption_suffix, model_results.residual_plot[1].table_html, model_pair_export_filename(model_key, 'residual-in-vivo')) }}
                                     {% endif %}
                                     {% if model_results.residual_qq_plot is defined and model_results.residual_qq_plot[1] %}
                                     <h5>Normal Q-Q plot of residuals</h5>
                                     {% if model_results.residual_qq_plot[1].available %}
-                                    <div id="plot-residual-qq-{{ model_key|replace(':', '-') }}-in-vivo" class="plot-container report-source-plot">
+                                    <div id="plot-residual-qq-{{ approach_id }}-{{ model_id }}-in-vivo" class="plot-container report-source-plot">
                                         {{ model_results.residual_qq_plot[1].plot | safe }}
                                     </div>
-                                    {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-residual-qq-table-in-vivo', models[model_name].display_name ~ ' Approach 2 in vivo residual Q-Q plot', model_results.residual_qq_plot[1].table_html) }}
+                                    {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-residual-qq-table-in-vivo', display.in_vivo.label ~ ' Approach 2 in vivo residual Q-Q plot' ~ component_caption_suffix, model_results.residual_qq_plot[1].table_html, model_pair_export_filename(model_key, 'qq-in-vivo')) }}
                                     {% else %}
                                     <p class="residual-diagnostic-note">{{ model_results.residual_qq_plot[1].message }}</p>
                                     {% endif %}
@@ -602,7 +626,7 @@
                             </button>
                         </h2>
                         {% if approach_id != "approach3" %}
-                        <!--<p class="evidence-note">Error bars show approximate 95% parameter-uncertainty intervals: uncertainty in calculated values because the fitted parameters are uncertain. They do not include the additional scatter of future observations.</p>--!>
+                        <!--<p class="evidence-note">Error bars show approximate 95% parameter-uncertainty intervals: uncertainty in calculated values because the fitted parameters are uncertain. They do not include the additional scatter of future observations.</p>-->
                         {% endif %}
                         <nav class="model-jump-nav" aria-label="Model navigation for {{ approaches[approach_id].display_name }} prediction results">
                             <label for="model-jump-prediction-{{ approach_id }}">{% if approach_id == "approach3" %}Jump to prediction:{% else %}Jump to model:{% endif %}</label>
@@ -610,6 +634,7 @@
                                 <option value="">{% if approach_id == "approach3" %}Select a prediction{% else %}Select a model{% endif %}</option>
                                 {% for jump_model_name, jump_pred_result in prediction_results[approach_id].items() %}
                                     {% if approach_id == "approach3" %}
+                                        {% set jump_dom_id = jump_model_name|replace('_', '-') %}
                                         {% if jump_model_name == "method1_value_scaling" %}
                                             {% set jump_label = "Response-value scaling" %}
                                         {% elif jump_model_name == "method2_time_scaling" %}
@@ -618,30 +643,42 @@
                                             {% set jump_label = jump_model_name %}
                                         {% endif %}
                                     {% else %}
-                                        {% set jump_label = models[jump_model_name].display_name if jump_model_name in models else jump_model_name %}
+                                        {% set jump_display = model_displays[approach_id ~ ':' ~ jump_model_name] %}
+                                        {% set jump_label = jump_display.label %}
+                                        {% set jump_dom_id = jump_display.dom_id %}
                                     {% endif %}
-                                    <option value="prediction-{{ approach_id }}-result-{{ jump_model_name|replace('_', '-') }}">{{ jump_label }}</option>
+                                    <option value="prediction-{{ approach_id }}-result-{{ jump_dom_id }}">{{ jump_label }}</option>
                                 {% endfor %}
                             </select>
                             <button type="button" class="model-jump-button" disabled>Go</button>
                             <button type="button" class="model-jump-top-button" data-target="prediction-{{ approach_id }}-top" aria-label="Jump to top of {{ approaches[approach_id].display_name }} prediction results">Top</button>
                         </nav>
                         {% for model_name, pred_result in prediction_results[approach_id].items() %}
+                            {% if approach_id == "approach3" %}
+                                {% set prediction_label = model_name %}
+                                {% set prediction_dom_id = model_name|replace('_', '-') %}
+                                {% set model_id = model_name %}
+                            {% else %}
+                                {% set display = model_displays[approach_id ~ ':' ~ model_name] %}
+                                {% set prediction_label = display.label %}
+                                {% set prediction_dom_id = display.dom_id %}
+                                {% set model_id = display.dom_id if display.is_mixed else display.token %}
+                            {% endif %}
                             {% if 'error' in pred_result %}
                                 <div class="model-result has-error">
-                                    <h3 id="prediction-{{ approach_id }}-result-{{ model_name|replace('_', '-') }}" class="model-jump-target" tabindex="-1">{{ models[model_name].display_name if model_name in models else model_name }}</h3>
+                                    <h3 id="prediction-{{ approach_id }}-result-{{ prediction_dom_id }}" class="model-jump-target" tabindex="-1">{{ prediction_label }}</h3>
                                     <p class="error">Error: {{ pred_result.error }}</p>
                                 </div>
                             {% else %}
                                 {% if approach_id == "approach1" %}
                                     <div class="model-result">
-                                        <h3 id="prediction-{{ approach_id }}-result-{{ model_name|replace('_', '-') }}" class="model-jump-target" tabindex="-1">{{ models[model_name].display_name }}</h3>
+                                        <h3 id="prediction-{{ approach_id }}-result-{{ prediction_dom_id }}" class="model-jump-target" tabindex="-1">{{ prediction_label }}</h3>
                                         {% if 'plot' in pred_result %}
                                             {{ render_prediction_cautions(pred_result.extrapolation_warnings) }}
                                             <div id="plot-prediction-{{ approach_id }}-{{ model_name }}" class="plot-container report-source-plot">
                                                 {{ pred_result.plot.plot | safe }}
                                             </div>
-{{ render_plot_data_downloads('approach1-' ~ model_name ~ '-table-pred', models[model_name].display_name ~ ' Approach 1 prediction plot', pred_result['plot']['table_html']) }}
+{{ render_plot_data_downloads('approach1-' ~ model_name ~ '-table-pred', display.label ~ ' Approach 1 prediction plot', pred_result['plot']['table_html']) }}
                                             {% if pred_result.plot_note %}<p class="evidence-note">{{ pred_result.plot_note }}</p>{% endif %}
                                         {% endif %}
 </div>
@@ -649,26 +686,26 @@
 
                                 {% if approach_id == "approach2" %}
                                     <div class="model-result">
-                                        <h3 id="prediction-{{ approach_id }}-result-{{ model_name|replace('_', '-') }}" class="model-jump-target" tabindex="-1">Model: {{ models[model_name].display_name }}</h3>
+                                        <h3 id="prediction-{{ approach_id }}-result-{{ prediction_dom_id }}" class="model-jump-target" tabindex="-1">{% if not display.is_mixed %}Model: {% endif %}{{ prediction_label }}</h3>
                                         {% if 'plot' in pred_result %}
                                             <h4>Response-value ratio rescaling</h4>
                                             {{ render_prediction_cautions((pred_result.prediction_cautions or {}).get('value_ratio', [])) }}
                                             {% if pred_result.plot_value_ratio_note %}
                                                 <p class="prediction-skip-reason"><span class="evidence-badge uncertainty-plot-badge">Interval details</span> {{ pred_result.plot_value_ratio_note }}</p>
                                             {% endif %}
-<div id="plot-prediction-{{ approach_id }}-{{ model_name }}-value" class="plot-container report-source-plot">
+<div id="plot-prediction-{{ approach_id }}-{{ model_id }}-value" class="plot-container report-source-plot">
                                                 {{ pred_result.plot.plot | safe }}
                                             </div>
-                                            {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-table-pred', models[model_name].display_name ~ ' Approach 2 response-value ratio prediction plot', pred_result['plot']['table_html']) }}
+                                            {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-table-pred', display.label ~ ' Approach 2 response-value ratio prediction plot', pred_result['plot']['table_html'], model_pair_export_filename(approach_id ~ ':' ~ model_name, 'prediction-value-ratio')) }}
 {% endif %}
                                         {% if 'plot_tau' in pred_result and pred_result['plot_tau'] is not none %}
                                             <h4>Time constant ratio rescaling</h4>
                                             {{ render_prediction_cautions((pred_result.prediction_cautions or {}).get('tau_ratio', [])) }}
                                             {% if pred_result.plot_tau_note %}<p class="evidence-note">{{ pred_result.plot_tau_note }}</p>{% endif %}
-                                            <div id="plot-prediction-{{ approach_id }}-{{ model_name }}-tau" class="plot-container report-source-plot">
+                                            <div id="plot-prediction-{{ approach_id }}-{{ model_id }}-tau" class="plot-container report-source-plot">
                                                 {{ pred_result.plot_tau.plot | safe }}
                                             </div>
-                                            {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-table-pred-tau', models[model_name].display_name ~ ' Approach 2 time-constant ratio prediction plot', pred_result['plot_tau']['table_html']) }}
+                                            {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-table-pred-tau', display.label ~ ' Approach 2 time-constant ratio prediction plot', pred_result['plot_tau']['table_html'], model_pair_export_filename(approach_id ~ ':' ~ model_name, 'prediction-tau-ratio')) }}
                                         {% elif pred_result.plot_tau_skip_reason %}
                                             <h4>Time constant ratio rescaling</h4>
                                             <p class="prediction-skip-reason">{{ pred_result.plot_tau_skip_reason }}</p>
@@ -683,13 +720,13 @@
                                             <p class="prediction-skip-reason">{{ pred_result.plot_inverse_response_skip_reason }}</p>
                                         {% endif %}
                                         {% if pred_result.plot_inverse_response is defined and pred_result.plot_inverse_response is not none %}
-                                            <div id="plot-prediction-{{ approach_id }}-{{ model_name }}-inverse" class="plot-container report-source-plot">
+                                            <div id="plot-prediction-{{ approach_id }}-{{ model_id }}-inverse" class="plot-container report-source-plot">
                                                 {{ pred_result.plot_inverse_response.plot | safe }}
                                             </div>
-                                            {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-table-pred-inverse', models[model_name].display_name ~ ' Approach 2 observed-response inverse prediction plot', pred_result['plot_inverse_response']['table_html']) }}
+                                            {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-table-pred-inverse', display.label ~ ' Approach 2 observed-response inverse prediction plot', pred_result['plot_inverse_response']['table_html'], model_pair_export_filename(approach_id ~ ':' ~ model_name, 'prediction-inverse')) }}
                                         {% else %}
                                             {% if pred_result.inverse_response_table_html %}
-                                            {{ render_plot_data_downloads('approach2-' ~ model_name ~ '-table-pred-inverse-unavailable', models[model_name].display_name ~ ' inverse mapping statuses', pred_result.inverse_response_table_html) }}
+                                            {{ render_plot_data_downloads('approach2-' ~ model_id ~ '-table-pred-inverse-unavailable', display.label ~ ' inverse mapping statuses', pred_result.inverse_response_table_html, model_pair_export_filename(approach_id ~ ':' ~ model_name, 'prediction-inverse-status')) }}
                                             {% endif %}
                                         {% endif %}
 </div>
@@ -774,10 +811,10 @@
         </div>
 <div id="approach2-results-help-content">
             <h4>Approach 2: Independent Model Fitting Results</h4>
-            <p>This tab shows each model family fitted independently to the preprocessed observed in vitro and in vivo datasets. Interpolated points are not used for Approach 2 fitting. It includes:</p>
+            <p>This tab shows each selected in vitro/in vivo model pair fitted independently to the preprocessed observed datasets. The two environments may use different model families or variants. Interpolated points are not used for Approach 2 fitting. It includes:</p>
             <ul>
                 <li><strong>Plot:</strong> both datasets with separate fitted model curves.</li>
-                <li><strong>Function:</strong> mathematical equation of the fitted model family.</li>
+                <li><strong>Function:</strong> mathematical equation for each environment, shown separately when the families or variants differ.</li>
                 <li><strong>Model parameters:</strong> in vitro and in vivo coefficients reported as estimate ± the half-width of an approximate 95% confidence interval.</li>
                 <li><strong>Fitted parameter diagnostics:</strong> brief badges shown separately for the in vitro and in vivo fits.</li>
                 <li><strong>Time constant:</strong> fitted characteristic time scale where available.</li>
@@ -820,10 +857,10 @@
             <p>Uses the separately fitted in vitro and in vivo curves in three different ways, depending on the prediction method.</p>
             <ul>
                 <li><strong>Response-value ratio:</strong> uses both prediction time and response. The app compares the fitted in vivo and in vitro responses at the prediction time and uses that ratio to scale the observed prediction response. <strong>Output:</strong> predicted in vivo response.</li>
-                <li><strong>Time-constant ratio:</strong> uses prediction time. When both fitted time constants are available, their ratio is used to scale the prediction time. <strong>Output:</strong> predicted in vivo time.</li>
+                <li><strong>Time-constant ratio:</strong> uses prediction time. When both fitted time constants are positive and finite, their in vivo/in vitro ratio scales the prediction time. <strong>Output:</strong> predicted in vivo time.</li>
                 <li><strong>Observed-response inverse mapping:</strong> uses the observed prediction response. The app finds the time at which the fitted in vivo curve reaches that response. <strong>Output:</strong> predicted in vivo time.</li>
 </ul>
-            <p>These methods emphasize different features of the calibration profiles. Response-value ratio preserves time-dependent response differences, while time-constant ratio provides a simple overall time scaling; both are relatively straightforward to reproduce outside the app. Observed-response inverse mapping treats the supplied response as a degradation state and can capture nonlinear in vivo kinetics, but does not use the supplied prediction time or fitted in vitro calibration curve.</p>
+            <p>These methods emphasize different features of the selected pair. Response-value ratio uses both fitted responses at the same prediction time. Time-constant ratio provides one overall time scaling and does not remove differences in curve shape. Observed-response inverse mapping treats the supplied response as a degradation state on the selected in vivo curve; the supplied prediction time and fitted in vitro calibration curve are not used to calculate the mapped time.</p>
             <h4>Error propagation and uncertainty</h4>
             {{ approach_descriptions['approach2']['prediction_error_html'] | safe }}
 </div>

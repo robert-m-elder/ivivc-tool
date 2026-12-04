@@ -103,7 +103,7 @@ function getSummaryTables(root) {
 
 function tableContextLabel(tableElement) {
     var table = $(tableElement);
-    var explicit = table.attr('data-table-context');
+    var explicit = table.closest('[data-table-context]').attr('data-table-context');
     if (explicit) {
         return explicit;
     }
@@ -130,7 +130,8 @@ function initializeSummaryTableDownloads(tableElement) {
     var api = table.DataTable();
     var context = tableContextLabel(tableElement);
     var container = $(api.table().container());
-    var filename = plotDataFilename(context, table.attr('id') || 'table-data');
+    var filename = plotDataFilename(context, table.attr('id') || 'table-data',
+        table.closest('[data-export-filename]').attr('data-export-filename'));
     var exportOptions = {
         columns: ':not(.no-export)',
         modifier: {
@@ -208,8 +209,8 @@ function initializeSummaryTableDownloads(tableElement) {
     table.attr('data-summary-downloads-initialized', 'true');
 }
 
-function plotDataFilename(context, target) {
-    var base = String(context || target || 'plot-data')
+function plotDataFilename(context, target, preferredFilename) {
+    var base = String(preferredFilename || context || target || 'plot-data')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '');
@@ -343,7 +344,7 @@ function initializePlotDataDownloads(root) {
         }
 
         var api = table.DataTable();
-        var filename = plotDataFilename(context, target);
+        var filename = plotDataFilename(context, target, group.attr('data-export-filename'));
         var exportOptions = {
             columns: ':not(.no-export)',
             modifier: {
@@ -1051,6 +1052,10 @@ function downloadSelectedWordReport(selectedId, button) {
                 sections: collectReportSections(report),
                 image_export_summary: imageExportSummary || {total: 0, exported: 0}
             };
+            var reportFilename = report.getAttribute('data-report-filename');
+            if (reportFilename) {
+                payload.report_filename = reportFilename;
+            }
 
             return fetch('/download_word_report', {
                 method: 'POST',
