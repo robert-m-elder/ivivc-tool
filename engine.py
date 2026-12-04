@@ -17,7 +17,9 @@ import uncertainties as unc
 from metrics import metrics
 from models import approaches, models
 from ivivc_core.fitting import fit_profile
+from ivivc_core.pair_fitting import make_pair_fitter
 from ivivc_core.api import _validate_calibration_uncertainty_transport
+from ivivc_core.selections import Approach2ModelPair, parse_selection
 from ivivc_core.predictions import (
     inverse_response_prediction_intervals as core_inverse_response_prediction_intervals,
     inverse_response_times as core_inverse_response_times,
@@ -628,14 +630,28 @@ def process_data(data, selected_models, selected_approaches, selected_metrics, a
     t1,m1,t2,m2,mm,tt,ti1,ti2,mi1,mi2 = data_for_display(data)
 
     results = {}
+    seen_selections = set()
+    fit_pair = None
 
-    for model_key in selected_models:
-        if len(model_key.split(':'))>1:
-            approach_id, model_name = model_key.split(':')
-        else:
-            approach_id = model_key
-
+    for selection in selected_models:
+        model_key = selection
         try:
+            approach_id, model = parse_selection(selection)
+            if isinstance(model, Approach2ModelPair):
+                model_key = model.key
+            if model_key in seen_selections:
+                continue
+            seen_selections.add(model_key)
+            if isinstance(model, Approach2ModelPair):
+                if not model.is_same_model:
+                    raise ValueError(
+                        'App presentation for different in vitro and in vivo '
+                        'models is not yet supported; use the numerical '
+                        'fit_ivivc API for mixed-pair fitting.'
+                    )
+                model_name = model.in_vitro_model
+            else:
+                model_name = model
             if (in_vitro_uncertainty is not None or in_vivo_uncertainty is not None) and approach_id != 'approach2':
                 raise ValueError('Supplied calibration uncertainty is supported only for Approach 2.')
             if approach_id == 'approach1':
@@ -683,30 +699,19 @@ def process_data(data, selected_models, selected_approaches, selected_metrics, a
                     'fit_metadata': legacy['fit_metadata'],
                 }
             elif approach_id == 'approach2':
-                profile_fit1 = fit_profile(
-                    t1,
-                    m1,
-                    model_name=model_name,
-                    selected_metrics=selected_metrics,
-                    analysis_config=fit_analysis_config,
-                    approach_id=approach_id,
-                    calculate_tau=True,
-                    config_defaults=fit_config_defaults,
-                    **({'observation_uncertainty': in_vitro_uncertainty} if in_vitro_uncertainty is not None else {}),
-                )
+                if fit_pair is None:
+                    fit_pair = make_pair_fitter(
+                        TimeCourse(t1, m1, observation_uncertainty=in_vitro_uncertainty),
+                        TimeCourse(t2, m2, observation_uncertainty=in_vivo_uncertainty),
+                        selected_metrics=selected_metrics,
+                        analysis_config=fit_analysis_config,
+                        config_defaults=fit_config_defaults,
+                        profile_fitter=fit_profile,
+                    )
+                pair_result = fit_pair(model)
+                profile_fit1 = pair_result.in_vitro_fit
+                profile_fit2 = pair_result.in_vivo_fit
                 legacy1 = _profile_fit_to_legacy_components(profile_fit1, include_tau=True)
-
-                profile_fit2 = fit_profile(
-                    t2,
-                    m2,
-                    model_name=model_name,
-                    selected_metrics=selected_metrics,
-                    analysis_config=fit_analysis_config,
-                    approach_id=approach_id,
-                    calculate_tau=True,
-                    config_defaults=fit_config_defaults,
-                    **({'observation_uncertainty': in_vivo_uncertainty} if in_vivo_uncertainty is not None else {}),
-                )
                 legacy2 = _profile_fit_to_legacy_components(profile_fit2, include_tau=True)
 
                 plot_image = create_plotly_a2(

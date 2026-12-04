@@ -102,6 +102,47 @@ a fitted time-to-time relationship. Approach 2 stores separate in vitro and in
 vivo profile fits. Approach 3 has no parametric fit and is represented only when
 explicitly selected.
 
+### Approach 2 pair identity
+
+The numerical core represents an ordered pair with
+`Approach2ModelPair(in_vitro_model, in_vivo_model)`. Its canonical key preserves
+`approach2:exponential` when both models are Exponential. Different models use
+`approach2:exponential|stretched_exponential`, in in vitro/in vivo order.
+Standard and Normalized model identifiers remain distinct.
+
+`parse_selection` validates the registered models and returns the approach plus
+a model name (Approach 1), an `Approach2ModelPair` (Approach 2), or `None`
+(Approach 3). An explicit identical pair such as
+`approach2:exponential|exponential` resolves to the legacy key; `fit_ivivc`
+does not fit it again when that same selection is already present.
+
+An Approach 2 `IVIVCModelFit.model_pair` is derived from its component fits.
+The existing `model_name` is the common model for identical pairs and `None`
+for mixed pairs. Result identity does not check registry eligibility, so
+manually supplied profile fits retain their existing use independently of
+the selectable model list.
+
+`fit_ivivc` supports explicitly selected mixed pairs. It fits each distinct
+environment/model component once per analysis and reuses it across pairs.
+Each component keeps its own parameters, covariance, cross-validation results,
+and supplied observation uncertainty. Failed attempts are also retained so
+another pair does not repeat the same unsuccessful fit. Affected pair errors
+identify the environment and model; unrelated pairs can still succeed unless
+`fail_fast=True`.
+
+Reused components reference the same `ProfileFit` object. Treat these as shared
+result data; make an independent copy before editing a component for one pair.
+There is no fit cache across separate analyses or different data/settings.
+
+For example, `selections=["approach2:exponential",
+"approach2:exponential|stretched_exponential"]` fits the in vitro Exponential
+component once and the two different in vivo components separately.
+
+Mixed-pair prediction and ensemble generation still return explicit
+unsupported-calculation errors. The browser/CLI retains its same-model inputs
+and presentation, using the shared component fitter internally. Mixed-pair
+presentation and the additional-pair UI are subsequent development steps.
+
 ## Central predictions and complete uncertainty draws
 
 ```python

@@ -383,7 +383,9 @@ def test_mixed_weighted_and_legacy_source_fits_preserve_predictions_and_metadata
     expected = [operation(analysis, _prediction(), **options) for operation in operations]
     model_fit = analysis[SELECTION]
     fit = getattr(model_fit, legacy_source + '_fit')
+    # Legacy stubs omit optional uncertainty fields but retain model identity.
     setattr(model_fit, legacy_source + '_fit', SimpleNamespace(
+        model_name=fit.model_name,
         parameters=fit.parameters, covariance=fit.covariance, residuals=fit.residuals,
     ))
 

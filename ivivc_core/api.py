@@ -18,6 +18,7 @@ from numpy.typing import ArrayLike
 from .extrapolation import annotate_prediction_domain
 from .fitting import fit_profile
 from .observations import ObservationUncertainty, ResolvedObservationUncertainty
+from .pair_fitting import make_pair_fitter
 from .prediction_inputs import prediction_uncertainty
 from .predictions import (
     predict_direct_time_scaling,
@@ -27,7 +28,8 @@ from .predictions import (
     predict_time_mapping,
     predict_value_ratio_with_uncertainty,
 )
-from .registry import get_approach_spec, get_model_spec
+from .registry import get_approach_spec
+from .selections import Approach2ModelPair, parse_selection, validate_model_selection
 from .types import (
     AnalysisError,
     IVIVCAnalysis,
@@ -84,27 +86,12 @@ def _record_failure(
     errors[key] = _analysis_error(exception)
 
 
-def _selection_parts(selection: str) -> tuple[str, str | None]:
-    if ':' in selection:
-        approach_id, model_name = selection.split(':', 1)
-        if not approach_id or not model_name:
-            raise ValueError(f'Invalid IVIVC selection: {selection!r}')
-        return approach_id, model_name
-    return selection, None
-
-
-def _validate_selection(approach_id: str, model_name: str | None) -> None:
-    get_approach_spec(approach_id)
-    if approach_id == 'approach3':
-        if model_name is not None:
-            raise ValueError('Approach 3 does not accept a parametric model.')
-        return
-    if model_name is None:
-        raise ValueError(f'{approach_id} requires a model name.')
-    model_spec = get_model_spec(model_name)
-    if approach_id not in model_spec.approaches:
+def _require_same_model_pair(pair: Approach2ModelPair | None, operation: str) -> None:
+    """Keep mixed-pair execution explicit until its calculations are extended."""
+    if pair is not None and not pair.is_same_model:
         raise ValueError(
-            f'Model {model_name!r} is not registered for {approach_id!r}.'
+            f'Approach 2 {operation} with different in vitro and in vivo models '
+            'is not yet supported.'
         )
 
 
@@ -172,7 +159,7 @@ def fit_time_course(
     for model_name in _as_string_tuple(model_names):
         try:
             if approach_id is not None:
-                _validate_selection(approach_id, model_name)
+                validate_model_selection(approach_id, model_name)
             fits[model_name] = fit_profile(
                 time,
                 response,
@@ -222,6 +209,13 @@ def fit_ivivc(
 
     ``selections`` uses the existing stable selection keys, for example
     ``"approach1:linear"``, ``"approach2:exponential"``, and ``"approach3"``.
+    An explicit identical pair, such as
+    ``"approach2:exponential|exponential"``, resolves to the legacy key and is
+    fitted only once. Mixed pairs, such as
+    ``"approach2:exponential|stretched_exponential"``, fit each environment with
+    its selected model. Each environment/model component is fitted at most
+    once per analysis, including failed attempts. Successful reused components
+    share their ``ProfileFit`` instance across results.
     Approach 1 fits the interpolated time-to-time relationship. Approach 2
     independently fits the observed in vitro and in vivo profiles. Approach 3
     records that the prepared interpolation mapping is available but performs
@@ -230,6 +224,8 @@ def fit_ivivc(
     Supplied calibration uncertainty is used by Approach 2 only. With mixed
     selections, unsupported approaches are returned as selection errors while
     successful Approach 2 fits are retained, unless ``fail_fast`` is requested.
+    Component fitting failures identify the environment and model. Mixed-pair
+    prediction and ensemble generation are not yet supported.
     """
     if not prepared_data.has_in_vivo:
         raise ValueError('Paired in vitro and in vivo data are required for IVIVC fitting.')
@@ -238,11 +234,22 @@ def fit_ivivc(
 
     results: dict[str, IVIVCModelFit] = {}
     errors: dict[str, AnalysisError] = {}
+    seen_selections: set[str] = set()
+    fit_pair = make_pair_fitter(
+        prepared_data.in_vitro, prepared_data.in_vivo,
+        selected_metrics=selected_metrics,
+        analysis_config=analysis_config,
+        config_defaults=config_defaults,
+        profile_fitter=fit_profile,
+    )
 
     for selection in dict.fromkeys(_as_string_tuple(selections)):
         try:
-            approach_id, model_name = _selection_parts(selection)
-            _validate_selection(approach_id, model_name)
+            approach_id, model = parse_selection(selection)
+            key = model.key if isinstance(model, Approach2ModelPair) else selection
+            if key in seen_selections:
+                continue
+            seen_selections.add(key)
             if has_calibration_uncertainty and approach_id != 'approach2':
                 raise ValueError(
                     'Supplied calibration uncertainty is supported only for Approach 2; '
@@ -250,7 +257,7 @@ def fit_ivivc(
                 )
 
             if approach_id == 'approach1':
-                assert model_name is not None
+                assert isinstance(model, str)
                 if (
                     prepared_data.in_vitro_time_at_response is None
                     or prepared_data.in_vivo_time_at_response is None
@@ -261,7 +268,7 @@ def fit_ivivc(
                 mapping_fit = fit_profile(
                     prepared_data.in_vitro_time_at_response,
                     prepared_data.in_vivo_time_at_response,
-                    model_name=model_name,
+                    model_name=model,
                     selected_metrics=selected_metrics,
                     analysis_config=analysis_config,
                     approach_id=approach_id,
@@ -270,47 +277,12 @@ def fit_ivivc(
                 )
                 result = IVIVCModelFit(
                     approach_id=approach_id,
-                    model_name=model_name,
+                    model_name=model,
                     time_mapping_fit=mapping_fit,
                 )
             elif approach_id == 'approach2':
-                assert model_name is not None
-                in_vitro_uncertainty = prepared_data.in_vitro.observation_uncertainty
-                in_vivo_uncertainty = prepared_data.in_vivo.observation_uncertainty
-                in_vitro_options = {} if in_vitro_uncertainty is None else {
-                    'observation_uncertainty': in_vitro_uncertainty,
-                }
-                in_vivo_options = {} if in_vivo_uncertainty is None else {
-                    'observation_uncertainty': in_vivo_uncertainty,
-                }
-                in_vitro_fit = fit_profile(
-                    prepared_data.in_vitro.time,
-                    prepared_data.in_vitro.value,
-                    model_name=model_name,
-                    selected_metrics=selected_metrics,
-                    analysis_config=analysis_config,
-                    approach_id=approach_id,
-                    calculate_tau=True,
-                    config_defaults=config_defaults,
-                    **in_vitro_options,
-                )
-                in_vivo_fit = fit_profile(
-                    prepared_data.in_vivo.time,
-                    prepared_data.in_vivo.value,
-                    model_name=model_name,
-                    selected_metrics=selected_metrics,
-                    analysis_config=analysis_config,
-                    approach_id=approach_id,
-                    calculate_tau=True,
-                    config_defaults=config_defaults,
-                    **in_vivo_options,
-                )
-                result = IVIVCModelFit(
-                    approach_id=approach_id,
-                    model_name=model_name,
-                    in_vitro_fit=in_vitro_fit,
-                    in_vivo_fit=in_vivo_fit,
-                )
+                assert isinstance(model, Approach2ModelPair)
+                result = fit_pair(model)
             else:
                 result = IVIVCModelFit(approach_id='approach3')
 
@@ -454,6 +426,7 @@ def predict_in_vivo(
                         n_samples=n_samples, random_state=random_state,
                     )
                 elif model_fit.approach_id == 'approach2':
+                    _require_same_model_pair(model_fit.model_pair, 'prediction')
                     assert model_fit.model_name is not None
                     assert model_fit.in_vitro_fit is not None
                     assert model_fit.in_vivo_fit is not None
@@ -614,6 +587,7 @@ def generate_trajectory_ensembles(
                     random_state=method_random_state,
                 )
             elif model_fit.approach_id == 'approach2':
+                _require_same_model_pair(model_fit.model_pair, 'ensemble generation')
                 assert model_fit.model_name is not None
                 assert model_fit.in_vitro_fit is not None
                 assert model_fit.in_vivo_fit is not None

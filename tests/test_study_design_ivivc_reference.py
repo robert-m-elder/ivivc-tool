@@ -192,7 +192,13 @@ def test_approach2_supports_existing_design_and_simulation_workflows(
 
 def test_selection_isolation_preserves_seed_and_ignores_unrelated_failures(approach2_analysis):
     original = _reference(approach2_analysis, 'tau_ratio', grid_size=21)
-    extra = replace(approach2_analysis[SELECTION], model_name='not_a_registered_model')
+    fit = approach2_analysis[SELECTION]
+    extra = replace(
+        fit,
+        model_name='not_a_registered_model',
+        in_vitro_fit=replace(fit.in_vitro_fit, model_name='not_a_registered_model'),
+        in_vivo_fit=replace(fit.in_vivo_fit, model_name='not_a_registered_model'),
+    )
     unrelated_error = AnalysisError.from_exception(ValueError('Unrelated calibration failed.'))
     expanded = replace(
         approach2_analysis,

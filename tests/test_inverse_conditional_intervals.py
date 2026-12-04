@@ -150,7 +150,7 @@ def test_public_api_forwards_inverse_settings(monkeypatch):
     monkeypatch.setattr(predictions, 'DEFAULT_INVERSE_MIN_VALID_FRACTION', .95)
     _draws(monkeypatch, 95)
     course = TimeCourse([0., 10.], [1., np.exp(-1.)])
-    fit = SimpleNamespace(parameters=PARAMS, covariance=np.eye(2), residuals=np.zeros(2))
+    fit = SimpleNamespace(model_name='exponential', parameters=PARAMS, covariance=np.eye(2), residuals=np.zeros(2))
     model = IVIVCModelFit('approach2', 'exponential', in_vitro_fit=fit, in_vivo_fit=fit)
     analysis = IVIVCAnalysis(PreparedIVIVCData(course, course), {model.key: model})
     prediction = TimeCourse([1.], [.8])

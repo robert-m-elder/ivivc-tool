@@ -36,6 +36,7 @@ from .registry import (
     iter_approach_specs,
     iter_model_specs,
 )
+from .selections import Approach2ModelPair, parse_selection
 from .uncertainty import (
     deterministic_trajectory_ensemble,
     evaluate_curve_draws,
@@ -72,6 +73,7 @@ __all__ = [
     'IVIVCAnalysis',
     'DEFAULT_PREDICTION_METHODS',
     'AnalysisError',
+    'Approach2ModelPair',
     'ApproachSpec',
     'CurveDraws',
     'IntervalSummary',
@@ -101,6 +103,7 @@ __all__ = [
     'get_model_spec',
     'iter_approach_specs',
     'iter_model_specs',
+    'parse_selection',
     'inverse_response_prediction_intervals',
     'inverse_response_times',
     'predict_direct_time_scaling',

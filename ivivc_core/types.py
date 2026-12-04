@@ -15,6 +15,7 @@ from typing import Any, Generic, Iterator, Mapping, TypeVar
 import numpy as np
 
 from .observations import ObservationUncertainty, ResolvedObservationUncertainty
+from .selections import Approach2ModelPair
 
 
 @dataclass
@@ -596,8 +597,10 @@ class IVIVCModelFit:
     """Structured fit result for one IVIVC approach/model selection.
 
     Approach 1 stores a single fitted time-to-time mapping. Approach 2 stores
-    independent in vitro and in vivo profile fits. Approach 3 has no parametric
-    fit and therefore stores only its approach identifier.
+    independent in vitro and in vivo profile fits. Their model identities define
+    ``model_pair``; ``model_name`` retains the common name for same-model pairs
+    and is ``None`` for mixed pairs. Approach 3 has no parametric fit and
+    therefore stores only its approach identifier.
     """
 
     approach_id: str
@@ -615,16 +618,20 @@ class IVIVCModelFit:
             if self.in_vitro_fit is not None or self.in_vivo_fit is not None:
                 raise ValueError('Approach 1 results cannot contain profile fits.')
         elif self.approach_id == 'approach2':
-            if (
-                self.model_name is None
-                or self.in_vitro_fit is None
-                or self.in_vivo_fit is None
-            ):
-                raise ValueError(
-                    'Approach 2 results require a model name and both profile fits.'
-                )
+            if self.in_vitro_fit is None or self.in_vivo_fit is None:
+                raise ValueError('Approach 2 results require both profile fits.')
             if self.time_mapping_fit is not None:
                 raise ValueError('Approach 2 results cannot contain a time-mapping fit.')
+            pair = self.model_pair
+            assert pair is not None
+            if self.model_name is not None and (
+                not pair.is_same_model or self.model_name != pair.in_vitro_model
+            ):
+                raise ValueError(
+                    'Approach 2 model_name must match both component fits; '
+                    'omit it for a mixed model pair.'
+                )
+            self.model_name = pair.in_vitro_model if pair.is_same_model else None
         elif self.approach_id == 'approach3':
             if self.model_name is not None:
                 raise ValueError('Approach 3 does not have a model name.')
@@ -641,7 +648,20 @@ class IVIVCModelFit:
             raise ValueError(f'Unknown IVIVC approach: {self.approach_id!r}')
 
     @property
+    def model_pair(self) -> Approach2ModelPair | None:
+        """Derive Approach 2 identity from its fits, without registry checks."""
+        if self.approach_id != 'approach2':
+            return None
+        assert self.in_vitro_fit is not None and self.in_vivo_fit is not None
+        return Approach2ModelPair(
+            self.in_vitro_fit.model_name, self.in_vivo_fit.model_name,
+        )
+
+    @property
     def key(self) -> str:
+        pair = self.model_pair
+        if pair is not None:
+            return pair.key
         if self.model_name is None:
             return self.approach_id
         return f'{self.approach_id}:{self.model_name}'

@@ -207,7 +207,7 @@ def test_conflicting_duplicate_calibration_errors_require_an_explicit_future_mod
 
 def _analysis(approach='approach2'):
     course = _course(values=(1., np.exp(-1.)), sigma=.02, time=[0., 10.])
-    fit = SimpleNamespace(parameters={'a': 1., 'b': -.1}, covariance=np.zeros((2, 2)),
+    fit = SimpleNamespace(model_name='exponential', parameters={'a': 1., 'b': -.1}, covariance=np.zeros((2, 2)),
                           residuals=np.zeros(2), observation_uncertainty=course.observation_uncertainty)
     if approach == 'approach2':
         model = IVIVCModelFit(approach, 'exponential', in_vitro_fit=fit, in_vivo_fit=fit)

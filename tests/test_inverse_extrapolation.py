@@ -252,7 +252,7 @@ def test_invalid_search_settings_are_rejected(kwargs):
 def test_public_api_applies_log_time_domain_and_preserves_annotations():
     from ivivc_core import IVIVCAnalysis, IVIVCModelFit, PreparedIVIVCData, PreprocessingMetadata
     from ivivc_core import predict_in_vivo, generate_trajectory_ensembles
-    fit = SimpleNamespace(parameters={'a': 1., 'b': -1.}, covariance=np.zeros((2, 2)), residuals=np.zeros(3))
+    fit = SimpleNamespace(model_name='linear', parameters={'a': 1., 'b': -1.}, covariance=np.zeros((2, 2)), residuals=np.zeros(3))
     prepared = PreparedIVIVCData(
         TimeCourse(np.array([0., .5, 1.]), np.array([1., .5, 0.])),
         TimeCourse(np.array([0., .5, 1.]), np.array([1., .5, 0.])),
