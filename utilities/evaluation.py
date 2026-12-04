@@ -7,6 +7,7 @@ import sklearn.model_selection
 from sklearn.metrics import r2_score, mean_squared_error, root_mean_squared_error
 import scipy as sp
 import inspect
+from numbers import Real
 from metrics import calculate_metric
 
 from joblib import Parallel, delayed
@@ -163,7 +164,36 @@ def _sample_log_uniform_real_space(param_min, param_max, size, rng):
     return starts
 
 
-def auto_grid_search(func, x, y, param_min=-1e6, param_max=1e6, num_points=100, num_cores=None, random_state=12345, initial_points=None):
+def _validated_observation_sigma(sigma, n_observations):
+    """Resolve a positive scalar/vector for low-level fitting helpers.
+
+    This module is imported by ``ivivc_core`` itself, so validation here must
+    remain independent of the core's public-package imports.
+    """
+    if sigma is None:
+        return None
+    original = np.asarray(sigma)
+    values = np.asarray(sigma, dtype=object)
+    if (
+        values.ndim not in (0, 1)
+        or original.dtype.kind in ('b', 'c', 'M', 'm')
+        or any(isinstance(value, (bool, np.bool_)) or not isinstance(value, Real)
+               for value in values.flat)
+    ):
+        raise ValueError('sigma must be a real numeric scalar or one-dimensional array.')
+    values = np.array(values, dtype=float, copy=True)
+    if np.any(~np.isfinite(values)) or np.any(values <= 0):
+        raise ValueError('sigma must be finite and strictly positive.')
+    if values.ndim == 0:
+        return np.full(n_observations, values.item(), dtype=float)
+    if len(values) != n_observations:
+        raise ValueError('sigma must contain one value per observation.')
+    return values
+
+
+def auto_grid_search(func, x, y, param_min=-1e6, param_max=1e6, num_points=100, num_cores=None, random_state=12345, initial_points=None, *, sigma=None):
+    """Search for starting values using the same residual weights as fitting."""
+    sigma = _validated_observation_sigma(sigma, len(y))
     num_params = len(inspect.signature(func).parameters) - 1  # subtract 1 for 'x'
     rng = np.random.default_rng(None if random_state in (None, '') else int(random_state))
     
@@ -175,7 +205,10 @@ def auto_grid_search(func, x, y, param_min=-1e6, param_max=1e6, num_points=100, 
                 pred = func(x, *params)
                 if np.any(np.isnan(pred)) or np.any(np.isinf(pred)):
                     return np.inf
-                return np.sum((y - pred)**2)
+                residuals = y - pred
+                if sigma is not None:
+                    residuals = residuals / sigma
+                return np.sum(residuals**2)
             except Exception:
                 return np.inf
     
@@ -226,6 +259,9 @@ def cross_validation_curve_fit(
     kwargs={},
     return_fit_params=False,
     return_diagnostics=False,
+    *,
+    sigma=None,
+    absolute_sigma=False,
 ):
     """Run cross-validation and optionally retain each split's fitted parameters.
 
@@ -234,7 +270,31 @@ def cross_validation_curve_fit(
     test prediction failed so the plot can report how many CV fits contributed.
     When requested, diagnostics wrap the existing return value as
     ``(existing_result, diagnostics)`` without changing scores or split behavior.
+
+    Supplied uncertainties are sliced to each training set. Metrics still use
+    the existing unweighted test-response definitions. For compatibility a
+    legacy ``kwargs['sigma']`` is accepted, but not alongside explicit sigma.
+    Invalid uncertainty is rejected before the split loop, not counted as
+    fitting failures. The caller's kwargs dictionary is never modified.
+    Information criteria are not evaluated on held-out weighted responses.
+    Absolute errors additionally provide pooled supplied-error RMSE and normal
+    observation likelihood, conditional on the existing preprocessing and p0.
     """
+    fit_kwargs = dict(kwargs)
+    explicit_sigma = sigma is not None
+    if 'sigma' in fit_kwargs:
+        if explicit_sigma:
+            raise ValueError('Supply sigma either explicitly or in kwargs, not both.')
+        sigma = fit_kwargs.pop('sigma')
+    sigma = _validated_observation_sigma(sigma, len(y_data))
+    if sigma is not None:
+        if explicit_sigma and 'absolute_sigma' in fit_kwargs and fit_kwargs['absolute_sigma'] != absolute_sigma:
+            raise ValueError('Conflicting absolute_sigma values in explicit arguments and kwargs.')
+        fit_kwargs.setdefault('absolute_sigma', absolute_sigma)
+    elif absolute_sigma:
+        if 'absolute_sigma' in fit_kwargs and fit_kwargs['absolute_sigma'] != absolute_sigma:
+            raise ValueError('Conflicting absolute_sigma values in explicit arguments and kwargs.')
+        fit_kwargs['absolute_sigma'] = absolute_sigma
     num_params = len(inspect.signature(model_function).parameters) - 1  # subtract 1 for 'x'
     scores = {metric: [] for metric in selected_metrics}
     fit_params = []
@@ -249,6 +309,14 @@ def cross_validation_curve_fit(
         'min_test_observations': None,
         'max_test_observations': None,
     }
+    absolute_error = sigma is not None and bool(fit_kwargs.get('absolute_sigma', False))
+    if absolute_error:
+        diagnostics['observation_error'] = {
+            'n_test': 0, 'successful_splits': 0, 'complete': False,
+            'standardized_rmse': np.nan, 'negative_log_likelihood': np.nan,
+            'mean_negative_log_likelihood': np.nan,
+        }
+        chi_squared_total = nll_total = 0.
     if cv is None:
         scores = {metric: np.array([np.nan]) for metric in selected_metrics}
         result = (scores, fit_params) if return_fit_params else scores
@@ -267,15 +335,34 @@ def cross_validation_curve_fit(
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore', category=RuntimeWarning)
-                popt, pcov = sp.optimize.curve_fit(model_function, x_train, y_train, p0, **kwargs)
+                training_kwargs = dict(fit_kwargs)
+                if sigma is not None:
+                    training_kwargs['sigma'] = sigma[train_index]
+                popt, pcov = sp.optimize.curve_fit(model_function, x_train, y_train, p0, **training_kwargs)
             y_pred = model_function(x_test, *popt)
             if not np.all(np.isfinite(y_pred)):
                 raise ValueError('Cross-validation prediction contains nonfinite values.')
             fit_succeeded = True
-            tmp_scores = {metric: calculate_metric(metric, y_test, y_pred, num_params) for metric in selected_metrics}
+            tmp_scores = {
+                metric: np.nan if sigma is not None and metric in ('aic', 'aicc', 'bic')
+                else calculate_metric(metric, y_test, y_pred, num_params)
+                for metric in selected_metrics
+            }
         except Exception:
             popt = None
             tmp_scores = {metric: np.nan for metric in selected_metrics}
+        if absolute_error:
+            summary = diagnostics['observation_error']
+            summary['n_test'] += len(test_index)
+            if fit_succeeded and len(test_index):
+                with np.errstate(over='ignore', divide='ignore', invalid='ignore'):
+                    standardized = (y_test - y_pred) / sigma[test_index]
+                    chi_squared = float(np.sum(standardized ** 2))
+                    nll = .5 * (chi_squared + np.sum(np.log(2. * np.pi) + 2. * np.log(sigma[test_index])))
+                if np.isfinite(chi_squared) and np.isfinite(nll):
+                    summary['successful_splits'] += 1
+                    chi_squared_total += chi_squared
+                    nll_total += float(nll)
         diagnostics['successful_fits'] += int(fit_succeeded)
         diagnostics['fitting_failure_count'] += int(not fit_succeeded)
         for k,v in tmp_scores.items():
@@ -283,6 +370,19 @@ def cross_validation_curve_fit(
             diagnostics['finite_scores'][k] += int(np.isfinite(v))
         if return_fit_params:
             fit_params.append(None if popt is None else np.asarray(popt, dtype=float))
+    if absolute_error:
+        summary = diagnostics['observation_error']
+        # Count held-out occurrences, including repeated rows; never average
+        # fold RMSEs or silently compare only a model's successful folds.
+        complete = (summary['n_test'] > 0 and
+                    summary['successful_splits'] == diagnostics['total_splits'])
+        if complete and np.isfinite([chi_squared_total, nll_total]).all():
+            summary.update({
+                'complete': True,
+                'standardized_rmse': float(np.sqrt(chi_squared_total / summary['n_test'])),
+                'negative_log_likelihood': nll_total,
+                'mean_negative_log_likelihood': nll_total / summary['n_test'],
+            })
     scores = {k:np.array(scores[k]) for k in scores}
     result = (scores, fit_params) if return_fit_params else scores
     return (result, diagnostics) if return_diagnostics else result

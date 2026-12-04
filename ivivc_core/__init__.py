@@ -8,6 +8,13 @@ from .api import (
     predict_in_vivo,
 )
 from .fitting import fit_profile
+from .future_observations import resolve_future_observation_uncertainty
+from .intervals import profile_curve_intervals, profile_parameter_intervals
+from .observations import (
+    ObservationUncertainty,
+    ResolvedObservationUncertainty,
+    resolve_observation_uncertainty,
+)
 from .predictions import (
     inverse_response_prediction_intervals,
     inverse_response_times,
@@ -51,6 +58,7 @@ from .types import (
     PreparedIVIVCData,
     PredictedTrajectory,
     PreprocessingMetadata,
+    PreprocessingSource,
     PreprocessingWarning,
     ProfileFit,
     ResultBatch,
@@ -69,10 +77,13 @@ __all__ = [
     'IntervalSummary',
     'ModelSpec',
     'NormalizationRecord',
+    'ObservationUncertainty',
+    'ResolvedObservationUncertainty',
     'ParameterSamples',
     'PreparedIVIVCData',
     'PredictedTrajectory',
     'PreprocessingMetadata',
+    'PreprocessingSource',
     'PreprocessingWarning',
     'ProfileFit',
     'TimeCourse',
@@ -82,6 +93,8 @@ __all__ = [
     'fit_ivivc',
     'fit_time_course',
     'fit_profile',
+    'profile_curve_intervals',
+    'profile_parameter_intervals',
     'generate_trajectory_ensembles',
     'predict_in_vivo',
     'get_approach_spec',
@@ -100,6 +113,8 @@ __all__ = [
     'prepare_data',
     'prepare_ivivc_data',
     'prepare_time_course',
+    'resolve_observation_uncertainty',
+    'resolve_future_observation_uncertainty',
     'sample_inverse_response_trajectories',
     'sample_parameter_sets',
     'sample_profile_trajectory',

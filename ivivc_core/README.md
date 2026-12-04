@@ -25,6 +25,15 @@ All arrays passed to fitting and prediction functions are assumed to be on the
 same analyzed scale. The public API does not silently apply or reverse
 normalization, scaling, or interpolation.
 
+The experimental-uncertainty representation, preprocessing transport, weighted
+Approach 2 calibration, fitted uncertainty summaries, and prediction-input
+propagation are documented in
+[Supplied observation uncertainty](OBSERVATION_UNCERTAINTY.md). The browser and CLI
+expose constant or named-column SD/SEM inputs for Approach 2. See the
+[repository README](../README.md) and [guide source](../docs/user_guide.tex) for
+user-facing controls and command-line examples; direct backend callers use the
+typed inputs described below.
+
 Preprocessing accepts `one_minus` to apply `1 - response` after the selected
 normalizations and before logarithmic scaling or interpolation. It applies to
 each supplied profile and records its fixed reference value of 1 in preprocessing
@@ -132,14 +141,17 @@ one-draw ensemble.
 `value_lower`/`value_upper` and per-point diagnostics in `auxiliary`. It samples
 the two parameter vectors independently from their fitted normal covariance
 approximations and takes pointwise percentiles of **input response times ratio**.
-Input times and responses are fixed; no residual or observation noise is added.
+Input times are fixed. Optional supplied response SD/SEM contributes independent
+normal input draws once per original row. No residual noise is added;
+future-observation noise is optional.
 The center is the fitted-parameter prediction, not the Monte Carlo mean. These
-are approximate parameter-uncertainty intervals, not future-observation
+are, by default, approximate propagated-uncertainty intervals, not future-observation
 prediction intervals or simultaneous bands. Model choice, preprocessing, and
 transferability of the fitted relationship are not included.
 
-Use `random_state` on the low-level wrapper for repeatable draws. The app uses
-1,000 draws, 95% intervals, and seed 12345. Covariance/sampling failures retain
+Use `random_state` on the low-level wrapper for repeatable draws. Browser and CLI
+response-ratio plots use 1,000 draws, 95% intervals, and seed 12345.
+Covariance/sampling failures retain
 usable central predictions but mark intervals unavailable. No denominator floor
 or physical-response clipping is applied. A pointwise interval is withheld if
 any requested draw is unusable there or the denominator's sampled equal-tailed
@@ -150,6 +162,14 @@ errors are retained, rather than silently conditioning on valid draws.
 The ratio ensemble preserves partially finite rows for these pointwise checks.
 Its `valid_draws` mask still identifies **complete** finite trajectories for
 study-design callers; observation-noise simulation remains separate.
+
+Approach 2 time-constant scaling carries input-response uncertainty on the
+response axis; its time intervals still depend only on calibration. Inverse
+mapping uses the same sampled response for its mapped time and response value.
+Both methods report input-only response-axis bounds analytically from the
+supplied normal SD/SEM. Prediction measurements must be independent of the
+calibration measurements. Approach 1 and 3 reject supplied input errors per
+selected method, retaining successful Approach 2 results in mixed batches.
 
 ## Error handling
 
@@ -186,16 +206,32 @@ the shared percentile convention below.
 ## Common plotted parameter uncertainty
 
 `ivivc_core.intervals.curve_parameter_intervals` and `parameter_interval_summary`
-provide pointwise equal-tailed bounds and diagnostics. App fitting plots and
-parametric predictions use 1,000 covariance-aware normal parameter draws, seed
-12345, and no added residual/measurement noise. Separate fits are sampled
-independently. The center remains the fitted-parameter calculation; percentile
-bounds can exclude it and are never moved to fit error-bar geometry.
+provide pointwise equal-tailed bounds and diagnostics. Browser and CLI fitting
+plots, response-ratio predictions, and tau-ratio predictions request 1,000
+covariance-aware normal parameter draws; inverse predictions request 100. These
+calculations use seed 12345, with requested/valid counts and sampling status
+retained in prediction metadata. No residual noise is added; future-measurement
+noise is included only when explicitly selected in the browser, CLI, or backend option
+[described here](OBSERVATION_UNCERTAINTY.md#optional-future-in-vivo-measurements-backend).
+Supplied prediction-input SD/SEM is propagated separately as described above.
+Separate fits are sampled independently. The center remains the fitted-parameter
+calculation; percentile bounds can exclude it and are never moved to fit error-bar
+geometry.
 
-All requested draws must be usable at a point for its interval to be displayed.
+The public `predict_in_vivo` API instead defaults to `n_samples=1000` and forwards
+that setting to every selected parametric method, including inverse mapping.
+`generate_trajectory_ensembles` also defaults to 1,000 draws. Direct numerical
+wrappers have their own signature defaults; pass `n_samples` and `random_state`
+explicitly when a caller needs a particular sampling convention.
+
+All requested draws must be usable at a point for its interval to be displayed,
+except for inverse time intervals and their optional future-response intervals.
+These allow a conditional interval when the configured minimum fraction of
+requested draws maps successfully at that point (stock threshold: 95%).
+If any draws fail, its bounds enclose the middle 95% of successful mappings,
+not all requested outcomes; the status, counts, policy, and threshold are retained.
 Whole-trajectory validity masks remain separate for study-design callers.
-`predict_in_vivo` now supplies this interpretation for every parametric method,
-with an optional `random_state` to control reproducibility. Low-level
+`predict_in_vivo` has an optional `random_state` to control reproducibility. Low-level
 `predict_time_mapping` remains central-only unless `include_uncertainty=True`.
 `predict_tau_ratio` requires both fitted parameter mappings/covariances for its
 intervals; legacy tau values alone still supply central times, not intervals.
@@ -206,7 +242,9 @@ helper. The inverse helper likewise ignores its legacy residuals argument.
 Inverse mapping uses one generic mapper (`ivivc_core.inverse`) for central and
 sampled calculations, including trajectory-ensemble draws. It checks a finite,
 numerically monotonic calibration grid, then searches the indicated continuation
-with up to 16 doubling extensions (129 points per extension) and Brent roots.
+using the configured number of doubling extensions and Brent roots. The default
+is three extensions; grid density is configurable, with at least 101 calibration
+points and at most 129 points per extension.
 There is no response clipping or model-specific inverse. Plateaus/rounded tails,
 nonmonotonic continuations, nonfinite domains and unresolved roots are explicit
 unavailable statuses. These checks establish numerical support on the examined
@@ -214,13 +252,29 @@ branch, not global mathematical uniqueness. The finite search budget is not a
 physical endpoint. An invalid distant target cannot alter an earlier result.
 
 Low-level inverse functions accept `allow_extrapolation`, `minimum_time` (default
-0) and `max_expansions` (default 16). Use `minimum_time=None` for transformed time
+0) and `max_expansions` (default 3). Use `minimum_time=None` for transformed time
 coordinates such as log10 time. The public API and Flask adapter apply this choice
 from **applied** scaling metadata. A negative calibration minimum on unlogged
 coordinates remains allowed; the app does not invent a domain excluding data.
-Failed sampled inverses are counted by reason and are not silently dropped from
-parameter intervals. Extra raw-mass or raw-response sign constraints are not
-imposed on normalized/log-transformed responses.
+Failed sampled inverses are counted by reason. In `ivivc_core.predictions`,
+`DEFAULT_INVERSE_INTERVAL_POLICY="conditional"` and
+`DEFAULT_INVERSE_MIN_VALID_FRACTION=0.95` control the backend defaults, including
+browser and CLI runs. Set the policy to `"strict"` to require every draw; restart
+the app after editing these defaults. Low-level prediction functions accept
+`interval_policy` and `min_valid_fraction` overrides. The public API accepts
+`inverse_interval_policy` and `inverse_min_valid_fraction`; for example:
+
+```python
+predictions = predict_in_vivo(
+    analysis, prediction, inverse_interval_policy="strict",
+)
+```
+
+These settings affect inverse time intervals and their optional future-response
+intervals. Nominal predictions, numerical
+searches, and draw counts retain their existing behavior. Extra raw-mass or
+raw-response sign constraints are not imposed on normalized/log-transformed
+responses.
 
 `annotate_prediction_domain` keeps calibration coverage distinct from numerical
 validity. Prediction auxiliary metadata carries ranges, per-point reasons,
@@ -234,4 +288,5 @@ validation of transfer between devices or of the underlying model.
 Parameter-table and tau-table local intervals and descriptive CV variability
 retain their distinct meanings. Normal covariance draws remain a local
 approximation, conditional on the preprocessing and model selection; no
-interpolation-error, model-discrepancy, or future-observation coverage is claimed.
+interpolation-error or model-discrepancy coverage is claimed. Future-response
+intervals additionally depend on the specified measurement-error assumptions.

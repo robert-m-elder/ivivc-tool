@@ -8,6 +8,7 @@ figures, HTML tables, and mutation of the legacy fit dictionaries remain in the
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from numbers import Real
 from typing import Any
 
 import numpy as np
@@ -20,11 +21,40 @@ from .inverse import inverse_response_times, DEFAULT_INVERSE_EXPANSIONS
 from .extrapolation import annotate_prediction_domain
 from .registry import get_model_spec
 from .types import PredictedTrajectory, TimeCourse
+from .prediction_inputs import (
+    prediction_uncertainty, sample_prediction_responses,
+    prediction_input_metadata, attach_input_response_interval,
+)
+from .future_observations import future_response_interval, attach_future_response_interval
 from .intervals import (
     DEFAULT_INTERVAL_SAMPLES, DEFAULT_INTERVAL_SEED,
     validate_interval_settings, parameter_interval_summary,
     curve_parameter_intervals, attach_parameter_interval,
 )
+
+
+DEFAULT_INVERSE_INTERVAL_POLICY = 'conditional'
+DEFAULT_INVERSE_MIN_VALID_FRACTION = .5
+
+
+def _inverse_interval_settings(interval_policy, min_valid_fraction):
+    policy = DEFAULT_INVERSE_INTERVAL_POLICY if interval_policy is None else interval_policy
+    fraction = DEFAULT_INVERSE_MIN_VALID_FRACTION if min_valid_fraction is None else min_valid_fraction
+    if policy not in ('conditional', 'strict'):
+        raise ValueError('interval_policy must be conditional or strict.')
+    if (isinstance(fraction, (bool, np.bool_)) or not isinstance(fraction, Real)
+            or not np.isfinite(fraction) or not 0 < fraction <= 1):
+        raise ValueError('min_valid_fraction must be finite and greater than zero and at most one.')
+    return policy, 1.0 if policy == 'strict' else float(fraction)
+
+
+def _require_fixed_prediction_input(prediction: TimeCourse) -> None:
+    """Reject supplied input uncertainty for the unsupported approaches."""
+    if getattr(prediction, 'observation_uncertainty', None) is not None:
+        raise ValueError(
+            'This method does not support supplied prediction-response uncertainty; '
+            'fixed prediction inputs are required.'
+        )
 
 
 def safe_ratio(numerator, denominator):
@@ -44,18 +74,33 @@ def inverse_response_prediction_intervals(
     grid_points=101, random_state=DEFAULT_INTERVAL_SEED,
     inverse_mapper=inverse_response_times, *, minimum_time=0.0,
     allow_extrapolation=True, max_expansions=DEFAULT_INVERSE_EXPANSIONS,
+    observation_uncertainty=None, interval_policy=None, min_valid_fraction=None,
+    future_observation_uncertainty=None, calibration_in_vivo=None,
 ):
-    """Parameter-only intervals for fixed responses under the current mapper.
+    """Propagate fitted parameters and optional supplied response SD/SEM.
 
     ``residuals`` is retained for compatibility but is not used. Central and
     sampled calculations use the same monotonic-branch search and time domain.
     Outside responses are never clipped to calibration endpoints.
-    No response noise is generated and no failed draws are silently discarded.
+    Supplied response errors are independent normal perturbations on the input
+    scale. Failed draws are counted, never replaced or retried. By default,
+    intervals condition on successful mappings when at least 95% succeed;
+    the backend defaults above or keyword overrides select the policy/threshold.
+    Optional future-response bounds reuse these same successful mappings;
+    future noise does not enter the inverse-time calculation.
     """
     from .uncertainty import sample_parameter_sets
 
     confidence_level, n_samples = validate_interval_settings(confidence_level, n_samples)
+    policy, fraction = _inverse_interval_settings(interval_policy, min_valid_fraction)
     targets = np.asarray(target_responses, dtype=float)
+    input_course = None
+    if observation_uncertainty is not None:
+        input_course = TimeCourse(
+            np.arange(targets.size, dtype=float), targets,
+            observation_uncertainty=observation_uncertainty,
+        )
+        prediction_uncertainty(input_course)
     mapper_options = dict(minimum_time=minimum_time, allow_extrapolation=allow_extrapolation,
                           max_expansions=max_expansions)
     failed_reasons = [{} for _ in range(targets.size)]
@@ -67,6 +112,7 @@ def inverse_response_prediction_intervals(
     central = np.asarray(central, dtype=float).reshape(-1)
     sampling_error = None
     draws = np.empty((0, targets.size))
+    response_draws = None
     if reason is None and np.any(np.isfinite(central)):
         try:
             samples = sample_parameter_sets(params, pcov, n_samples=n_samples,
@@ -75,20 +121,30 @@ def inverse_response_prediction_intervals(
             sampling_error = str(exc)
         else:
             draws = np.full((samples.n_samples, targets.size), np.nan)
+            response_draws = (
+                None if input_course is None else sample_prediction_responses(
+                    input_course, samples.n_samples, random_state,
+                )
+            )
             for index, sample in enumerate(samples.values):
                 try:
                     mapped, draw_status, draw_reason = inverse_mapper(
                         model_function, dict(zip(samples.parameter_names, sample)),
-                        targets, time_range, observed_responses=observed_responses,
+                        targets if response_draws is None else response_draws[index],
+                        time_range, observed_responses=observed_responses,
                         grid_points=grid_points, **mapper_options,
                     )
                     mapped = np.asarray(mapped, dtype=float).reshape(-1)
                     if draw_reason is None:
+                        if input_course is not None:
+                            mapped = np.where(np.isfinite(central), mapped, np.nan)
                         draws[index] = mapped
                         extrapolated_counts += (np.isfinite(mapped) &
                             ((mapped < time_range[0]) | (mapped > time_range[1])))
                     for column in np.flatnonzero(~np.isfinite(draws[index])):
                         message = draw_reason or str(np.asarray(draw_status).reshape(-1)[column])
+                        if input_course is not None and not np.isfinite(central[column]):
+                            message = 'nominal inverse unavailable'
                         failed_reasons[column][message] = failed_reasons[column].get(message, 0) + 1
                 except (ValueError, TypeError, RuntimeError, OverflowError, FloatingPointError) as exc:
                     for reasons in failed_reasons:
@@ -97,16 +153,28 @@ def inverse_response_prediction_intervals(
     interval = parameter_interval_summary(
         draws, central, confidence_level=confidence_level, n_samples=n_samples,
         random_state=random_state, sampling_error=sampling_error,
+        min_valid_fraction=fraction,
     )
-    # Legacy field now explicitly indicates that no response perturbation is used.
+    available = np.isfinite(interval['lower']) & np.isfinite(interval['upper'])
+    interval['interval_policy'] = policy
+    interval['interval_min_valid_fraction'] = fraction
+    interval['interval_conditional'] = available & (interval['valid_counts'] < n_samples)
+    if input_course is not None:
+        interval.update(prediction_input_metadata(
+            input_course, propagated=sampling_error is None and len(draws) > 0,
+        ))
+        interval['interval_kind'] = 'parameter_and_input_uncertainty'
+        interval['interval_method'] = 'covariance_and_input_monte_carlo'
+    # No fitted residual noise is added; supplied input SD/SEM is separate.
     interval['residual_std'] = 0.0
     interval['inverse_failed_draw_reasons'] = failed_reasons
     interval['inverse_extrapolated_samples'] = extrapolated_counts.reshape(targets.shape)
-    for key in ('lower', 'upper', 'valid_counts', 'interval_status', 'interval_valid_samples'):
+    for key in ('lower', 'upper', 'valid_counts', 'interval_status', 'interval_valid_samples',
+                'interval_conditional'):
         interval[key] = interval[key].reshape(targets.shape)
     eligible_for_interval = np.isfinite(targets) & np.isfinite(central)
     unavailable = int(np.count_nonzero(
-        (interval['interval_status'] != 'available') & eligible_for_interval
+        ~available.reshape(targets.shape) & eligible_for_interval
     ))
     note = reason
     if unavailable and note is None:
@@ -114,6 +182,12 @@ def inverse_response_prediction_intervals(
             note = (
                 'Uncertainty intervals could not be calculated because parameter '
                 'uncertainty could not be evaluated.'
+            )
+        elif input_course is not None:
+            note = (
+                f'Uncertainty intervals could not be calculated for {unavailable} of '
+                f'{targets.size} predictions because some sampled input responses or '
+                'parameter estimates did not produce unique inverse mappings.'
             )
         elif unavailable == 1:
             note = (
@@ -127,6 +201,25 @@ def inverse_response_prediction_intervals(
                 f'{targets.size} predictions because some parameter estimates did not '
                 'produce unique inverse mappings.'
             )
+    conditional_count = int(np.count_nonzero(interval['interval_conditional']))
+    if conditional_count:
+        conditional_note = (
+            'Conditional inverse time intervals describe successful mappings only; '
+            'they exclude unresolved draws. See the prediction data table for '
+            'successful/requested draw counts and failure reasons.'
+        )
+        note = ' '.join(filter(None, (note, conditional_note)))
+    if future_observation_uncertainty is not None:
+        responses = (np.broadcast_to(targets, draws.shape) if response_draws is None
+                     else response_draws)
+        interval['future_value_interval'] = future_response_interval(
+            np.where(np.isfinite(draws), responses, np.nan),
+            input_course if input_course is not None else TimeCourse(np.arange(targets.size), targets),
+            central, targets, future_observation_uncertainty=future_observation_uncertainty,
+            calibration_in_vivo=calibration_in_vivo, confidence_level=confidence_level,
+            n_samples=n_samples, random_state=random_state,
+            sampling_error=sampling_error, min_valid_fraction=fraction,
+        )
     return interval, note
 
 def predict_time_mapping(
@@ -141,6 +234,7 @@ def predict_time_mapping(
     random_state=DEFAULT_INTERVAL_SEED,
 ) -> PredictedTrajectory:
     """Predict in vivo times from in vitro times using an Approach 1 fit."""
+    _require_fixed_prediction_input(prediction)
     model_function = get_model_spec(model_name).model_function
     in_vivo_time = np.asarray(model_function(prediction.time, **parameters))
     trajectory = PredictedTrajectory(
@@ -170,7 +264,8 @@ def predict_value_ratio(
     in_vivo_parameters: Mapping[str, float],
     minimum_plot_points: int = 50,
 ) -> PredictedTrajectory:
-    """Predict in vivo responses by the fitted response-value ratio."""
+    """Return nominal response-ratio predictions; intervals use the wrapper."""
+    prediction_uncertainty(prediction)
     model_function = get_model_spec(model_name).model_function
     in_vitro_model_value = np.asarray(
         model_function(prediction.time, **in_vitro_parameters)
@@ -217,6 +312,7 @@ def predict_value_ratio(
             'plot_time': plot_time,
             'in_vitro_model_plot': in_vitro_model_plot,
             'in_vivo_model_plot': in_vivo_model_plot,
+            **prediction_input_metadata(prediction, propagated=False),
         },
     )
 
@@ -232,12 +328,15 @@ def predict_value_ratio_with_uncertainty(
     confidence_level: float = 0.95,
     n_samples: int = 1000,
     random_state=DEFAULT_INTERVAL_SEED,
+    future_observation_uncertainty=None,
+    calibration_in_vivo=None,
 ) -> PredictedTrajectory:
-    """Add pointwise parameter-uncertainty intervals to response-ratio predictions.
+    """Add pointwise calibration/input intervals to response-ratio predictions.
 
     Both calibration parameter vectors are sampled independently, preserving
-    covariance within each vector. Supplied prediction times/responses are
-    fixed. No residual noise, observation error, or model discrepancy is added.
+    covariance within each vector. Prediction times are fixed; supplied response
+    SD/SEM contributes independent normal input draws. Optional future-response
+    noise is added only after propagation; residual/model discrepancy is excluded.
     The fitted-parameter prediction, not the sampled mean, remains the center.
 
     A bounded interval is withheld at a point if any requested draw is unusable
@@ -245,6 +344,7 @@ def predict_value_ratio_with_uncertainty(
     is a conservative display safeguard, not a formal ratio-confidence method.
     Nothing is clipped or silently conditioned on successful evaluations.
     """
+    uncertainty = prediction_uncertainty(prediction)
     from .uncertainty import sample_value_ratio_trajectories, summarize_draws
 
     confidence_level = float(confidence_level)
@@ -261,6 +361,7 @@ def predict_value_ratio_with_uncertainty(
     valid_counts = np.zeros(count, dtype=int)
     total_samples = 0
     sampling_error = None
+    response_draws = np.empty((0, count))
     interval_status = np.full(count, 'unavailable (parameter sampling failed)', dtype=object)
 
     try:
@@ -286,6 +387,7 @@ def predict_value_ratio_with_uncertainty(
         sampling_error = str(exc)
     else:
         trajectory = ensemble.central
+        response_draws = ensemble.value_draws
         total_samples = ensemble.n_draws
         # Pass the full matrix, NOT only rows flagged valid across all times.
         with np.errstate(over='ignore', divide='ignore', invalid='ignore'):
@@ -311,7 +413,8 @@ def predict_value_ratio_with_uncertainty(
     trajectory.value_lower = lower
     trajectory.value_upper = upper
     trajectory.auxiliary.update({
-        'interval_kind': 'parameter_uncertainty',
+        'interval_kind': ('parameter_uncertainty' if uncertainty is None
+                          else 'parameter_and_input_uncertainty'),
         'interval_confidence_level': confidence_level,
         'interval_status': interval_status,
         'interval_valid_samples': valid_counts,
@@ -321,15 +424,27 @@ def predict_value_ratio_with_uncertainty(
         'interval_sampling_error': sampling_error,
         'denominator_lower': denominator_lower,
         'denominator_upper': denominator_upper,
+        **prediction_input_metadata(prediction, propagated=sampling_error is None),
     })
+    if uncertainty is not None:
+        trajectory.auxiliary['value_interval_kind'] = 'parameter_and_input_uncertainty'
+        trajectory.auxiliary['interval_method'] = 'covariance_and_input_monte_carlo'
     unavailable = int(np.count_nonzero(interval_status != 'available'))
     if unavailable:
+        interval_label = 'parameter-uncertainty' if uncertainty is None else 'propagated-uncertainty'
         trajectory.note = (
-            f'{unavailable} of {count} response-ratio parameter-uncertainty intervals '
+            f'{unavailable} of {count} response-ratio {interval_label} intervals '
             'are unavailable. See the prediction data table for pointwise reasons.'
         )
         if sampling_error is not None:
             trajectory.note += f' Parameter sampling failed: {sampling_error}'
+    if future_observation_uncertainty is not None:
+        attach_future_response_interval(trajectory, future_response_interval(
+            response_draws, prediction, trajectory.in_vivo_time, trajectory.in_vivo_value,
+            future_observation_uncertainty=future_observation_uncertainty,
+            calibration_in_vivo=calibration_in_vivo, confidence_level=confidence_level,
+            n_samples=n_samples, random_state=random_state, sampling_error=sampling_error,
+        ))
     return trajectory
 
 
@@ -347,8 +462,11 @@ def predict_tau_ratio(
     in_vivo_covariance=None,
     n_samples: int = DEFAULT_INTERVAL_SAMPLES,
     random_state=DEFAULT_INTERVAL_SEED,
+    future_observation_uncertainty=None,
+    calibration_in_vivo=None,
 ) -> PredictedTrajectory:
     """Predict in vivo times using the ratio of fitted time constants."""
+    uncertainty = prediction_uncertainty(prediction)
     confidence_level, n_samples = validate_interval_settings(confidence_level, n_samples)
     skip_reason = describe_tau_prediction_skip_reason(tau_values)
     if skip_reason is not None:
@@ -369,6 +487,7 @@ def predict_tau_ratio(
             in_vivo_value=prediction.value,
             available=False,
             skip_reason=skip_reason,
+            auxiliary=prediction_input_metadata(prediction, propagated=False),
         )
 
     tau1, tau2 = tau_values
@@ -382,6 +501,7 @@ def predict_tau_ratio(
             in_vivo_time=np.full(prediction.time.shape, np.nan),
             in_vivo_value=prediction.value, available=False,
             skip_reason='Time-constant rescaling was not performed because a valid time-constant ratio could not be calculated.',
+            auxiliary=prediction_input_metadata(prediction, propagated=False),
         )
     trajectory = PredictedTrajectory(
         source_approach='approach2', source_method='tau_ratio', model_name=model_name,
@@ -395,6 +515,7 @@ def predict_tau_ratio(
     from .uncertainty import sample_tau_ratio_trajectories
     sampling_error = None
     draws = np.empty((0, len(prediction.time)))
+    response_draws = np.empty((0, len(prediction.time)))
     if in_vitro_parameters is None or in_vivo_parameters is None:
         sampling_error = 'Fitted parameter vectors and covariance matrices are required for tau-ratio intervals.'
     else:
@@ -406,13 +527,26 @@ def predict_tau_ratio(
                 n_samples=n_samples, random_state=random_state,
             )
             draws = ensemble.time_draws
+            if future_observation_uncertainty is not None:
+                response_draws = np.where(np.isfinite(draws), ensemble.value_draws, np.nan)
         except (ValueError, TypeError, RuntimeError, np.linalg.LinAlgError) as exc:
             sampling_error = str(exc)
     interval = parameter_interval_summary(
         draws, in_vivo_time, confidence_level=confidence_level, n_samples=n_samples,
         random_state=random_state, sampling_error=sampling_error,
     )
-    return attach_parameter_interval(trajectory, interval, output_kind='time')
+    attach_parameter_interval(trajectory, interval, output_kind='time')
+    if uncertainty is not None:
+        trajectory.auxiliary['time_interval_kind'] = 'parameter_uncertainty'
+        attach_input_response_interval(trajectory, prediction, confidence_level=confidence_level)
+    if future_observation_uncertainty is not None:
+        attach_future_response_interval(trajectory, future_response_interval(
+            response_draws, prediction, trajectory.in_vivo_time, trajectory.in_vivo_value,
+            future_observation_uncertainty=future_observation_uncertainty,
+            calibration_in_vivo=calibration_in_vivo, confidence_level=confidence_level,
+            n_samples=n_samples, random_state=random_state, sampling_error=sampling_error,
+        ))
+    return trajectory
 
 
 def predict_inverse_response(
@@ -432,9 +566,15 @@ def predict_inverse_response(
     minimum_time: float | None = 0.0,
     allow_extrapolation: bool = True,
     max_expansions: int = DEFAULT_INVERSE_EXPANSIONS,
+    interval_policy=None,
+    min_valid_fraction=None,
+    future_observation_uncertainty=None,
+    calibration_in_vivo=None,
 ) -> PredictedTrajectory:
-    """Map fixed responses and propagate only fitted in vivo parameter uncertainty."""
+    """Map nominal responses, propagating in vivo parameters and input SD/SEM."""
+    uncertainty = prediction_uncertainty(prediction)
     confidence_level, n_samples = validate_interval_settings(confidence_level, n_samples)
+    policy, fraction = _inverse_interval_settings(interval_policy, min_valid_fraction)
     function = get_model_spec(model_name).model_function
     mapper_options = dict(minimum_time=minimum_time, allow_extrapolation=allow_extrapolation,
                           max_expansions=max_expansions)
@@ -450,12 +590,20 @@ def predict_inverse_response(
     )
     interval_note = None
     if skip_reason is None and np.any(supported):
+        input_options = {} if uncertainty is None else {'observation_uncertainty': uncertainty}
+        if interval_policy is not None:
+            input_options['interval_policy'] = interval_policy
+        if min_valid_fraction is not None:
+            input_options['min_valid_fraction'] = min_valid_fraction
+        if future_observation_uncertainty is not None:
+            input_options.update(future_observation_uncertainty=future_observation_uncertainty,
+                                 calibration_in_vivo=calibration_in_vivo)
         interval, interval_note = interval_estimator(
             function, parameters, covariance, residuals,
             np.where(supported, prediction.value, np.nan), calibration_time_range,
             observed_responses=observed_responses, confidence_level=confidence_level,
             n_samples=n_samples, random_state=random_state, inverse_mapper=inverse_mapper,
-            **mapper_options,
+            **mapper_options, **input_options,
         )
     elif skip_reason is None:
         skip_reason = (
@@ -469,12 +617,18 @@ def predict_inverse_response(
         available=bool(skip_reason is None and np.any(supported)),
         skip_reason=skip_reason, status=status,
     )
+    interval.setdefault('interval_policy', policy)
+    interval.setdefault('interval_min_valid_fraction', fraction)
+    interval.setdefault('interval_conditional', np.zeros(times.shape, dtype=bool))
+    future_interval = interval.pop('future_value_interval', None)
+    if uncertainty is not None:
+        interval['interval_kind'] = 'parameter_and_input_uncertainty'
     attach_parameter_interval(trajectory, interval, output_kind='time')
     # Inverse mapping has more specific user-facing messages below; keep the
     # generic interval diagnostics in auxiliary metadata rather than duplicating them.
     trajectory.note = None
     trajectory.auxiliary.update({
-        'assumed_response_sd': 0.0,
+        'assumed_response_sd': 0.0 if uncertainty is None else uncertainty.sigma.copy(),
         'interval_note': interval_note,
         'inverse_minimum_time': minimum_time,
         'inverse_max_expansions': max_expansions,
@@ -482,8 +636,21 @@ def predict_inverse_response(
         'inverse_failed_draw_reasons': interval.get('inverse_failed_draw_reasons', [{} for _ in times]),
         'inverse_extrapolated_samples': interval.get('inverse_extrapolated_samples', np.zeros(len(times), dtype=int)),
     })
+    if uncertainty is not None:
+        trajectory.auxiliary['time_interval_kind'] = 'parameter_and_input_uncertainty'
+        attach_input_response_interval(trajectory, prediction, confidence_level=confidence_level)
     if interval_note:
         trajectory.note = interval_note
+    if future_observation_uncertainty is not None:
+        if future_interval is None:
+            future_interval = future_response_interval(
+                np.empty((0, len(times))), prediction, times, prediction.value,
+                future_observation_uncertainty=future_observation_uncertainty,
+                calibration_in_vivo=calibration_in_vivo, confidence_level=confidence_level,
+                n_samples=n_samples, random_state=random_state,
+                sampling_error=interval.get('interval_sampling_error'), min_valid_fraction=fraction,
+            )
+        attach_future_response_interval(trajectory, future_interval)
     missing = int(np.count_nonzero(~supported))
     if missing:
         if missing == 1:
@@ -510,6 +677,7 @@ def predict_direct_value_scaling(
     in_vivo_response_on_time_grid,
 ) -> PredictedTrajectory:
     """Predict in vivo responses using the Approach 3 response ratio."""
+    _require_fixed_prediction_input(prediction)
     mapping_ratio = safe_ratio(
         in_vivo_response_on_time_grid,
         in_vitro_response_on_time_grid,
@@ -543,6 +711,7 @@ def predict_direct_time_scaling(
     in_vivo_time_at_response,
 ) -> PredictedTrajectory:
     """Predict in vivo times using the Approach 3 time ratio."""
+    _require_fixed_prediction_input(prediction)
     order = np.argsort(response_grid)
     mapping_ratio = safe_ratio(in_vivo_time_at_response, in_vitro_time_at_response)
     scaling_factor = np.interp(

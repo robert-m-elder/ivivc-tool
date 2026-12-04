@@ -24,11 +24,13 @@ For additional discussion of model performance, cross-validation results, uncert
 
 The following provides a brief orientation for a first run of the app. The settings described here as defaults are software defaults only; they do not establish preferred analysis choices or regulatory expectations. Detailed descriptions and interpretation considerations are provided in the sections that follow.
 
-\textbf{Minimum input.} A fitting dataset is required with four columns containing in vitro time, in vitro response, in vivo time, and in vivo response. A separate two-column in vitro prediction dataset is optional and is needed only when generating predictions from fitted or mapped relationships.
+\textbf{Minimum input.} A fitting dataset is required whose first four columns contain in vitro time, in vitro response, in vivo time, and in vivo response. A separate in vitro prediction dataset, whose first two columns contain time and response, is optional. Additional columns can contain measurement uncertainty and replicate counts.
 
 \textbf{From setup to results.} On the setup page, upload the fitting dataset and, if desired, a prediction dataset. Select at least one analysis approach and, for model-based approaches, at least one candidate model. Review or modify the preprocessing, model-fitting, performance-metric, cross-validation, and diagnostic-plot options as applicable, then select \textbf{Analyze}. The app processes the uploaded data, performs the selected analyses, and opens the results page, where results are organized by processing, fitting, model comparison, and prediction outputs as applicable.
 
-\textbf{Current software defaults.} No analysis approaches or candidate models are selected initially. No normalization or scaling is selected. Shared-grid interpolation is selected for approaches that use matched quantities. The default displayed metrics are $R^2$, RMSE, and AIC\textsubscript{c}. Shuffle-split cross-validation is selected by default. The available CV-fit-variability, raw-residual, and Q--Q diagnostic plots are not enabled by default. These defaults provide a starting configuration and can be changed to match the dataset and analysis purpose.
+\textbf{Optional measurement uncertainty.} To use supplied SD or SEM, select Approach 2 on its own and expand \textbf{Measurement uncertainty}. See Section~\ref{sec:measurement-uncertainty} for the input choices and assumptions.
+
+\textbf{Current software defaults.} No analysis approaches or candidate models are selected initially. Measurement uncertainty starts as \textbf{Not supplied} for all datasets. No normalization or scaling is selected. Shared-grid interpolation is selected for approaches that use matched quantities. The default displayed metrics are $R^2$, RMSE, and AIC\textsubscript{c}. Shuffle-split cross-validation is selected by default. The available CV-fit-variability, raw-residual, and Q--Q diagnostic plots are not enabled by default. These defaults provide a starting configuration and can be changed to match the dataset and analysis purpose.
 
 \textbf{Main outputs.} After analysis, the results include the processed data used by each approach, fitted or mapped relationships, selected performance and cross-validation summaries, diagnostic plots, model-comparison information where applicable, and prediction outputs when a prediction dataset is supplied. User-selected results can also be assembled into a downloadable summary report.
 
@@ -42,6 +44,7 @@ The IVIVC app requires paired in vitro and in vivo degradation data, along with 
 \item optionally, a spreadsheet containing in vitro data from which to generate predictions using fitted correlations;
 \item selection of one or more IVIVC modeling approaches;
 \item selection of candidate models to evaluate, where applicable;
+\item optionally, measurement uncertainty for Approach 2;
 \item optionally, preprocessing options, such as normalization, interpolation, and scaling;
 \item selected performance metrics to display in the results and reports;
 \item optionally, cross-validation settings for applicable approaches;
@@ -68,12 +71,50 @@ When interpreting an IVIVC, consider measurement reliability, sample size, compa
 \textbf{Input} & \textbf{Description} \\
 \midrule
 \endhead
-Fitting dataset & Required four-column dataset used to establish the in vitro/in vivo relationship. Columns are interpreted as in vitro time, in vitro response value, in vivo time, and in vivo response value. \\
-Prediction dataset & Optional two-column in vitro dataset used after fitting to generate in vivo predictions. Columns are interpreted as in vitro time and in vitro response value. \\
+Fitting dataset & Required dataset used to establish the in vitro/in vivo relationship. The first four columns are interpreted as in vitro time, in vitro response value, in vivo time, and in vivo response value. \\
+Prediction dataset & Optional in vitro dataset used after fitting to generate in vivo predictions. The first two columns are interpreted as in vitro time and in vitro response value. \\
 \bottomrule
 \end{longtable}
 
-Supported formats are CSV and Excel (.xls, .xlsx). For Excel workbooks, select the sheet containing the relevant data. For CSV files, the first columns are read directly in the order described above.
+Supported formats are CSV and Excel (.xls, .xlsx). Include a header row; the required columns are read by position in the order above for either format. For Excel workbooks, select the sheet containing the relevant data. The two calibration profiles need not have matching times or equal lengths; leave unused cells blank when one profile ends earlier.
+
+Additional columns may contain SD/SEM or replicate counts. Give these columns unambiguous headers and enter the relevant header in the uncertainty settings. Keep each error and count on the same row as its response value, including when profiles have different lengths.
+
+\subsection{Measurement uncertainty (optional; Approach 2)}
+\label{sec:measurement-uncertainty}
+
+The dataset settings describe uncertainty in the entered response values; time coordinates are treated as fixed. They are available only when Approach 2 is selected on its own. In the \textbf{Measurement uncertainty} panel, choose an input mode separately for the in vitro calibration, in vivo calibration, and optional in vitro prediction dataset. Any of these datasets can be left without supplied uncertainty.
+
+Supplied calibration errors affect fitting and fitted uncertainty; smaller errors give an observation more influence. Prediction-input errors affect prediction intervals, as described in Section~\ref{sec:prediction-outputs}.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.68\textwidth}@{}}
+\toprule
+\textbf{Uncertainty input} & \textbf{What to enter} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Uncertainty input} & \textbf{What to enter} \\
+\midrule
+\endhead
+Not supplied & No error values. A calibration fit estimates its error scale from scatter around the fitted curve; prediction responses without supplied errors are treated as fixed. \\
+Constant SD or SEM & One positive error value that applies to every response used in the analysis of that dataset. \\
+SD or SEM column & The header of a column containing one positive error value for each response used in the analysis. \\
+\bottomrule
+\end{longtable}
+
+Choose \textbf{Individual observations} when supplying a standard deviation (SD), which describes variation among individual measurements at a given time. Choose \textbf{Reported means} when supplying a standard error of the mean (SEM), which describes uncertainty in a reported mean. The column name does not determine which interpretation the app uses.
+
+If means are accompanied by replicate SD and count $n$, convert SD to SEM before entry: $\mathrm{SEM}=\mathrm{SD}/\sqrt{n}$ for $n$ independent replicates. Count the independent units relevant to the mean, such as animals or specimens. The app does not calculate this conversion. A replicate-count column is optional for reported means; its positive integer counts are recorded as metadata. They are not used to divide SEM again or to increase the number of fitted observations.
+
+When animals are the independent experimental units, summarize comparable devices or readings within each animal, then calculate SEM across animal responses for the group mean. For independent repeated readings of one unchanged device, SEM describes uncertainty in that device's mean reading; it does not estimate variability among animals.
+
+An individual response can use an SD estimated from comparable historical individual observations. The historical count affects the reliability of that SD estimate; it is not used to divide SD for a new individual response.
+
+Enter absolute SD/SEM in the same units as the original response values, before any preprocessing selected in the app. Convert relative errors, such as a percentage of the response, to absolute values first. Every observation used in the analysis needs a finite, strictly positive error when uncertainty is supplied for that dataset. Missing or invalid errors on those rows cause an input error; they do not cause those observations to be silently removed. Error cells may be blank on unused padding rows.
+
+Confirm that errors in the original measurements are independent across entered rows, including measurements at the same time, and that prediction measurements are independent of calibration measurements. Prediction-input uncertainty also requires a prediction dataset. See Section~\ref{sec:preprocessing} for error rescaling and supported preprocessing choices.
+
+\textbf{Future in vivo measurements.} With a prediction dataset, optionally select future measurement variability separately: none (the default), a constant SD/SEM, the prediction inputs' uncertainty, or the in vivo calibration uncertainty at the nearest predicted in vivo time. Reuse requires the corresponding source uncertainty and inherits its individual/mean interpretation. For a future mean, supply SEM appropriate to its intended number of independent units. Reusing a source SEM does not adjust it for a different future count. For a constant, choose individual future measurements (SD) or future means (SEM), and enter the error in the original in vivo calibration response units. The app applies the fixed in vivo normalization references once. Future errors are assumed independent of the entered measurements. These options change prediction-response intervals, not fitting; their interpretation is described in Section~\ref{sec:prediction-outputs}.
 
 \subsection{Analysis approaches and models}
 
@@ -93,7 +134,7 @@ For Approach 2 models where a finite value can be calculated, the app summarizes
 \]
 which is the area under the fitted curve after normalizing its fitted value at time zero to 1 \cite{coffey2017}. It provides a single characteristic time scale for comparing fitted in vitro and in vivo profiles; a larger value generally corresponds to slower overall decay. For a simple exponential decay, the integral equation yields the time constant. The fitted time constants are also used by one of the optional Approach 2 prediction methods described in Section~\ref{sec:prediction-outputs}.
 
-The central time constant is evaluated at the fitted parameters, not averaged over parameter draws. The numerical integration uses its existing tolerances and subdivision limit; integration warnings or invalid results make the time constant unavailable without discarding the fitted curve. These checks do not prove convergence for every model. Standard uncertainty is estimated from 50 parameter draws using seed 12345. If sampling fails or any sampled time constant is invalid, uncertainty is marked unavailable rather than estimated after dropping failed draws. A valid central time constant can still be shown without its table interval. Plotted time-rescaling intervals separately propagate both fitted parameter vectors through tau integration and their ratio using 1,000 draws (seed 12345) and percentile endpoints; they do not use the table SDs or an additional residual-noise term. A valid time-rescaled point can remain available without its interval.
+The time constant is evaluated at the fitted parameters and is reported only when its integral can be calculated. A valid estimate can remain available without an uncertainty interval. See Section~\ref{sec:uncertainty} for how to read the uncertainty displays.
 
 \subsubsection{Models}
 
@@ -111,14 +152,21 @@ Each Approach 2 family has a less-flexible normalized variant. Exponential and S
 
 
 \subsection{Preprocessing options}
+\label{sec:preprocessing}
 
 Preprocessing prepares the uploaded data for comparison, fitting, and prediction. Normalization expresses response values relative to a reference value so datasets can be compared on a common relative scale. Scaling changes the numerical scale of time or response values without changing the underlying pattern. Interpolation is used when an approach requires paired in vitro and in vivo quantities that were not measured at exactly matching positions. The app constructs both response-at-time and time-at-response representations; these are used differently by Approaches 1 and 3 and are not used for Approach 2 fitting.
 
+With supplied SD/SEM, leave \textbf{Log10 response scaling} unselected; the app rejects that combination even when responses are positive. The logarithmic fallback behavior described below applies only to otherwise supported settings.
+
 \input{includes/generated/preprocessing_options.tex}
 
-\textbf{Reverse response ($1-\mathrm{value}$)} can be used to transform fraction lost into fraction remaining. It is an optional checkbox applied after any selected normalizations and before scaling or interpolation. Response values should be normalized to employ this option.
+\textbf{Reverse response ($1-\mathrm{value}$)} can be used to transform fraction lost into fraction remaining. It is an optional checkbox applied after any selected normalizations and before scaling or interpolation. Use it for fraction-scale responses, applying normalization first if needed.
 
-The app preserves observed time zero as $t=0$ in processed data, fitting, plots, and downloads rather than replacing it with a small positive value. Because $\log_{10}(0)$ is undefined, Log10 time scaling cannot be applied when any analyzed time value is zero or negative. In that case, the app continues the analysis with unscaled time and displays a scaling-fallback warning in Data Processing. Similarly, if Log10 response scaling is selected but the processed response values contain zero or negative values, the app continues with unscaled response values and reports the fallback. The preprocessing table reports the scaling that was actually applied. Model-specific numerical/domain limitations at zero are handled during fitting rather than by changing the supplied time values. For Approach 3, an in vivo/in vitro time ratio with an in vitro time of zero is undefined and is reported as unavailable, although a prediction observed at time zero can still map to time zero.
+Supplied SD/SEM is rescaled automatically with the responses. When normalization divides responses by a constant, errors are divided by that constant's absolute value. The reference values used for initial-value and min-max normalization are treated as fixed; their own uncertainty is excluded. Response reversal leaves SD/SEM unchanged. Supply errors on the original response scale so the app applies each selected transformation once.
+
+The app preserves observed time zero as $t=0$ rather than replacing it with a small positive value. Because $\log_{10}(0)$ is undefined, Log10 time scaling requires positive times. If this scaling is selected and calibration times include zero or negative values, the browser analysis continues with unscaled time and displays a scaling-fallback warning in Data Processing. When Log10 time scaling is applied, prediction times must also be positive. Changing the time scale does not change response SD/SEM.
+
+Without supplied uncertainty, Log10 response scaling requires positive processed responses. If this scaling is selected and calibration responses contain zero or negative values, the browser analysis continues with unscaled responses and reports the fallback. Prediction data must support the scaling applied to calibration. The preprocessing table reports the scaling actually applied. Model-specific numerical limitations at zero are handled during fitting rather than by changing the supplied times. For Approach 3, an in vivo/in vitro time ratio with an in vitro time of zero is undefined and is reported as unavailable, although a prediction observed at time zero can still map to time zero.
 
 \subsubsection{How interpolation is used by each approach}
 
@@ -149,9 +197,9 @@ Performance metrics are summary measures that help describe how closely a fitted
 
 For additional background on common error metrics, scale-dependent accuracy measures, and adjusted \(R^2\), see references \cite{hodson2022,hyndman2006,miles2014}.
 
-AIC\textsubscript{c} adds a small-sample correction to AIC that is relevant when the ratio of fitted observations to estimated parameters is small. A commonly cited rule of thumb is \(n/k < 40\), where \(n\) is the number of fitted observations and \(k\) is the number of model parameters \cite{burnham2002}; this condition is common in typical IVIVC datasets.
+AIC\textsubscript{c} adds the app's conventional small-sample correction to AIC when the number of fitted observations permits it. Its justification depends on the model and error assumptions, including whether SD/SEM is supplied. It remains available, but a small dataset alone does not establish that it is the preferred criterion. See Appendix~\ref{app:information-criteria} for the convention and interpretation.
 
-By default, the app selects \(R^2\), RMSE, and AIC\textsubscript{c}. This default set reflects the tool developers' experience with representative IVIVC datasets and is not intended as a universal or required metric set. Additional metrics are available when they provide useful context for a specific analysis. The default set gives three complementary views of model performance. \(R^2\) is widely known and describes how well the fitted curve follows the observed response pattern. RMSE reports typical error in the original response units, making it easier to judge whether the error is practically large or small. AIC\textsubscript{c} supports comparison among fitted candidate models by balancing fit quality with a penalty for unnecessary model complexity, with a correction that is useful for smaller datasets.
+By default, the app selects \(R^2\), RMSE, and AIC\textsubscript{c}. This is a software starting configuration, not a universal or required metric set. \(R^2\) describes agreement with the observed pattern, RMSE reports typical error in the units of the analyzed fitted output, and AIC\textsubscript{c} summarizes relative support within the candidate set using a complexity penalty and the conventional correction. Additional metrics can provide context for the intended analysis.
 
 \subsection{Cross-validation options}
 
@@ -209,7 +257,7 @@ The CV fit variability plot, raw residual plots, and normal quantile-quantile (Q
 
 The IVIVC app generates interactive results and downloadable reports that summarize fitted model behavior, model-comparison metrics, diagnostic information, and user-selected analysis settings. Output availability depends on the selected approaches, whether fitting succeeds, and whether a prediction dataset was supplied.
 
-Goodness of fit describes agreement with the data used for fitting. Cross-validation checks predictions against observations set aside from that dataset, giving an approximate indication of how well the fitted models may predict similar new observations. Independent (external) validation provides a more direct test of the resulting IVIVC using additional paired in vitro and in vivo experimental data that were not used to develop or select the relationship; an in vitro prediction dataset alone does not provide this independent comparison. The plotted parameter-uncertainty intervals summarize uncertainty in calculated values under the selected model and preprocessing, not the additional scatter of future observations.
+Goodness of fit describes agreement with the data used for fitting. Cross-validation summarizes prediction error and sensitivity to observations set aside under the selected splitting scheme. Independent (external) validation uses additional paired in vitro and in vivo experimental data that were not used to develop or select the relationship; an in vitro prediction dataset alone does not provide this independent comparison. Uncertainty displays have different meanings, summarized in Section~\ref{sec:uncertainty}.
 
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.68\textwidth}@{}}
 \toprule
@@ -220,20 +268,22 @@ Goodness of fit describes agreement with the data used for fitting. Cross-valida
 \textbf{Output} & \textbf{Description} \\
 \midrule
 \endhead
-Preprocessing outputs & Processed data tables and plots showing the data used for fitting and prediction. \\
-Model fitting outputs & Parameter estimates reported as estimate $\pm$ the half-width of an approximate 95\% confidence interval where available, fitted plots with parameter-uncertainty bands, optional CV fit-variability and residual diagnostic plots, and selected performance metrics. \\
+Preprocessing outputs & Processed data tables and plots showing the data used for fitting and prediction. When uncertainty is supplied, the record includes entered and analyzed SD/SEM aligned by source row. \\
+Model fitting outputs & Parameter estimates and approximate confidence intervals, fitted curves with parameter-uncertainty bands, supplied SD/SEM bars for Approach 2 observations, selected metrics, and optional CV fit-variability and residual diagnostic plots. \\
 Model comparison outputs & Tables comparing selected approaches, models, metrics, relative model evidence, and cross-validation summaries. \\
-Prediction outputs & Prediction plots and downloadable tables when a prediction dataset is supplied. Depending on the approach and prediction method, the output is either a predicted in vivo time or a predicted in vivo response value. \\
+Prediction outputs & Predicted in vivo time or response, depending on the method, with available interval bounds, calibration-range cautions, and calculation status in plots and downloadable tables. \\
 Selected model \& summary of outputs & User-selected report summaries and optional report export for incorporation into external documentation. \\
 \bottomrule
 \end{longtable}
 
+Review Data Processing to confirm which observations and errors were used, especially after normalization or removal of missing data. Entered and analyzed errors are reported separately so their rescaling can be checked. Plot-data downloads and reports retain the calculated interval endpoints and reasons for unavailable or extrapolated results.
+
 
 \subsection{Relative model evidence}
 
-Relative model evidence tables compare candidate parametric models using information criteria (i.e., AIC, AIC\textsubscript{c}, and/or BIC), showing which models have more support from the observed data after balancing fit quality against model complexity. These comparisons are only meaningful among models fitted to the same data, with the same preprocessing settings, and within the same IVIVC approach.
+Relative model evidence tables compare candidate parametric models using information criteria (i.e., AIC, AIC\textsubscript{c}, and/or BIC), showing which models have more support from the observed data after balancing fit quality against model complexity. These comparisons are only meaningful among models fitted to the same data, with the same preprocessing and uncertainty assumptions, and within the same IVIVC approach.
 
-These tables are shown only when one or more information criteria are selected as metrics. Each selected criterion is interpreted separately because AIC, AIC\textsubscript{c}, and BIC can occasionally rank the same models differently. See Appendix~\ref{app:model-performance} for interpretation guidance, rules of thumb, and limitations.
+These tables are shown only when one or more information criteria are selected as metrics. Each selected criterion is interpreted separately because AIC, AIC\textsubscript{c}, and BIC can rank the same models differently. Approach 2 provides separate in vitro and in vivo summaries and combined evidence where the required values are available. With supplied errors, the criteria reflect that observation-error model; AIC\textsubscript{c} retains the app's conventional correction. See Appendix~\ref{app:model-performance} for interpretation guidance and limitations.
 
 The relative model evidence tables contain the following quantities. 
 
@@ -250,7 +300,7 @@ The relative model evidence tables contain the following quantities.
 \(k\) & Number of fitted model parameters. Models with more parameters can fit more flexible shapes, so information criteria include a complexity penalty. \\
 AIC, AIC\textsubscript{c}, or BIC & Information-criterion value for the fitted model. Lower values indicate stronger relative support within the candidate set. \\
 Delta & Difference between a model's criterion value and the lowest value in the candidate set. Values near 0 indicate similar support to the leading model; larger values indicate less support. \\
-Weight & Normalized relative-support score across the candidate set. Weights are comparative summaries, not absolute probabilities that a model is correct. \\
+Weight & Normalized relative-support score across the candidate set. These comparative summaries are not absolute probabilities that a model is correct and differ from the SD/SEM-based observation weights used in fitting. \\
 Evidence ratio & Ratio of the highest weight in the candidate set to the model's weight. Larger values indicate less relative support compared with the leading model. \\
 Support badge & Rule-of-thumb label based on the delta value. Intended to aid user review, not to recommend a model. \\
 \bottomrule
@@ -260,17 +310,17 @@ Support badge & Rule-of-thumb label based on the delta value. Intended to aid us
 \subsection{Prediction outputs}
 \label{sec:prediction-outputs}
 
-The optional prediction dataset contains new in vitro time and response values. After the selected preprocessing is applied, the app uses those values with the relationship established from the fitting dataset. Different prediction methods use the prediction time, the prediction response, or both, and they do not all predict the same quantity. Some methods predict the corresponding \textbf{in vivo time}, while others predict the corresponding \textbf{in vivo response value}.
+The optional prediction dataset contains new in vitro time and response values. After preprocessing, the app applies the fitted relationship using the prediction time, response, or both. Some methods predict the corresponding \textbf{in vivo time}, while others predict the corresponding \textbf{in vivo response value}.
 
-The table below summarizes what each prediction method uses and how the result is calculated. These methods answer different prediction questions and should not be treated as interchangeable outputs.
+The file must contain both columns. The table below identifies which columns enter each calculation; the other coordinate may still be carried into the plot. These methods answer different prediction questions and should not be treated as interchangeable outputs.
 
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.38\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}@{}}
 \toprule
-\textbf{Approach / method} & \textbf{Prediction data used} & \textbf{How the prediction is made} & \textbf{Output} \\
+\textbf{Approach / method} & \textbf{Prediction columns used} & \textbf{How the prediction is made} & \textbf{Output} \\
 \midrule
 \endfirsthead
 \toprule
-\textbf{Approach / method} & \textbf{Prediction data used} & \textbf{How the prediction is made} & \textbf{Output} \\
+\textbf{Approach / method} & \textbf{Prediction columns used} & \textbf{How the prediction is made} & \textbf{Output} \\
 \midrule
 \endhead
 Approach 1: Direct correlation & In vitro time & Applies the fitted relationship between in vitro time and in vivo time: $t_{\mathrm{vivo,pred}}=f(t_{\mathrm{vitro,pred}})$. The prediction response value is not used in this calculation. & In vivo time \\
@@ -282,32 +332,75 @@ Approach 3: Time scaling & In vitro time and response & Uses the fitting dataset
 \bottomrule
 \end{longtable}
 
-The three Approach 2 prediction methods emphasize different aspects of the fitted calibration profiles. Response-value-ratio rescaling preserves time-dependent differences between the fitted in vitro and in vivo responses, but can become unstable when the fitted in vitro response approaches zero. Time-constant-ratio rescaling provides a simple overall time scaling and is most useful when the profiles mainly differ in degradation rate, but it does not capture changes in relative kinetics over time. Observed-response inverse mapping treats the supplied response as a degradation state and estimates when the fitted in vivo curve reaches that state; it can capture nonlinear changes in in vivo kinetics, but does not use the supplied prediction time or fitted in vitro calibration curve. Response-value-ratio and time-constant-ratio rescaling are also relatively straightforward to reproduce outside the app when a simpler manual calculation is useful.
+The three Approach 2 methods emphasize different features of the profiles. Response-value-ratio rescaling preserves time-dependent differences between the fitted curves but can become unstable near a zero fitted in vitro response. A zero or nonfinite fitted denominator makes the point unavailable; if the denominator's uncertainty interval includes zero, the prediction interval is unavailable. Time-constant-ratio rescaling provides one overall time scale and can miss differences in curve shape; its time constants also depend on fitted behavior beyond the observed times. Observed-response inverse mapping treats the supplied response as a degradation state.
 
-Interpolation estimates between calibration observations; extrapolation extends a relationship beyond the range used to establish it. The available prediction range depends on the method.
+\textbf{Uncertainty in Approach 2 predictions.} Calibration uncertainty comes from the relevant fitted curves. A source with supplied SD/SEM uses that error scale; a source without supplied errors uses scatter around its fitted curve. Without prediction-input SD/SEM, the prediction responses are treated as fixed. The table below shows how supplying prediction-response uncertainty affects the approximate 95\% intervals before adding optional future measurement variability.
 
-Approach 1 can evaluate its fitted time relationship beyond the paired time range used for fitting. Approach 2 response-value-ratio predictions evaluate both fitted curves at the prediction time, which can fall outside either dataset's observed time range. Time-constant-ratio scaling does not restrict input or predicted times to the observed ranges. The app flags results outside the relevant calibration ranges with an \textbf{Extrapolation} caution. Approach 1 checks the paired times actually fitted; response-value ratios check the times at which both calibration curves are evaluated; time-constant scaling checks input and mapped time ranges. Time constants also depend on the unobserved fitted tail, even when individual predicted times lie within calibration.
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.32\textwidth}>{\raggedright\arraybackslash}p{0.36\textwidth}@{}}
+\toprule
+\textbf{Approach 2 method} & \textbf{Calibration contribution} & \textbf{Effect of prediction-response SD/SEM} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Approach 2 method} & \textbf{Calibration contribution} & \textbf{Effect of prediction-response SD/SEM} \\
+\midrule
+\endhead
+Response-value ratio & Both fitted curves contribute to the predicted response's vertical bounds. & Combines with calibration uncertainty in those vertical bounds. Prediction time is fixed. \\
+Time-constant ratio & Both fitted curves contribute to the predicted time's horizontal bounds. & Adds vertical input-response bounds; it does not change the mapped time or its horizontal bounds. \\
+Observed-response inverse mapping & The fitted in vivo curve contributes to the predicted time's horizontal bounds. & Propagates together with in vivo parameter uncertainty into the time bounds; vertical bounds show input-response uncertainty alone. \\
+\bottomrule
+\end{longtable}
 
-Approach 2 observed-response inverse mapping searches the fitted in vivo curve, extending beyond calibration when needed along a numerically monotonic continuation. It does not clip responses to calibration endpoints. It checks only the in vivo calibration response/time ranges: the supplied prediction time and in vitro calibration curve are not used in this inverse. Nonunique plateau responses, numerically flat tails, nonfinite domains, nonmonotonic continuations, or unresolved roots are reported as unavailable. The search starts with the calibration span and permits up to 16 doubling extensions. Unscaled time is bounded below by zero (or an already negative calibration minimum); log10-scaled time has no zero-coordinate lower bound. Exhausting this search is not proof that no mathematical solution exists, and sampled monotonicity checks do not prove global uniqueness. Approach 3 interpolates scaling factors within the supported calibration time or response range. These lookup limits do not restrict the resulting scaled in vivo response or time to the observed in vivo range.
+For time-constant and inverse predictions, the vertical center is the supplied in vitro response retained by the mapping. Without future measurement variability, its bounds describe that input response only.
 
-Where supported, prediction plots include error bars or intervals that summarize uncertainty under the selected model and method. Narrow intervals do not establish that extrapolated predictions are reliable. An interval that extends beyond calibration while its central point remains inside receives a separate caution. All ranges and limits use the analyzed, preprocessed coordinates. Plot-data downloads and reports retain pointwise reasons and calibration ranges. Inverse-mapping intervals use the same extrapolation policy as the central estimate and retain failed-draw diagnostics; unsupported draws are not silently removed. Their calculation and limitations are described in Section~\ref{sec:uncertainty}.
+Point estimates use the analyzed inputs and fitted parameters. Prediction-input SD/SEM enters the interval calculation without changing the point estimate when the calibration fits are held fixed. Supplying calibration errors can change those fits and therefore the point estimates.
+
+When future variability is selected, vertical bounds combine propagated response uncertainty with independent normal future measurement scatter. They are approximate 95\% prediction intervals for one future in vivo measurement, or for a future mean when SEM is selected. For time-constant and inverse mapping, these future responses accompany the mapped prediction; horizontal mapped-time intervals keep their existing meaning. Reusing source uncertainty explicitly assumes comparable future precision; it does not remove the source's contribution to propagation. Calibration reuse selects the nearest time on the analyzed scale (the earlier time for a tie), holds that SD/SEM fixed during propagation, and uses the endpoint error outside calibration. Downloads and reports record the source, applied errors, and interval status.
+
+\textbf{Prediction ranges and unavailable results.} Interpolation estimates between calibration observations; extrapolation extends a relationship beyond its calibration range. Approach 1 checks the paired-time ranges used for fitting. Approach 2 response-value ratios check the times at which both fitted curves are evaluated, while time-constant scaling checks the input and mapped times. These parametric methods can produce predictions beyond the observed ranges; narrow intervals do not establish that those predictions are reliable.
+
+Observed-response inverse mapping checks the in vivo calibration response and time ranges. Its numerical search can extend beyond calibration without clipping responses to the calibration endpoints. Flat or nonunique responses, nonmonotonic continuations, invalid model domains, or unresolved roots can make a prediction unavailable. An unavailable result means a reliable unique time was not calculated; it does not establish that no mathematical solution exists.
+
+Approach 3 obtains scaling factors only within the supported calibration time or response range. The resulting scaled in vivo response or time can still lie outside the observed in vivo range.
+
+An \textbf{Extrapolation} caution identifies results outside the relevant calibration ranges. An interval can carry a separate caution even when its point estimate is inside calibration. Review prediction status and interval status separately: a point may be available without its interval, and one prediction method may be unavailable while another produces a result. Downloads and reports retain the reasons and calibration ranges, including failed-draw information for inverse intervals.
+
+All predictions, interval bounds, and calibration ranges use the analyzed, preprocessed coordinates. The app does not automatically undo the selected normalization, response reversal, or logarithmic scaling. See Section~\ref{sec:uncertainty} for the interpretation and limitations of the displayed intervals.
 
 
 \subsection{Uncertainty and error bars}
 \label{sec:uncertainty}
 
-Shading and error bars show how uncertain fitted or calculated values are because the model parameters were estimated from data. All fitted-curve bands and parametric prediction error bars use the same approximate, pointwise 95\% parameter-uncertainty interpretation. The selected model, preprocessing, and supplied prediction times and responses are treated as fixed. These intervals do not include the additional scatter of future observations, uncertainty about which model to use, or errors from an unsuitable model. They are not prediction bands for future observations. ``Pointwise'' means that the interval applies at each plotted position, not to the whole curve simultaneously.
+The app displays several uncertainty summaries. Check which quantity a bar, band, or plus-minus value describes before comparing their widths.
 
-The app samples 1,000 complete parameter vectors from each fitted multivariate normal covariance approximation (seed 12345), keeping correlations within each fit and sampling separate fits independently. It evaluates the curve or mapping for each draw and uses the 2.5th and 97.5th percentiles as the bounds. Central values use the fitted parameters. Calibration variability still affects the fitted covariance; no additional residual or observation noise is added. If a sampled calculation is invalid at a point, its interval is unavailable. A missing interval does not mean zero uncertainty. Parameter-table confidence intervals and CV fit variability are separate summaries, described below and in the cross-validation section.
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.65\textwidth}@{}}
+\toprule
+\textbf{Display} & \textbf{What it means} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Display} & \textbf{What it means} \\
+\midrule
+\endhead
+Observed-data error bars & Approach 2 calibration observations with supplied uncertainty show $\pm$ one SD or SEM. These are the supplied errors, not 95\% intervals or uncertainty bands for the fitted curve. \\
+Fitted-curve shading & Approximate pointwise 95\% uncertainty in the fitted curve because its parameters were estimated from data. \\
+Prediction error bars or interval segments & Approximate pointwise 95\% bounds for the predicted quantity, propagating calibration uncertainty and, for Approach 2 when supplied, prediction-response uncertainty as described above. Time-prediction plots may also show separate input-response bounds. Selecting future variability adds future measurement scatter to the vertical response bounds. \\
+Parameter and time-constant tables & Estimate $\pm$ the half-width of an approximate 95\% interval for an individual coefficient or time constant, where available. The plus-minus value is not the supplied observation SD/SEM. \\
+CV fit variability shading & Mean $\pm$ one SD across successful CV-training fits. This describes sensitivity to omitted observations; it is not a confidence or prediction interval. \\
+\bottomrule
+\end{longtable}
+
+``Pointwise'' means that a curve or prediction interval applies at each displayed position, not to the whole curve simultaneously. When both axes have bounds, each describes its coordinate separately; the resulting rectangle is not a joint 95\% region.
+
+Fitted-curve and prediction intervals propagate parameter uncertainty while retaining estimated relationships among parameters within each fit. Separate calibration fits are sampled independently. Supplied prediction-response errors are modeled as independent normal errors across entered rows. Time coordinates, normalization constants, the selected model, and preprocessing choices are held fixed. Supplied SD/SEM values are treated as given. Future in vivo measurement variability is included only when explicitly selected for Approach 2 prediction responses. Otherwise, these are propagated-uncertainty intervals rather than intervals for future observations. Extra residual scatter, uncertainty about model choice, and model inadequacy are excluded in either case.
+
+Approach 1 displays uncertainty in its fitted time relationship conditional on the paired times used for fitting; supplied measurement-error propagation is available only for Approach 2. Approach 3 calculates deterministic mappings without formal uncertainty intervals. Missing error bars do not mean a mapping is exact.
+
+A valid central estimate can remain available when its interval cannot be calculated. An unavailable interval does not mean zero uncertainty. Inverse time intervals and their optional future-response intervals require the configured minimum fraction of requested draws to map successfully at that point. If some draws fail, the displayed interval is labeled conditional and encloses the middle 95\% of successful mappings; it does not describe all requested outcomes. Successful/requested counts and failure reasons are retained. Other sampled intervals require every requested calculation to succeed. Some intervals from sampled predictions do not contain the point estimate; the app draws them as separate segments at their calculated endpoints. Sampling settings and calculation-status details are recorded with the prediction results. See Appendix~\ref{app:model-performance} for further interpretation of fitted uncertainty and diagnostics.
 
 These intervals are not intended to define acceptability thresholds for regulatory submissions. Applicable credibility and evidence considerations depend on the intended use and applicable FDA guidance \cite{fda_modeling_guidance,fda_reporting_guidance}.
 
 Very large uncertainty bands can extend beyond the initial plot range and remain out of view until the plot is rescaled. When this occurs, the app displays an informational badge near the affected fitting plot. A separate warning is shown if one or more uncertainty bounds are nonfinite or the uncertainty band cannot be calculated. The badge describes the display condition but does not identify its cause; the fitted parameter diagnostics, model form, and available data provide context for interpreting it.
-
-The following descriptions summarize how fitted-parameter uncertainty, fitting-plot bands, and prediction error bars are calculated or interpreted for each approach.
-
-\input{includes/generated/uncertainty_by_approach.tex}
-
 
 \section{Miscellaneous}
 
@@ -317,7 +410,68 @@ Software verification concerns whether the app works as described and performs i
 
 \subsection{Command-line interface}
 
-The repository includes \texttt{cli.py} for batch-oriented fitting from the command line. Use \texttt{python cli.py --help} to see available arguments for input files, approaches, models, metrics, preprocessing options, cross-validation settings, and grid-search settings. The internal keys specified in this user guide are used to specify settings with \texttt{cli.py}.
+Run \texttt{cli.py} from the repository root with the app's Python environment activated. The CLI supports Approach 1 or 2, with one approach and one model per invocation. Use internal model and metric keys; repeat \texttt{--metric} for additional metrics. Run \texttt{python cli.py --help} to see the available choices.
+
+CSV and Excel files use the same first-four/first-two column conventions as the browser. Files or quoted glob patterns, such as \texttt{data/*.csv}, can be supplied. Excel fitting files require \texttt{--sheet}; selectors use zero-based indices and support negative indices, lists, and Python-style slices. For example, \texttt{--sheet 0} selects the first sheet and \texttt{--sheet 0,2} selects the first and third. Excel prediction files require \texttt{--prediction-sheet} selecting exactly one sheet. The same settings and prediction dataset apply to all selected fitting files and sheets.
+
+\textbf{Basic fitting example.} Assume \texttt{calibration.csv} contains fraction-remaining responses compatible with the normalized exponential model. The examples use one CPU core and disable CV to keep the illustration simple; choose settings appropriate to the analysis. Backslashes continue commands across lines in a shell such as Bash; enter the command on one line if the shell uses different continuation syntax.
+
+\begin{quote}
+\small
+\begin{verbatim}
+python cli.py calibration.csv --approach approach2 \
+  --model exponential_normalized --metric rmse --metric aicc \
+  --cv-scheme none --grid-search-num-cores 1 --out fits.csv
+\end{verbatim}
+\end{quote}
+
+\textbf{Uncertainty options.} Use the prefixes \texttt{in-vitro}, \texttt{in-vivo}, and \texttt{prediction} for the three datasets. Replace \texttt{PREFIX} in the flags below with the relevant prefix. The SD/SEM interpretation, original response units, and count rules in Section~\ref{sec:measurement-uncertainty} apply to the CLI as well.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.45\textwidth}>{\raggedright\arraybackslash}p{0.47\textwidth}@{}}
+\toprule
+\textbf{Flag} & \textbf{Meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Flag} & \textbf{Meaning} \\
+\midrule
+\endhead
+\texttt{--PREFIX-uncertainty-mode} & \texttt{none} (default), \texttt{constant}, or \texttt{column}. \\
+\texttt{--PREFIX-uncertainty-value} & Positive absolute SD/SEM for \texttt{constant} mode. \\
+\texttt{--PREFIX-uncertainty-column} & Error-column header for \texttt{column} mode. \\
+\texttt{--PREFIX-response-kind} & \texttt{individual} (default) uses SD; \texttt{mean} uses SEM directly. \\
+\texttt{--PREFIX-replicate-column} & Optional positive-integer count column for means; metadata only. \\
+\bottomrule
+\end{longtable}
+
+Any supplied uncertainty requires \texttt{--approach approach2} and \texttt{--independent-errors} to confirm the assumptions. Leave \texttt{--scaling log\_y} unselected with supplied errors. CLI preprocessing rejects invalid logarithmic inputs rather than using the browser's calibration fallback.
+
+For future-response prediction intervals, add \texttt{--future-uncertainty-mode} with \texttt{constant}, \texttt{prediction}, or \texttt{calibration}; \texttt{none} is the default. Constant mode also takes \texttt{--future-uncertainty-value} and \texttt{--future-response-kind individual} (SD, the default) or \texttt{mean} (SEM). The value uses the original in vivo calibration response units. Reuse modes require the corresponding supplied source errors. Future variability requires \texttt{--prediction}, Approach 2 alone, and \texttt{--independent-errors}.
+
+\textbf{Fitting and prediction with SEM.} For this example, both files contain reported means on the same fraction-remaining scale. After its four required columns, \texttt{calibration.csv} has \texttt{vitro\_sem} and count column \texttt{vitro\_n}; \texttt{prediction.csv} has its two required columns plus \texttt{prediction\_sem}. The constant in vivo SEM of 0.03 is illustrative; use errors appropriate to the data.
+
+\begin{quote}
+\small
+\begin{verbatim}
+python cli.py calibration.csv --approach approach2 \
+  --model exponential_normalized --metric rmse --metric aicc \
+  --in-vitro-response-kind mean \
+  --in-vitro-uncertainty-mode column \
+  --in-vitro-uncertainty-column vitro_sem \
+  --in-vitro-replicate-column vitro_n \
+  --in-vivo-response-kind mean \
+  --in-vivo-uncertainty-mode constant \
+  --in-vivo-uncertainty-value 0.03 \
+  --prediction prediction.csv --prediction-response-kind mean \
+  --prediction-uncertainty-mode column \
+  --prediction-uncertainty-column prediction_sem \
+  --independent-errors --cv-scheme none \
+  --grid-search-num-cores 1 \
+  --out fits.csv --prediction-out predictions.csv
+\end{verbatim}
+\end{quote}
+
+\texttt{--out} writes fit-summary rows; \texttt{--prediction-out} writes separate prediction rows identified by method. If an output path is omitted, that result is printed to the terminal. Prediction outputs require \texttt{--prediction}; valid fitting summaries can remain available if prediction fails, with the failure recorded in the prediction output. With supplied calibration errors, the fit CSV retains entered and analyzed error values, covariance conventions, and normalization records; arrays and records use JSON in individual cells. Prediction rows retain supplied input errors, available bounds, statuses, and the relevant uncertainty assumptions, including future variability and propagated-only response bounds when selected.
 
 \subsection{Extending the app}
 

@@ -134,7 +134,9 @@ def test_report_uses_one_interval_interpretation_and_keeps_numerical_bounds(appr
     assert rows[2][3:6] == ['4', '5', '5.7']
     content = text(sections)
     assert 'not prediction intervals for future observations' in content
-    assert '1,000 parameter draws and uncertainty seed 12345' in content
+    assert 'Fitted-curve intervals use 1,000 parameter draws' in content
+    assert 'uncertainty seed 12345' in content
+    assert 'Prediction draw counts and seeds are method-specific' in content
     assert 'surrogate for' not in content
     assert 'covariance and response perturbations' not in content
     json.dumps(sections, allow_nan=False)
@@ -145,8 +147,13 @@ def test_description_sources_and_template_no_longer_promise_observation_bands():
     for approach in ('approach1','approach2'):
         for key in ('fit_uncertainty_html','prediction_error_html'):
             value = APPROACH_DESCRIPTIONS[approach][key]
-            assert 'No additional residual or observation noise is added' in value
-            assert 'not observation prediction bands' in value
+            if approach == 'approach1':
+                assert 'No additional residual or observation noise is added' in value
+                assert 'not observation prediction bands' in value
+            else:
+                assert 'exclude future in vivo measurement variability' in value
+    prediction_help = APPROACH_DESCRIPTIONS['approach2']['prediction_error_html']
+    assert 'when supplied' in prediction_help and 'uncertainty in the prediction responses' in prediction_help
     template = Path('templates/results.html').read_text()
     assert "assumed response uncertainty equal to" not in template
     assert 'additional scatter of future observations' in template
