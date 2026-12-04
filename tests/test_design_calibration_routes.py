@@ -83,7 +83,7 @@ class DesignCalibrationRoutes(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         payload = response.get_json()
         self.assertIs(payload['ok'], True)
-        self.assertIn('Calibration comparison', payload['html'])
+        self.assertIn('<div data-calibration-result>', payload['html'])
         self.assertNotRegex(payload['html'], r'>\s*(?:nan|[-+]?inf(?:inity)?)\s*<')
         self.assertFalse(response.headers.getlist('Set-Cookie'))
         return payload
