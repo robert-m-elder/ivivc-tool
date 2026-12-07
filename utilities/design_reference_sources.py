@@ -20,6 +20,7 @@ from study_design_core import (
 )
 
 from .design_planning import PlanningInputError
+from .design_model_selection import design_model_selection
 
 
 @dataclass
@@ -151,17 +152,24 @@ def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_gr
     method = form.get('ivivc_method', default_methods[approach])
     if method not in DEFAULT_PREDICTION_METHODS[approach]:
         raise PlanningInputError('Select a prediction method available for this IVIVC approach.', 'ivivc_method')
-    model = None if approach == 'approach3' else form.get('ivivc_model', 'exponential')
-    if model is not None and model not in {item['id'] for item in catalog[approach]['models']}:
-        raise PlanningInputError('Select a model registered for this IVIVC approach.', 'ivivc_model')
+    selection, identity = design_model_selection(form, 'ivivc', approach, default='exponential')
+    component_models = ({'in_vitro': identity.in_vitro_model, 'in_vivo': identity.in_vivo_model}
+                        if approach == 'approach2' else {})
+    explicit_pair = approach == 'approach2' and 'ivivc_in_vitro_model' in form
+    model_control = 'ivivc_in_vitro_model' if explicit_pair else 'ivivc_model'
     interpolation = 'none' if approach == 'approach2' else form.get('ivivc_interpolation', 'default')
     if interpolation not in ('default', 'alternative', 'none'):
         raise PlanningInputError('Select a supported interpolation method.', 'ivivc_interpolation')
-    for course, name in ((in_vitro, 'ivivc-calibration-file'), (in_vivo, 'ivivc-calibration-file'),
-                         (prediction, 'prediction-file')):
-        minimum = (len(get_model_spec(model).parameter_names) + 1
-                   if model is not None and approach == 'approach2' and course is not prediction else 2)
-        _course(course, name, minimum_rows=minimum)
+    for course, name, side in ((in_vitro, 'ivivc-calibration-file', 'in_vitro'),
+                               (in_vivo, 'ivivc-calibration-file', 'in_vivo'),
+                               (prediction, 'prediction-file', None)):
+        minimum = (len(get_model_spec(component_models[side]).parameter_names) + 1
+                   if side is not None and approach == 'approach2' else 2)
+        try:
+            _course(course, name, minimum_rows=minimum)
+        except PlanningInputError as error:
+            label = side.replace('_', ' ') + ' calibration' if side else 'target prediction'
+            raise PlanningInputError(f'{label.capitalize()}: {error}', name) from error
         if approach != 'approach2' and course.observation_uncertainty is not None:
             raise PlanningInputError(
                 'Supplied response SD/SEM is supported only for Approach 2 IVIVC references. '
@@ -176,12 +184,11 @@ def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_gr
     except (ValueError, KeyError, TypeError, FloatingPointError) as error:
         raise PlanningInputError(f'IVIVC preprocessing could not be applied: {error}', 'ivivc_interpolation') from error
     target, target_preprocessing = _prepared(prediction, settings, 'prediction-file')
-    selection = approach if model is None else f'{approach}:{model}'
     try:
         analysis = fit_ivivc(prepared, selections=selection, selected_metrics=['rmse'],
                              analysis_config=_config(settings), fail_fast=True)
     except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
-        raise PlanningInputError(f'The selected IVIVC could not be fitted: {error}', 'ivivc_model' if model else 'ivivc_approach') from error
+        raise PlanningInputError(f'The selected IVIVC could not be fitted: {error}', model_control if identity is not None else 'ivivc_approach') from error
     selected = analysis.model_results[selection]
     fits = ({'In vitro calibration': selected.in_vitro_fit,
              'In vivo calibration': selected.in_vivo_fit} if approach == 'approach2'
@@ -189,7 +196,9 @@ def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_gr
     contributors = ([selected.in_vivo_fit] if approach == 'approach2' and method == 'observed_response_inverse'
                     else list(fits.values()))
     for fit in contributors:
-        _fit_is_usable(fit, 'ivivc_model')
+        control = ('ivivc_in_vivo_model' if explicit_pair and fit is selected.in_vivo_fit
+                   else model_control)
+        _fit_is_usable(fit, control)
     try:
         natural = reference_from_ivivc(
             analysis, target, selection=selection, method=method,
@@ -250,6 +259,9 @@ def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_gr
                                 environment='in_vivo'),
                           _curve('Target in vitro', target, environment='in_vitro')],
     }
+    if approach == 'approach2' and not identity.is_same_model:
+        details['model_pair'] = {
+            'in_vitro_model': identity.in_vitro_model, 'in_vivo_model': identity.in_vivo_model}
     return ReferenceInputs(reference, None, prepared.preprocessing, None,
                            list(dict.fromkeys(warnings)), details, analysis, fits)
 

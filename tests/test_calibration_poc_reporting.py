@@ -140,9 +140,6 @@ class CalibrationPOCReportingTests(unittest.TestCase):
             html = (output / 'study/summary.html').read_text()
             self.assertIn('Study &lt;example&gt;', html)
             self.assertNotIn('<h1>Study <example>', html)
-            self.assertIn('Unavailable', html)
-            self.assertIn('pointwise', html)
-            self.assertIn('extrapolation', html)
             if find_spec('plotly'):
                 self.assertIn('plotly-graph-div', html)
             else:

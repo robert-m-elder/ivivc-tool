@@ -2,7 +2,6 @@
 from dataclasses import replace
 from importlib.util import find_spec
 import json
-from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
@@ -189,17 +188,13 @@ class Approach1CalibrationPOCReportingTests(unittest.TestCase):
                     if assessment.fit_available:
                         self.assertFalse(assessment.metadata['calibration_uncertainty_used_in_fit'])
 
-    def test_html_and_json_explain_time_mapping_and_empirical_ranges(self):
+    def test_html_escapes_titles_and_json_retains_mapping_diagnostics(self):
         scenario = fixture()
         with TemporaryDirectory() as temporary:
             root = write_calibration_poc_outputs(controlled_run(scenario), temporary)
             html = (root/'study/summary.html').read_text()
             self.assertIn('Approach 1 &lt;example&gt;', html)
             self.assertNotIn('<h1>Approach 1 <example>', html)
-            lower = html.lower()
-            for phrase in ('in vivo time', 'regression', 'empirical', 'extrapolation', 'unavailable'):
-                self.assertIn(phrase, lower)
-            self.assertIn('not optimized', lower)
             if not find_spec('plotly'):
                 self.assertIn('require Plotly', html)
             metadata = json.loads((root/'study/metadata.json').read_text(),

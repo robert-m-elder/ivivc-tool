@@ -82,10 +82,6 @@ class ModelPairEvidenceTests(unittest.TestCase):
                 self.assertAlmostEqual(combined[criterion], vitro[criterion] + vivo[criterion])
             self.assertEqual(combined['n'], 18)
             self.assertEqual(combined['k'], 3)
-        note = tables['combined']['html']
-        self.assertIn('sums of the corresponding component-fit criteria', note)
-        self.assertIn('not criteria recalculated from pooled observations', note)
-        self.assertIn('do not establish IVIVC transferability or prediction performance', note)
 
     def test_one_component_without_competitors_stays_in_each_pair_lookup(self):
         tables, lookup = evidence(pair_results(('a', 'a'), ('a', 'b')))

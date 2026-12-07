@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 import json
-from types import ModuleType, SimpleNamespace
 from unittest.mock import patch, sentinel
 
 import numpy as np
@@ -14,7 +13,6 @@ from examples.study_design_mixed_workflow import (
     PLANNING_INPUT_MODES,
     SchedulePlanningSpec,
     planning_json_safe,
-    planning_summary_html,
 )
 from ivivc_core import TimeCourse
 from study_design_core import CrossingTimeTarget, LatestBefore, PlanningContext, SamplingWindow
@@ -317,79 +315,25 @@ def test_cli_exposes_one_example_with_selectable_mode_and_multiple_milestones():
     assert poc._parse_args([]).planning_latest_fraction is None
 
 
-class _Figure:
-    def __init__(self):
-        self.traces = []
-
-    def add_trace(self, trace):
-        self.traces.append(trace)
-
-    def add_vrect(self, **kwargs):
-        assert kwargs['x0'] < kwargs['x1']
-
-    def add_vline(self, **kwargs):
-        pass
-
-    def update_layout(self, **kwargs):
-        pass
-
-
-def _template_html(result):
-    go = SimpleNamespace(Figure=_Figure, Scatter=lambda **kwargs: kwargs)
-    def to_html(figure, **kwargs):
-        return '<div>' + '; '.join(trace.get('name', '') for trace in figure.traces) + '</div>'
-    return planning_summary_html(result, poc._reference_table(
-        result.definition.reference, result.definition.ground_truth,
-    ), go, to_html)
-
-
-def test_html_template_displays_requirements_and_roles(mode_runs):
-    for run in mode_runs.values():
-        result = _result(run)
-        html = _template_html(result)
-        assert 'Latest-before selections' in html
-        assert 'Synthetic ground truth' in html
-        assert result.definition.planning.input_mode in html
-        assert 'Early curve coverage' in html
-
-
-def test_html_handles_no_simulated_schedules_and_a_missing_lower_bound(mode_runs, search_limited_run):
-    limited = _result(search_limited_run)
-    assert 'No feasible schedules were simulated' in _template_html(limited)
-    original = _result(mode_runs['adaptive-in-vivo']).definition
+def test_actual_plotly_summary_renders_available_and_unavailable_plans(mode_runs, search_limited_run):
+    pytest.importorskip('plotly')
+    available = _result(mode_runs['adaptive-in-vivo'])
+    original = available.definition
     unavailable = replace(original,
         constraints=replace(original.constraints, max_number_of_times=6),
         planning=replace(original.planning, requirements=(
-        SamplingWindow(CrossingTimeTarget(0.99, 0.99), 52.0, label='unavailable lower bound'),
-        LatestBefore(40.0),
-    )))
-    result = poc.run_scenario(unavailable, _settings())
-    assert result.planning_optimization.resolved_requirements.requirements[0].lower_bound is None
-    assert 'beyond horizon' in _template_html(result)
-
-
-def test_actual_plotly_summary_contains_planning_tables(mode_runs):
-    pytest.importorskip('plotly')
-    html = poc._plotly_summary_html(_result(mode_runs['adaptive-in-vivo']))
-    assert 'Latest-before selections' in html
-    assert 'Schedule status' in html
-    assert 'Central I-optimal schedule' in html
-
-
-def test_html_writer_dispatch_and_index_with_plotly_stand_in(mode_runs, tmp_path):
-    package, graph, io = (ModuleType(name) for name in ('plotly', 'plotly.graph_objects', 'plotly.io'))
-    package.__path__ = []
-    graph.Figure = _Figure
-    graph.Scatter = lambda **kwargs: kwargs
-    io.to_html = lambda figure, **kwargs: '<div>Figure placeholder</div>'
-    run = mode_runs['adaptive-in-vivo']
-    run = replace(run, settings=replace(run.settings, write_html=True))
-    with patch.dict('sys.modules', {'plotly': package, 'plotly.graph_objects': graph, 'plotly.io': io}):
-        poc.write_proof_of_concept_outputs(run, tmp_path)
-    html = (tmp_path / 'mixed_timing_requirements' / 'summary.html').read_text()
-    assert 'Latest-before selections' in html
-    assert 'Milestone 1' in html
-    assert 'joint latest-before' in (tmp_path / 'index.html').read_text()
+            SamplingWindow(CrossingTimeTarget(0.99, 0.99), 52.0, label='unavailable lower bound'),
+            LatestBefore(40.0),
+        )))
+    missing_bound = poc.run_scenario(unavailable, _settings())
+    assert missing_bound.planning_optimization.resolved_requirements.requirements[0].lower_bound is None
+    # One real renderer check covers populated results, no simulated schedules,
+    # and unresolved bounds, without keeping a second fake Plotly implementation.
+    for result in (available, _result(search_limited_run), missing_bound):
+        html = poc._plotly_summary_html(result)
+        assert 'plotly-graph-div' in html
+        assert '<table' in html
+        assert result.definition.planning.input_mode in html
 
 
 def test_original_examples_do_not_receive_planning_fields_or_output_tables(tmp_path):

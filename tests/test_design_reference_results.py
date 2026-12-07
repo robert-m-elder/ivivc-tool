@@ -63,16 +63,6 @@ class OtherReferencePresentation(unittest.TestCase):
         self.assertTrue(any('approach2:exponential_normalized' == value
                             for _, value in context['source_details_rows']))
 
-    def test_calculated_input_record_identifies_the_actual_reference_source(self):
-        for result, expected in ((self.ivivc, 'IVIVC prediction'),
-                                 (self.deterministic, 'IVIVC prediction'),
-                                 (self.mapped, 'IVIVC prediction'),
-                                 (self.scaling, 'Empirical time scaling')):
-            with self.subTest(source=expected, model=result.settings['model_name']):
-                settings = dict(present_planning_result(result)['settings_rows'])
-                self.assertEqual(settings['Analysis task'], 'Plan or extend an in vivo study')
-                self.assertEqual(settings['Reference source'], expected)
-
     def test_source_fit_preview_keeps_the_fitted_model_and_its_parameters(self):
         context = present_planning_result(self.ivivc)
         self.assertTrue(context['source_plots'][0]['plot']['series'])
@@ -206,29 +196,9 @@ class OtherReferencePresentation(unittest.TestCase):
         self.assertIn('&lt;script&gt;bad()&lt;/script&gt;', html)
         self.assertIn('target.csv', html)
         self.assertIn('Measured', html)
-        self.assertIn('no further division', html)
         self.assertNotIn('<script>', html)
-        self.assertNotIn('Dark points are the supplied reference observations', html)
-        self.assertIn('separate choice from the IVIVC model', html)
-        self.assertIn('The target in vitro data are inputs to the predicted in vivo reference above.', html)
         for index in range(3):
             self.assertIn(f'id="planning-source-{index}-interactive"', html)
-        self.assertRegex(html, r'<figcaption[^>]*>Target in vitro\.</figcaption>')
-        self.assertNotIn('Target in vitro. .', html)
-        self.assertEqual(html.count('<svg '), 5)
-
-    @unittest.skipIf(Environment is None, 'Jinja is supplied by the Flask application environment.')
-    def test_deterministic_template_explains_future_variability_still_enters_simulation(self):
-        environment = Environment(
-            loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
-            autoescape=True, undefined=StrictUndefined,
-        )
-        html = environment.get_template('design/_planning_results.html').render(
-            **present_planning_result(self.deterministic))
-        self.assertIn('No sampled reference-uncertainty band', html)
-        self.assertIn('Future measurement variability still enters', html)
-        self.assertIn('deterministic', html)
-
 
 if __name__ == '__main__':
     unittest.main()

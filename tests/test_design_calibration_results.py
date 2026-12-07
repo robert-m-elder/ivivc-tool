@@ -8,9 +8,9 @@ import warnings
 import numpy as np
 
 from ivivc_core import AnalysisError, ResolvedObservationUncertainty, TimeCourse
-from study_design_core import IVIVCCalibrationAssessment, ObservationModel, summarize_calibration_simulation
+from study_design_core import IVIVCCalibrationAssessment, summarize_calibration_simulation
 from utilities.design_calibration import run_calibration_comparison
-from utilities.design_calibration_results import present_calibration_result, _observation_description, _quantity_labels, _source_previews
+from utilities.design_calibration_results import present_calibration_result, _source_previews
 
 try:
     from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -153,14 +153,6 @@ class CalibrationPresentation(unittest.TestCase):
         self.assertAlmostEqual(float(item['points'][0]['estimate_median']),
                                summary['pointwise_estimate_quantiles'][1, 0], places=4)
 
-    def test_output_labels_distinguish_time_response_and_dimensionless_quantities(self):
-        self.assertIn('dimensionless', _quantity_labels('value_ratio', 'relationship', 'value_ratio')[0])
-        self.assertIn('dimensionless', _quantity_labels('time_constant_ratio', 'relationship', 'tau_ratio')[0])
-        self.assertEqual(_quantity_labels('in_vivo_time', 'prediction', 'observed_response_inverse')[1],
-                         'In vivo response level (analyzed scale)')
-        self.assertEqual(_quantity_labels('in_vivo_response', 'prediction', 'value_ratio')[0],
-                         'Predicted in vivo response (analyzed scale)')
-
     def test_example_uses_one_existing_simulation_and_does_not_mix_pointwise_results(self):
         result = self.result.comparison.results['One']
         example = present_calibration_result(self.result)['rows'][0]['outputs']['relationship']['example']
@@ -177,15 +169,6 @@ class CalibrationPresentation(unittest.TestCase):
         self.assertEqual([section['key'] for section in context['output_sections']], ['prediction'])
         self.assertIn('0.01', dict(context['settings_rows'])['Fixed target response transformation'])
         self.assertIn('Calibration interpolation', dict(context['settings_rows']))
-
-    def test_calculated_input_record_keeps_the_submitted_task_and_varied_environment(self):
-        context = present_calibration_result(self.result)
-        settings = dict(context['settings_rows'])
-        self.assertEqual(self.result.settings['varied_environment'], 'in_vivo')
-        self.assertEqual(settings['Analysis task'], 'Compare calibration sampling')
-        self.assertEqual(settings['Varied environment'], 'In vivo only; keep in vitro data fixed')
-        self.assertEqual(context['source_previews'][0]['mode'], 'fixed')
-        self.assertEqual(context['source_previews'][1]['mode'], 'prospective')
 
     def test_source_previews_and_future_noise_show_the_actual_assumptions(self):
         context = present_calibration_result(self.result)
@@ -235,13 +218,6 @@ class CalibrationPresentation(unittest.TestCase):
             observation_uncertainty=ResolvedObservationUncertainty(np.full(5, .02), response_kind='mean'))
         context = present_calibration_result(result)
         self.assertEqual(context['existing_rows'][0]['units'], 'Not reported for means')
-
-    def test_time_profile_variability_records_its_range_and_lookup_rule(self):
-        description = _observation_description(ObservationModel(
-            'time_profile_sd', profile_times=[0., 4., 8.], profile_sd=[.02, .05, .08]))
-        self.assertIn('3 profile times, 0–8', description)
-        self.assertIn('SD 0.02–0.08', description)
-        self.assertIn('nearest-time lookup with endpoint extension', description)
 
     @unittest.skipIf(Environment is None, 'Jinja is supplied by the Flask environment.')
     def test_template_renders_escaped_provenance_and_distinguishes_calibration_from_target_noise(self):

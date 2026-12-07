@@ -12,12 +12,13 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 from scipy.optimize import brentq
 
-from ivivc_core import TimeCourse, get_model_spec, prepare_time_course
+from ivivc_core import TimeCourse, prepare_time_course
 from ivivc_core.intervals import validate_interval_settings
 from ivivc_core.predictions import _inverse_interval_settings
 
 from .calibration_assessment import (
-    IVIVCCalibrationAssessment, _assessment_method, assess_ivivc_calibration,
+    IVIVCCalibrationAssessment, _assessment_method, _calibration_selection,
+    assess_ivivc_calibration,
 )
 from .types import ReferenceTrajectoryEnsemble
 
@@ -27,7 +28,8 @@ class IVIVCAssessmentRequest:
     """Optional IVIVC analysis of the same observations used for curve recovery.
 
     ``in_vitro`` is the companion calibration dataset for this study's system.
-    ``options`` contains C1 assessor keyword arguments, including model_name.
+    ``options`` contains C1 assessor keyword arguments, including model_name
+    or an Approach 2 model_pair.
     Optional source references/explicit output truth enable error and coverage
     calculations. Approach 2 retains fitted source uncertainty; Approach 1
     repeats ordinary time-mapping fits, with its existing regression intervals.
@@ -114,8 +116,7 @@ def _validate_assessment_options(options):
     if 'log_x' in scalings and options.get('fallback_invalid_log_scaling', False):
         raise ValueError('Log-time comparisons require fallback_invalid_log_scaling=False '
                          'so every experiment uses the same time scale.')
-    if approach_id not in get_model_spec(options['model_name']).approaches:
-        raise ValueError(f'The calibration model must support {approach_id}.')
+    _calibration_selection(approach_id, options.get('model_name'), options.get('model_pair'))
     validate_interval_settings(options.get('confidence_level', .95), options.get('n_samples', 1000))
     norms = options.get('selected_normalizations') or ()
     norms = (norms,) if isinstance(norms, str) else tuple(norms)
@@ -372,6 +373,10 @@ def _finish_calibration_simulation(assessments, in_vitro_data, in_vivo_data, *, 
                   confidence_level=float(options.get('confidence_level', .95)),
                   propagation_samples=int(options.get('n_samples', 1000)),
                   future_observation_variability_included=False)
+    pair = options.get('model_pair')
+    if pair is not None and not pair.is_same_model:
+        record.update(selection=pair.key, model_pair={
+            'in_vitro_model': pair.in_vitro_model, 'in_vivo_model': pair.in_vivo_model})
     if approach_id == 'approach1':
         record.update(approach_id=approach_id, method=method,
                       evaluation_scale='analyzed_time',

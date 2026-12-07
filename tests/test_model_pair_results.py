@@ -117,6 +117,13 @@ class ModelPairResultsTests(unittest.TestCase):
 
     def test_mixed_pairs_and_reverse_have_correct_components_and_unique_targets(self):
         results = {FORWARD: fit_record(), REVERSE: fit_record()}
+        for index, result in enumerate(results.values()):
+            # Missing uncertainty must not hide an available point estimate.
+            # Use distinctive values/notes instead of checking the Tau sentence.
+            result['tau_intervals'][index] = {
+                'is_available': True, 'interval_available': False,
+                'estimate': f'{index + 5}.123456789', 'note': f'tau covariance marker {index}',
+            }
         predictions = {'approach2': {
             key.split(':', 1)[1]: {'plot': plot_record(), 'plot_tau': plot_record(),
                                   'plot_inverse_response': plot_record()}
@@ -148,6 +155,10 @@ class ModelPairResultsTests(unittest.TestCase):
             self.assertIn(component['label'], content)
             self.assertIn(component['equation'], content)
             self.assertIn('vitro_parameter' if environment == 'in_vitro' else 'vivo_parameter', content)
+            tau = results[key]['tau_intervals'][0 if environment == 'in_vitro' else 1]
+            if tau['is_available']:
+                self.assertIn(tau['estimate'], content)
+                self.assertIn(tau['note'], content)
             environment_label = environment.replace('_', ' ').capitalize()
             self.assertEqual(ResultTargets(content).summary_exports, [(
                 describe_model_selection(key, models)['label'] + ' — ' + environment_label + ' goodness of fit',

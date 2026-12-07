@@ -11,7 +11,10 @@ import re
 
 import numpy as np
 
-from ivivc_core import ResolvedObservationUncertainty, TimeCourse, iter_model_specs, prepare_time_course
+from ivivc_core import (
+    Approach2ModelPair, ResolvedObservationUncertainty, TimeCourse,
+    iter_model_specs, prepare_time_course,
+)
 from study_design_core import (
     CalibrationDesign, DesignConstraints, ObservationModel, compare_calibration_designs,
     existing_observations_from_time_course, fit_reference_model_ensemble,
@@ -19,6 +22,7 @@ from study_design_core import (
 )
 from .design_planning import PlanningInputError, _checked, _number, _times
 from .design_reference_sources import reference_options
+from .design_model_selection import design_model_selection
 
 
 SIDES = ('in_vitro', 'in_vivo')
@@ -67,9 +71,16 @@ def _settings(form, *, generation_only=False):
                   random_seed=_number(form, 'random_seed', 12345, integer=True, minimum=0, maximum=2**32-1))
     if generation_only:
         return result
-    model = form.get('cal_model', 'linear' if approach == 'approach1' else 'exponential')
-    if model not in {row['id'] for row in catalog[approach]['models']}:
-        raise PlanningInputError('Choose a model registered for this approach.', 'cal_model')
+    selection, identity = design_model_selection(
+        form, 'cal', approach, default='linear' if approach == 'approach1' else 'exponential',
+        pair_prefix='cal_ivivc')
+    if approach == 'approach2':
+        model = identity.in_vitro_model if identity.is_same_model else None
+        if not identity.is_same_model:
+            result.update(selection=selection, model_pair={
+                'in_vitro_model': identity.in_vitro_model, 'in_vivo_model': identity.in_vivo_model})
+    else:
+        model = identity
     method = form.get('cal_method', 'time_mapping' if approach == 'approach1' else 'value_ratio')
     if method not in {row['id'] for row in catalog[approach]['methods']}:
         raise PlanningInputError('Choose a prediction method available for this approach.', 'cal_method')
@@ -454,6 +465,8 @@ def run_calibration_comparison(form: Mapping, *, existing_in_vitro=None, existin
                       random_state=_seed(settings['random_seed'], 40),
                       analysis_config=dict(cv_scheme='none', grid_search_num_points=25,
                           grid_search_num_cores=1, grid_search_random_state=_seed(settings['random_seed'], 41)))
+    if 'model_pair' in settings:
+        assessment['model_pair'] = Approach2ModelPair(**settings['model_pair'])
     for key in ('evaluation_times', 'response_levels'):
         if key in settings:
             assessment[key] = settings[key]

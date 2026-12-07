@@ -63,11 +63,11 @@ def _grid(result, side):
     return np.linspace(times[0], times[-1], 101)
 
 
-def _profile_curve(assessment, side, model_name, grid):
+def _profile_curve(assessment, side, selection, grid):
     unavailable = np.full(len(grid), np.nan)
     if not assessment.fit_available:
         return unavailable
-    model = assessment.analysis.model_results.get('approach2:' + model_name)
+    model = assessment.analysis.model_results.get(selection)
     if model is None:
         return unavailable
     profile = getattr(model, side + '_fit', None)
@@ -153,6 +153,7 @@ def build_calibration_recovery(result):
         return inspection
     shared, shared_message = _example_pairing(result)
     inspection['example'].update(available=shared, message=shared_message)
+    selection = result.settings.get('selection') or 'approach2:' + result.settings['model_name']
     grids = {side: _grid(result, side) for side in _SIDES}
     fixed_curves = {side: [] for side in _SIDES}
     for side in _SIDES:
@@ -175,7 +176,7 @@ def build_calibration_recovery(result):
         }
         for side in _SIDES:
             grid = grids[side]
-            curves = np.asarray([_profile_curve(item, side, result.settings['model_name'], grid)
+            curves = np.asarray([_profile_curve(item, side, selection, grid)
                                  for item in simulated.assessments], dtype=float).reshape((len(successful), len(grid)))
             summary = _pointwise_summary(curves, successful)
             usable = successful & np.any(np.isfinite(curves), axis=1)

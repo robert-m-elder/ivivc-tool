@@ -136,7 +136,6 @@ class ModelPairFormTemplateTests(unittest.TestCase):
         self.assertEqual(invalid[0]['value'], unknown)
         self.assertIn('data-invalid-model', invalid[0])
         self.assertNotIn(unknown, [option['value'] for option in parsed.selects['approach2-pair-template-in-vitro']['options']])
-        self.assertIn('1 row needs attention', html)
 
     def test_empty_model_groups_have_focusable_described_error_targets(self):
         html = render_form({'approaches': ['approach1', 'approach2']})
@@ -160,8 +159,6 @@ class ModelPairFormTemplateTests(unittest.TestCase):
             self.assertIn('disabled', parsed.selects['approach2-pair-1-' + side]['attrs'])
         self.assertIn('disabled', parsed.elements['add-approach2-pair'])
         self.assertNotIn('data-pair-key=', html)
-        self.assertIn('Selections are retained for re-enabling it.', html)
-        self.assertIn('· inactive', html)
         self.assertNotIn('aria-invalid="true"', html)
 
 

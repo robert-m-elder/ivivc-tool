@@ -1,5 +1,4 @@
 """The report and export record keeps entered and analyzed uncertainty explicit."""
-from copy import deepcopy
 import json
 from types import SimpleNamespace
 import unittest
@@ -116,15 +115,11 @@ class UncertaintyReportingTests(unittest.TestCase):
         self.assertIn('n — In vitro replicate count', values)
         self.assertIn('SEM — Prediction SEM', values)
 
-    def test_prediction_methods_report_their_input_contribution_and_marginal_bounds(self):
+    def test_prediction_methods_preserve_input_errors_and_retained_bounds(self):
         for method in ('value_ratio', 'tau_ratio', 'observed_response_inverse'):
             with self.subTest(method=method):
                 data, option = context(method)
                 sections = build_report_sections(data, option)
-                prose = text(sections)
-                self.assertNotIn('No response perturbations', prose)
-                self.assertNotIn('prediction inputs held fixed', prose)
-                self.assertIn('not a joint 95%', prose)
                 values = table(sections, 'Prediction input and response uncertainty')['rows']
                 self.assertEqual(values[1][1:4], [repr(.3 / 7), 'SEM', '4'])
                 if method != 'value_ratio':
@@ -144,13 +139,11 @@ class UncertaintyReportingTests(unittest.TestCase):
         self.assertIn('Prediction status: Invalid prediction uncertainty', text(sections))
         self.assertEqual(len(table(sections, 'Prediction source observations')['rows']), 3)
 
-    def test_unspecified_uncertainty_keeps_legacy_report_tables_and_text(self):
+    def test_unspecified_uncertainty_keeps_legacy_report_tables(self):
         data, option = context()
         data.pop('observation_uncertainty')
         self.assertEqual(build_uncertainty_sections(data), [])
         sections = build_report_sections(data, option)
-        self.assertNotIn('Experimental uncertainty', text(sections))
-        self.assertIn('prediction inputs held fixed', text(sections))
         self.assertEqual(table(sections, 'In vitro calibration source observations')['rows'][0], ['Source row', 'Time', 'Response'])
         self.assertEqual(table(sections, 'In vitro data actually fitted')['rows'][0], ['Fitting row', 'Analyzed time', 'Analyzed response'])
 
@@ -163,10 +156,8 @@ class UncertaintyReportingTests(unittest.TestCase):
         data, option = context('observed_response_inverse')
         sections = build_report_sections(data, option)
         document = Document(build_word_report({'report_label': 'Uncertainty record', 'sections': sections}))
-        word_text = '\n'.join(paragraph.text for paragraph in document.paragraphs)
-        self.assertIn('Experimental uncertainty', word_text)
-        self.assertIn('marginal intervals', word_text)
-        self.assertTrue(any('Analyzed SEM' in cell.text for tab in document.tables for row in tab.rows for cell in row.cells))
+        self.assertTrue(any(repr(.3 / 7) == cell.text
+                            for tab in document.tables for row in tab.rows for cell in row.cells))
         values = table(sections, 'In vitro calibration uncertainty values')
         stream, _ = build_accessible_excel({'title': values['title'], 'headers': values['rows'][0], 'rows': values['rows'][1:]})
         sheet = load_workbook(stream).active

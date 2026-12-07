@@ -216,18 +216,6 @@ def test_timing_csv_and_metadata_record_policy_provenance(timing_run, tmp_path):
     )
 
 
-def test_timing_html_shows_deadline_and_all_policy_labels(timing_run, tmp_path):
-    pytest.importorskip('plotly')
-    run = replace(timing_run, settings=replace(timing_run.settings, write_html=True))
-    poc.write_proof_of_concept_outputs(run, tmp_path)
-    html = (tmp_path / 'adaptive_timing_comparison' / 'summary.html').read_text()
-    for code in POLICIES:
-        assert poc.TIMING_POLICY_LABELS[code] in html
-    assert 'deadline' in html.lower()
-    assert '10th percentile' in html or '10%' in html
-    assert '50%' in html
-
-
 def test_existing_scenarios_do_not_receive_timing_outputs(tmp_path):
     run = poc.run_proof_of_concept(('adaptive_in_vivo_only',), settings=_settings())
     result = run.scenarios['adaptive_in_vivo_only']

@@ -9,12 +9,13 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ivivc_core import (
-    AnalysisError, DEFAULT_PREDICTION_METHODS, IVIVCAnalysis, PredictedTrajectory,
-    TimeCourse, fit_ivivc, get_model_spec, predict_in_vivo,
+    AnalysisError, Approach2ModelPair, DEFAULT_PREDICTION_METHODS, IVIVCAnalysis,
+    PredictedTrajectory, TimeCourse, fit_ivivc, parse_selection, predict_in_vivo,
     prepare_ivivc_data, prepare_time_course,
 )
 from ivivc_core.intervals import validate_interval_settings
 from ivivc_core.predictions import _inverse_interval_settings
+from ivivc_core.selections import _resolve_model_pair
 
 
 @dataclass
@@ -111,11 +112,28 @@ def _assessment_method(approach_id, method):
     return method
 
 
+def _calibration_selection(approach_id, model_name=None, model_pair=None):
+    """Validate one calibration identity and return its canonical core key."""
+    if approach_id == 'approach2':
+        selection = _resolve_model_pair(model_name=model_name, model_pair=model_pair).key
+    elif approach_id == 'approach1':
+        if model_pair is not None:
+            raise ValueError('model_pair is supported only for Approach 2.')
+        if model_name is None:
+            raise ValueError('Approach 1 requires model_name for its time mapping.')
+        selection = f'approach1:{model_name}'
+    else:
+        raise ValueError('Choose approach1 or approach2 for calibration assessment.')
+    parse_selection(selection)  # Both components must be registered for this approach.
+    return selection
+
+
 def assess_ivivc_calibration(
     in_vitro: TimeCourse,
     in_vivo: TimeCourse,
     *,
-    model_name: str,
+    model_name: str | None = None,
+    model_pair: Approach2ModelPair | None = None,
     approach_id: str = 'approach2',
     method: str | None = None,
     evaluation_times=None,
@@ -140,6 +158,10 @@ def assess_ivivc_calibration(
     the same selected operations, as in the IVIVC browser. Approach 2 remains
     the default: it fits observed rows without interpolation or axis scaling
     and transports supplied individual SD or mean SEM through the existing APIs.
+    Use ``model_pair=Approach2ModelPair(in_vitro_model, in_vivo_model)`` for
+    different calibration models. The legacy ``model_name`` applies to both
+    environments. If both arguments are supplied, they must agree on one
+    identical-model pair. Same-model selections retain their historical keys.
 
     Approach 1 uses ordinary response-aligned time-to-time fitting and the
     shared ``time_mapping`` predictor. Interpolation defaults to ``default``;
@@ -191,8 +213,7 @@ def assess_ivivc_calibration(
     if prediction is in_vitro or prediction is in_vivo:
         raise ValueError('Target prediction measurements must be independent of calibration measurements.')
     method = _assessment_method(approach_id, method)
-    if approach_id not in get_model_spec(model_name).approaches:
-        raise ValueError(f'The selected model must support {approach_id}.')
+    selection = _calibration_selection(approach_id, model_name, model_pair)
     confidence_level, n_samples = validate_interval_settings(confidence_level, n_samples)
     if isinstance(random_state, (bool, np.bool_)):
         raise TypeError('random_state must be an integer, Generator, RandomState, or None.')
@@ -248,7 +269,6 @@ def assess_ivivc_calibration(
     # Avoid default CV work and process pools in a repeated-study caller.
     config = {'cv_scheme': 'none', 'grid_search_num_cores': 1}
     config.update(analysis_config or {})
-    selection = f'{approach_id}:{model_name}'
     result = IVIVCCalibrationAssessment(metadata={
         'selection': selection, 'method': method,
         'evaluation_scale': 'analyzed',
@@ -260,6 +280,12 @@ def assess_ivivc_calibration(
         'future_observation_variability_included': False,
         'confidence_level': confidence_level, 'n_samples': n_samples,
     })
+
+    if model_pair is not None and not model_pair.is_same_model:
+        result.metadata['model_pair'] = {
+            'in_vitro_model': model_pair.in_vitro_model,
+            'in_vivo_model': model_pair.in_vivo_model,
+        }
 
     # Preserve supplied precision outside PreparedIVIVCData: attaching it there
     # would imply that the ordinary Approach 1 fit can consume it. Numerical

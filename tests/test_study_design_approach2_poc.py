@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 import json
-from types import ModuleType
-from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -214,40 +212,3 @@ def test_output_metadata_identifies_approach2_and_removes_stale_approach1_pairs(
     assert manifest['settings']['ivivc_method'] == 'tau_ratio'
     data = pd.read_csv(directory / 'observed_or_calibration_data.csv')
     assert {'IVIVC calibration data', 'target in vitro prediction data'} <= set(data['role'])
-
-
-class _Figure:
-    def __init__(self):
-        self.traces = []
-
-    def add_trace(self, trace):
-        self.traces.append(trace)
-
-    def add_vrect(self, **kwargs):
-        pass
-
-    def add_vline(self, **kwargs):
-        pass
-
-    def update_layout(self, **kwargs):
-        pass
-
-
-@pytest.mark.parametrize('planning', [False, True])
-def test_html_names_the_selected_method_without_claiming_approach1_fitting(
-    approach2_runs, mixed_runs, planning,
-):
-    result = (mixed_runs['prospective-ivivc'].scenarios['mixed_timing_requirements']
-              if planning else approach2_runs['tau_ratio', 'ivivc_prediction'].scenarios['ivivc_prediction'])
-    package, graph, io = (ModuleType(name) for name in ('plotly', 'plotly.graph_objects', 'plotly.io'))
-    package.__path__ = []
-    graph.Figure = _Figure
-    graph.Scatter = lambda **kwargs: kwargs
-    io.to_html = lambda figure, **kwargs: '<div>Figure placeholder</div>'
-    with patch.dict('sys.modules', {'plotly': package, 'plotly.graph_objects': graph, 'plotly.io': io}):
-        html = poc._plotly_summary_html(result)
-    assert 'exponential_normalized' in html and 'tau_ratio' in html
-    assert 'calibration profiles are fitted directly' in html
-    assert 'IVIVC preprocessing:</strong> response-aligned' not in html
-    assert 'usable time pairs' not in html
-    assert 'Reference' in html

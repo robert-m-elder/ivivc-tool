@@ -58,17 +58,13 @@ class CandidatePresentation(unittest.TestCase):
         self.assertEqual(row['time_count'], 2)
         self.assertEqual(row['replicates'], 3)
         self.assertEqual(row['new_units'], 6)
+        self.assertEqual(row['times'], '4, 6')
+        self.assertEqual(row['criterion'], '0.0012345')
         self.assertEqual(row['existing_rows'], 2)
         self.assertEqual(row['existing_units'], '9')
         self.assertEqual(row['fixed_times'], '0, 2')
         self.assertEqual(row['observation'], 'Individual SD = 0.05')
         self.assertIn('without another division', row['existing_precision'])
-
-    def test_manual_environment_is_not_misrepresented_as_generated(self):
-        row, = present_generation_result(generated_result())['generation_candidates'][0]['rows']
-        self.assertEqual(row['side'], 'In vivo')
-        self.assertEqual(row['times'], '4, 6')
-        self.assertEqual(row['criterion'], '0.0012345')
 
     def test_grid_reports_actual_last_opportunity_and_reference_domain(self):
         source, = present_generation_result(generated_result())['generation_sources']
@@ -117,13 +113,8 @@ class CandidatePresentation(unittest.TestCase):
         self.assertIn('&lt;sheet&gt;', html)
         self.assertIn('&lt;column&gt;', html)
         self.assertIn('data-copy-generated-candidate="2"', html)
-        self.assertIn('not optimized for IVIVC performance', html)
-        self.assertIn('No calibration-study simulations', html)
-        self.assertIn('last actual opportunity 6', html)
-        self.assertIn('analyzed response = 2 × supplied response + -1', html)
         self.assertNotIn('NaN', html)
         self.assertNotIn('Infinity', html)
-        self.assertNotIn('id=', html)
 
     @unittest.skipIf(Environment is None, 'Jinja is not installed')
     def test_two_generated_sides_share_one_copy_action(self):

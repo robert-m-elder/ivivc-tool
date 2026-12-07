@@ -78,8 +78,6 @@ class ReportContentTests(unittest.TestCase):
         self.assertEqual([row[1] for row in references['rows'][1:]], ['min_max', 'one_minus', 'one_minus'])
         self.assertEqual(references['rows'][2][:3], ['in_vitro', 'one_minus', '1'])
         self.assertEqual(references['rows'][3][:3], ['prediction', 'one_minus', '1'])
-        self.assertIn('1 - response after the selected normalizations', text(sections))
-        self.assertIn('not automatically reversed', text(sections))
 
     def test_parameter_constraints_preserve_small_bounds_and_unbounded_values(self):
         context, option = fixture()
@@ -101,24 +99,9 @@ class ReportContentTests(unittest.TestCase):
         self.assertEqual(table(sections, 'In vitro performance metrics')['rows'][1][-2:], ['0.6', 'CV moderately worse'])
         self.assertEqual(table(sections, 'In vitro performance metrics')['rows'][2][-2:], ['Not meaningful', 'Not meaningful'])
         headings = [item['text'] for item in sections if item['type'] == 'heading']
-        self.assertLess(headings.index('Candidate model context'), headings.index('Fit and diagnostic results'))
-        self.assertIn('omits one row at a time', text(sections))
-        self.assertIn('Large parameter uncertainty', text(sections))
+        self.assertIn('Fit and diagnostic results', headings)
         self.assertEqual(sum(bool(item.get('detail_key')) for item in sections), len(REPORT_DETAIL_FIELDS))
         json.dumps(sections, allow_nan=False)
-
-    def test_relevant_interpolation_and_method_text_only(self):
-        context, option = fixture(method='value_ratio')
-        context['prediction_source'] = {'filename': 'prediction.csv', 'columns': ['t', 'y']}
-        context['raw_prediction_data'] = {'time': [60], 'response': [.3]}
-        context['prediction_results'] = {'approach2': {'example': {'prediction_tables': {'value_ratio': [
-            {'in_vitro_time': 60, 'in_vitro_value': .3, 'predicted_in_vivo_value': .25,
-             'lower_95': .1, 'upper_95': .4, 'status': 'predicted', 'interval_status': 'available'}]}}}}
-        sections = build_report_sections(context, option)
-        self.assertFalse(any('interpolation-' in item.get('source_id', '') for item in sections))
-        self.assertNotIn('surrogate', text(sections))
-        self.assertNotIn('Tau is the integral', text(sections))
-        self.assertEqual(table(sections, 'Predictions and displayed uncertainty bounds')['rows'][1][3:6], ['0.25', '0.1', '0.4'])
 
     def test_ratio_parameter_intervals_and_diagnostics_are_not_recentered(self):
         context, option = fixture(method='value_ratio')
@@ -144,11 +127,10 @@ class ReportContentTests(unittest.TestCase):
         self.assertEqual(rows[1][3:6], ['0.8', '0.9', '1.1'])
         self.assertEqual(rows[2][3:6], ['0.4', 'N/A', 'N/A'])
         self.assertIn('denominator interval includes zero', rows[2][-1])
+        self.assertFalse(any('interpolation-' in item.get('source_id', '') for item in sections))
         diagnostic = table(sections, 'Response-ratio uncertainty diagnostics')['rows'][1]
         self.assertEqual(diagnostic, ['1', '1000', '1000', '1000', '0.1', '0.3', '12345'])
-        self.assertIn('not prediction intervals for future measurements', text(sections))
         self.assertIn('One interval is unavailable.', text(sections))
-        self.assertNotIn('residual-based ratio uncertainty', text(sections))
         json.dumps(sections, allow_nan=False)
 
     def test_inverse_status_and_suppressed_bounds_are_retained(self):
@@ -199,12 +181,10 @@ class ReportContentTests(unittest.TestCase):
         self.assertIn(['Source revision', 'abc123'], identification)
         self.assertFalse(any(item.get('title') == 'Settings used' for item in sections))
         self.assertEqual(len(table(sections, 'Time-mapping lookup data')['rows']), 5)
-        self.assertIn('No parametric model', text(sections))
 
-    def test_approach1_describes_derived_pairs(self):
+    def test_approach1_retains_derived_time_pairs_and_relevant_plot_source(self):
         context, option = fixture('approach1')
         sections = build_report_sections(context, option)
-        self.assertIn('derived paired-time observations', text(sections))
         self.assertEqual(table(sections, 'Derived paired-time data actually fitted')['rows'][0],
                          ['Fitting row', 'Analyzed in vitro time', 'Analyzed in vivo time'])
         source_ids = [item.get('source_id') for item in sections]

@@ -73,8 +73,8 @@ ordered-pair/method report matrix remains in `test_model_pair_report_content.py`
 actual Word generation covers representative response/time outputs, reversed
 component roles, and fit-only reporting. The full request workflow checks all
 six structured selections and serializes three representative Word/Excel
-exports. Supplied-uncertainty combinations are checked before serialization,
-with one shared browser/Word explanation check.
+exports. Supplied errors, replicate counts, interval bounds, and unavailable
+statuses are checked in structured output and representative Word/Excel exports.
 
 Inverse-caution placement, escaping, and plot-unavailable behavior use the real
 page renderer in `test_model_pair_results.py`, not template-source fragments.
@@ -106,3 +106,21 @@ scenario-dispatch test stubs its downstream planning operation. Adaptive
 candidate-policy checks use the smaller normalized reference model, while model
 families, four-parameter/underdetermined fits and refinement retain their focused
 coverage in the preset, design-size-evolution and optimizer tests.
+
+
+### Behavior rather than wording
+
+Prefer numerical reference values, structured statuses, data/selection identity,
+complete exports, escaping, and usable accessible controls over copies of prose
+or assertions about a private helper's exact call sequence. Report-table titles
+and field names may still be used to find the data under test; explanatory
+sentences and punctuation are not test contracts. A supplied label, filename,
+error, or caution can be used as a sentinel to check correct routing or escaping.
+
+Do not add tests that read guide/help source only to look for literal sentences,
+freeze an obsolete control's absence, or prescribe incidental panel/column
+placement and collapse defaults. Documentation accuracy and interpretation
+caveats require documentation review; numerical tests do not verify those words.
+Retain real rendering smoke checks and checks that the presented data match
+calculations. Before adding another integration case, identify the distinct
+behavior it protects rather than repeating a supported example combination.

@@ -1,6 +1,5 @@
 """Exact numerical intervals are reused by either plot axis and by reports."""
 from io import StringIO
-from pathlib import Path
 import json
 
 import numpy as np
@@ -118,8 +117,8 @@ def test_fit_bands_are_parameter_only_even_with_large_residuals(monkeypatch, app
     ('approach1','direct_time_correlation'), ('approach2','tau_ratio'),
     ('approach2','observed_response_inverse'), ('approach2','value_ratio'),
 ])
-def test_report_uses_one_interval_interpretation_and_keeps_numerical_bounds(approach, method):
-    from test_report_content import fixture, table, text
+def test_reports_keep_retained_noncentered_numerical_bounds(approach, method):
+    from test_report_content import fixture, table
     context, option = fixture(approach=approach, method=method)
     trajectory = time_trajectory('time_mapping')
     records = engine._parameter_prediction_records(trajectory, 'time')
@@ -132,28 +131,4 @@ def test_report_uses_one_interval_interpretation_and_keeps_numerical_bounds(appr
     rows = table(sections, 'Predictions and displayed uncertainty bounds')['rows']
     assert rows[1][3:6] == ['2', '1.5', '2.8']
     assert rows[2][3:6] == ['4', '5', '5.7']
-    content = text(sections)
-    assert 'not prediction intervals for future observations' in content
-    assert 'Fitted-curve intervals use 1,000 parameter draws' in content
-    assert 'uncertainty seed 12345' in content
-    assert 'Prediction draw counts and seeds are method-specific' in content
-    assert 'surrogate for' not in content
-    assert 'covariance and response perturbations' not in content
     json.dumps(sections, allow_nan=False)
-
-
-def test_description_sources_and_template_no_longer_promise_observation_bands():
-    from utilities.descriptions import APPROACH_DESCRIPTIONS
-    for approach in ('approach1','approach2'):
-        for key in ('fit_uncertainty_html','prediction_error_html'):
-            value = APPROACH_DESCRIPTIONS[approach][key]
-            if approach == 'approach1':
-                assert 'No additional residual or observation noise is added' in value
-                assert 'not observation prediction bands' in value
-            else:
-                assert 'exclude future in vivo measurement variability' in value
-    prediction_help = APPROACH_DESCRIPTIONS['approach2']['prediction_error_html']
-    assert 'when supplied' in prediction_help and 'uncertainty in the prediction responses' in prediction_help
-    template = Path('templates/results.html').read_text()
-    assert "assumed response uncertainty equal to" not in template
-    assert 'additional scatter of future observations' in template

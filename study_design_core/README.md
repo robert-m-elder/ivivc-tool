@@ -183,6 +183,17 @@ if assessment.relationship is not None:
     usable = assessment.relationship.interval_available
 ```
 
+For different Approach 2 calibration models, replace `model_name` with
+`model_pair=Approach2ModelPair('exponential_normalized', 'stretched_exponential')`,
+importing `Approach2ModelPair` from `ivivc_core`. The order is in vitro, then
+in vivo. The same option works in `IVIVCAssessmentRequest.options` and
+`compare_calibration_designs(assessment_options=...)`. The legacy `model_name`
+still applies to both environments. If both arguments are supplied, they must
+specify the same identical-model pair. Mixed results retain both model names
+and the canonical `approach2:in_vitro_model|in_vivo_model` selection key; identical
+pairs retain their historical single-model key. Generating-curve and
+curve-recovery model choices remain independent of this calibration pair.
+
 For Approach 1, select a time-mapping model and evaluate in vitro times:
 
 ```python

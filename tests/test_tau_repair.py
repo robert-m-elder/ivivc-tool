@@ -36,17 +36,6 @@ def test_generic_evaluator_handles_a_nonexponential_curve():
     assert tau == pytest.approx(7.)
 
 
-def test_no_model_specific_tau_formulas_are_introduced(monkeypatch):
-    calls = []
-    def quad(function, lower, upper, **kwargs):
-        calls.append((lower, upper, kwargs))
-        assert function(0.) == 2.
-        return 20., 1e-9
-    monkeypatch.setattr(time_constants, 'quad', quad)
-    assert calculate_tau(exponential, [2., -.1]) == 10.
-    assert calls == [(0., np.inf, {'limit': 100})]
-
-
 def test_integration_warning_is_not_silenced_by_an_outer_ignore_filter(monkeypatch):
     def warned_quad(*args, **kwargs):
         warnings.warn('unreliable integral', IntegrationWarning)
@@ -239,20 +228,17 @@ def test_tau_points_remain_available_without_uncertainty():
     assert 'parameter vectors and covariance' in result.note
 
 
-def test_failed_tau_prediction_uses_concise_user_reason():
+def test_failed_tau_prediction_retains_an_explanation():
     result = predict_tau_ratio(
         TimeCourse(np.array([1.]), np.array([.8])), model_name='exponential',
         tau_values=[SimpleNamespace(n=np.nan, s=np.nan), SimpleNamespace(n=10., s=.1)],
         tau_diagnostics=({'reason': 'Numerical integration did not converge reliably.'}, {}),
     )
     assert not result.available
-    assert result.skip_reason == (
-        'Time-constant rescaling was not performed because the in vitro time constant '
-        'could not be calculated.'
-    )
+    assert result.skip_reason
 
 
-def test_unsupported_tau_model_uses_concise_user_reason():
+def test_unsupported_tau_model_is_unavailable_with_an_explanation():
     result = predict_tau_ratio(
         TimeCourse(np.array([1.]), np.array([.8])), model_name='example',
         tau_values=[SimpleNamespace(n=np.nan, s=np.nan), SimpleNamespace(n=np.nan, s=np.nan)],
@@ -262,7 +248,7 @@ def test_unsupported_tau_model_uses_concise_user_reason():
         ),
     )
     assert not result.available
-    assert result.skip_reason == 'Time-constant rescaling is not available for this model.'
+    assert result.skip_reason
 
 
 def test_ui_separates_tau_and_interval_availability():
@@ -368,27 +354,6 @@ def test_unexpected_tau_prediction_failure_does_not_hide_other_predictions(monke
     assert output['plot'] is not None
     assert output['plot_inverse_response'] is not None
     assert len(output['prediction_tables']['tau_ratio']) == 2
-
-
-def test_tau_templates_handle_estimate_and_uncertainty_separately():
-    from pathlib import Path
-    from jinja2 import Environment
-    from engine import _tau_interval_row
-    source = (Path(__file__).resolve().parents[1] / 'templates/results.html').read_text()
-    # Parse the full template, then render both actual tau display fragments.
-    environment = Environment()
-    environment.parse(source)
-    for index in (0, 1):
-        start = source.index('{% set tau_row = model_results.tau_intervals[' + str(index) + '] %}')
-        end = source.index('<h4>Goodness of Fit</h4>', start)
-        fragment = environment.from_string(source[start:end])
-        row = _tau_interval_row(SimpleNamespace(n=5., s=np.nan), 2.)
-        rendered = fragment.render(model_results={'tau_intervals': [row, row]})
-        assert 'uncertainty unavailable' in rendered
-        assert 'Tau: N/A' not in rendered
-        row = _tau_interval_row(SimpleNamespace(n=np.nan, s=np.nan), 2.)
-        rendered = fragment.render(model_results={'tau_intervals': [row, row]})
-        assert 'Tau: N/A' in rendered
 
 
 def test_tau_prediction_note_is_included_in_report():

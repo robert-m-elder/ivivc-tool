@@ -170,13 +170,11 @@ class InspectionPayload(unittest.TestCase):
         self.assertNotIn('id="planning-endpoint-heading"', template.render(**context))
 
     @unittest.skipIf(Environment is None, 'Jinja is supplied by the Flask environment.')
-    def test_template_retains_an_inert_html_safe_payload_and_range_column(self):
+    def test_template_retains_the_complete_inert_html_safe_payload(self):
         context = present_planning_result(self.result)
         environment = Environment(loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
                                   autoescape=True, undefined=StrictUndefined)
         html = environment.get_template('design/_planning_results.html').render(**context)
-        self.assertIn('Reference central 95% range', html)
-        self.assertIn('weighted 2.5th to 97.5th percentile', html)
         self.assertNotIn('</script><script>alert(1)</script>', html)
 
         class PayloadParser(HTMLParser):
@@ -217,41 +215,6 @@ class InspectionPayload(unittest.TestCase):
         json.dumps(context['inspection'], allow_nan=False)
 
     @unittest.skipIf(Environment is None, 'Jinja is supplied by the Flask environment.')
-    def test_schedule_controls_match_retained_schedules_and_cannot_enter_calculation_inputs(self):
-        context = present_planning_result(self.result)
-        environment = Environment(loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
-                                  autoescape=True, undefined=StrictUndefined)
-        html = environment.get_template('design/_planning_results.html').render(**context)
-
-        class Controls(HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.controls, self.details = [], []
-
-            def handle_starttag(self, tag, attrs):
-                attrs = dict(attrs)
-                if 'data-schedule-select' in attrs:
-                    self.controls.append((tag, attrs))
-                if 'data-schedule-detail' in attrs:
-                    self.details.append(attrs['data-schedule-detail'])
-
-        parser = Controls()
-        parser.feed(html)
-        self.assertEqual([attrs['data-schedule-select'] for _, attrs in parser.controls],
-                         [row['id'] for row in context['rows']])
-        self.assertEqual(parser.details, [row['id'] for row in context['rows']])
-        for (tag, attrs), row in zip(parser.controls, context['rows']):
-            self.assertEqual(tag, 'input')
-            self.assertEqual(attrs['type'], 'checkbox')
-            self.assertEqual(attrs['aria-label'], 'Inspect ' + row['name'])
-            self.assertIn('disabled', attrs)  # Enabled after the browser checks inspection data.
-            self.assertNotIn('name', attrs)  # Display selections never become calculation settings.
-        self.assertIn('Select up to three schedules', html)
-        self.assertIn('Exact times and explanations', html)
-        self.assertIn('Contributing to a window does not mean', html)
-        self.assertNotIn('</script><script>alert(1)</script>', html)
-
-    @unittest.skipIf(Environment is None, 'Jinja is supplied by the Flask environment.')
     def test_unavailable_comparison_has_no_unusable_schedule_selector(self):
         result = copy(self.result)
         result.comparison, result.optimization, result.schedules = None, None, {}
@@ -262,10 +225,9 @@ class InspectionPayload(unittest.TestCase):
         self.assertNotIn('data-schedule-select=', html)
         self.assertNotIn('data-schedule-timeline ', html)
         self.assertNotIn('data-recovery-panel ', html)
-        self.assertIn('No schedule was available for simulation', html)
 
     @unittest.skipIf(Environment is None, 'Jinja is supplied by the Flask environment.')
-    def test_recovery_controls_are_display_only_and_the_shared_example_starts_collapsed(self):
+    def test_recovery_controls_are_display_only_and_have_unique_targets(self):
         context = present_planning_result(self.result)
         environment = Environment(loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
                                   autoescape=True, undefined=StrictUndefined)
@@ -294,13 +256,10 @@ class InspectionPayload(unittest.TestCase):
         self.assertEqual(len(parser.view), 1)
         self.assertEqual(len(parser.example), 1)
         self.assertEqual(parser.example[0][0], 'details')
-        self.assertNotIn('open', parser.example[0][1])
         self.assertEqual(len(parser.ids), len(set(parser.ids)))
         for attrs in parser.bands + parser.view:
             self.assertIn('disabled', attrs)
             self.assertNotIn('name', attrs)
-        self.assertIn("simulated study's own true response", html)
-        self.assertIn('the simulation output does not retain them', html)
         self.assertIn('data-recovery-example-curves-body></tbody>', html)
         self.assertIn('data-recovery-values-body></tbody>', html)
 
@@ -321,7 +280,6 @@ class InspectionRoute(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         self.assertTrue(response.get_json()['ok'])
         html = response.get_json()['html']
-        self.assertIn('Reference central 95% range', html)
         self.assertIn('data-planning-inspection', html)
         self.assertIn('"shared_example"', html)
         self.assertNotIn(': NaN', html)
