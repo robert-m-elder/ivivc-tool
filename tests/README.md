@@ -1,9 +1,9 @@
-# Report regression checks
+# Regression checks
 
-With the app requirements installed, run from the project directory:
+With the app requirements and pytest installed, run from the project directory:
 
 ```bash
-python -m unittest discover -s tests -v
+python -m pytest -q --durations=0 --durations-min=0.1
 ```
 
 The tests cover complete numerical tables, method availability, mathematical
@@ -65,3 +65,44 @@ python -m examples.approach2_model_pairs --output-dir mixed-pair-example
 It writes calibration and prediction inputs, fitted parameters, method-specific
 outputs and a numerical summary. These checks demonstrate software behavior;
 they do not establish interval coverage or the credibility of a particular IVIVC.
+
+## Coverage and runtime
+
+Numerical and structured-report tests cover model/method combinations. The
+ordered-pair/method report matrix remains in `test_model_pair_report_content.py`;
+actual Word generation covers representative response/time outputs, reversed
+component roles, and fit-only reporting. The full request workflow checks all
+six structured selections and serializes three representative Word/Excel
+exports. Supplied-uncertainty combinations are checked before serialization,
+with one shared browser/Word explanation check.
+
+Inverse-caution placement, escaping, and plot-unavailable behavior use the real
+page renderer in `test_model_pair_results.py`, not template-source fragments.
+Chart checks protect meaningful series/axis descriptions and escaping rather
+than every punctuation variant. Real POC planning and timing workflows remain,
+without rerunning every illustrative model combination.
+
+Compare full-suite timings on the same machine and environment. Do not reduce
+simulation counts in statistical checks or hide tests behind new markers just
+to shorten a run. `unittest discover` alone does not run the pytest functions.
+
+
+### Shared demonstration runs
+
+The calibration POC tests reuse three lazily calculated session fixtures: the
+same two-/three-trial Approach 2 runs and three-trial Approach 1 run previously
+calculated separately for numerical and reporting checks. Each consuming test
+class gets its own copy of mutable inputs, fits, evaluated trajectories,
+summaries, and result containers. Only frozen preprocessing-source snapshots
+with read-only arrays are shared. Fresh seeded-repeat and changed-count checks
+remain independent calculations, not cached calls to the numerical API. These tests use pytest,
+including when the individual files are executed directly.
+
+The mixed-planning fixture also covers two study sizes in its adaptive-measured
+mode. Both optimizers and Monte Carlo calculations are real; the extra size is
+reused by the shared-plan check. The ground-truth invariance check reuses a
+completed baseline and recalculates the altered curve. Only the dedicated
+scenario-dispatch test stubs its downstream planning operation. Adaptive
+candidate-policy checks use the smaller normalized reference model, while model
+families, four-parameter/underdetermined fits and refinement retain their focused
+coverage in the preset, design-size-evolution and optimizer tests.

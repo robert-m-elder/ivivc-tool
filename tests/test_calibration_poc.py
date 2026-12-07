@@ -7,14 +7,19 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
+import pytest
 
 from examples import study_design_calibration_poc as poc
 
 
 class CalibrationPOCTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.poc_run = poc.run_calibration_poc(n_simulations=2, n_interval_samples=24)
+    @pytest.fixture(scope='class', autouse=True)
+    def completed_run(self, request, calibration_value_run):
+        request.cls.poc_run = calibration_value_run
+
+    @pytest.fixture
+    def completed_larger_run(self, calibration_larger_value_run):
+        self.larger_run = calibration_larger_value_run
 
     def test_both_workflows_keep_candidate_counts_and_evaluation_domains_explicit(self):
         self.assertEqual(set(self.poc_run['scenarios']), {'study', 'refinement'})
@@ -99,9 +104,12 @@ class CalibrationPOCTests(unittest.TestCase):
                 np.testing.assert_allclose(result.truth['prediction'], expected*scenario['target'].value)
                 self.assertFalse(result.metadata['future_observation_variability_included'])
 
+    @pytest.mark.usefixtures('completed_larger_run')
     def test_reproducibility_and_fixed_history_do_not_depend_on_simulation_count(self):
         again = poc.run_calibration_poc(n_simulations=2, n_interval_samples=24)
-        larger = poc.run_calibration_poc(n_simulations=3, n_interval_samples=24)
+        # This independently calculated larger run is also used to compare
+        # the two approaches; sharing it does not replace the fresh repeat above.
+        larger = self.larger_run
         for name, original in self.poc_run['scenarios'].items():
             for side, course in original['existing_data'].items():
                 np.testing.assert_array_equal(course.value, larger['scenarios'][name]['existing_data'][side].value)
@@ -142,4 +150,4 @@ class CalibrationPOCTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    raise SystemExit(pytest.main([__file__]))

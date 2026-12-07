@@ -165,6 +165,8 @@ class ModelPairFullWorkflowTests(unittest.TestCase):
                              {(key, method) for key in (SAME, MIXED) for method in METHODS})
             self.assertEqual(len(options), 6)
             download_names = set()
+            export_cases = {(SAME, 'value_ratio'), (MIXED, 'tau_ratio'),
+                            (MIXED, 'observed_response_inverse')}
             for option in options:
                 with self.subTest(model=option['model_key'], method=option['method_id']):
                     sections = deepcopy(reports[option['id']])
@@ -189,6 +191,11 @@ class ModelPairFullWorkflowTests(unittest.TestCase):
                     self.assertEqual(len(table['rows']), len(prediction) + 1)
                     np.testing.assert_allclose([float(row[3]) for row in table['rows'][1:]],
                                                [row[column] for row in records], rtol=5e-6)
+                    self.assertEqual(reports[option['id']], context['final_report_sections'][option['id']])
+                    # Routing/content are checked for all selections above;
+                    # format serialization is not a model-by-method cross-product.
+                    if (option['model_key'], option['method_id']) not in export_cases:
+                        continue
                     basename = model_pair_export_filename(option['model_key'], 'prediction-' + option['method_id'])
                     basename = basename or 'same-model-' + option['method_id']
                     excel = client.post('/download_table_excel', json={
@@ -225,7 +232,7 @@ class ModelPairFullWorkflowTests(unittest.TestCase):
                                           if [cell.text for cell in item.rows[0].cells] == table['rows'][0])
                     self.assertEqual([[cell.text for cell in row.cells] for row in exported_table.rows],
                                      table['rows'])
-                    self.assertEqual(reports[option['id']], context['final_report_sections'][option['id']])
+            self.assertEqual(len(download_names), len(export_cases))
 
 
 if __name__ == '__main__':

@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 import json
 from types import ModuleType, SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import patch, sentinel
 
 import numpy as np
 import pandas as pd
@@ -30,7 +30,10 @@ def _settings(**changes):
 @pytest.fixture(scope='module')
 def mode_runs():
     return {mode: poc.run_proof_of_concept(
-        ('mixed_timing_requirements',), settings=_settings(planning_input_mode=mode),
+        # Adaptive measured data also exercise two study sizes, avoiding a
+        # second full run solely to check sharing the simulation plan across N.
+        ('mixed_timing_requirements',), settings=_settings(
+            planning_input_mode=mode, max_design_sizes=2 if mode == 'adaptive-in-vivo' else 1),
     ) for mode in PLANNING_INPUT_MODES}
 
 
@@ -46,8 +49,8 @@ def test_one_example_supports_all_four_input_modes(mode_runs, mode):
     assert set(result.schedule_status_table['status']) == {'feasible'}
     assert set(result.performance_table['design']) == {'central_schedule', 'timing_schedule'}
     assert set(result.requirement_table['status']) == {'satisfied'}
-    assert len(result.requirement_table) == 3
-    assert len(result.anchor_table) == 2
+    assert len(result.requirement_table) == 3 * len(result.comparisons_by_n)
+    assert len(result.anchor_table) == 2 * len(result.comparisons_by_n)
     assert set(result.anchor_table['status']) == {'selected'}
     assert result.planning_optimization.metadata['independent_final_sizes'] is True
     if mode.startswith('prospective'):
@@ -58,8 +61,9 @@ def test_one_example_supports_all_four_input_modes(mode_runs, mode):
     else:
         assert definition.existing_observations is not None
         assert set(result.performance_table['number_of_existing_times']) == {3}
-        assert set(result.performance_table['number_of_new_times']) == {3}
-        assert set(result.performance_table['number_of_times']) == {6}
+        sizes = {6, 7} if mode == 'adaptive-in-vivo' else {6}
+        assert set(result.performance_table['number_of_new_times']) == {size - 3 for size in sizes}
+        assert set(result.performance_table['number_of_times']) == sizes
     if 'ivivc' in mode:
         assert definition.preprocessed_data is not None
     if mode == 'adaptive-ivivc':
@@ -111,9 +115,8 @@ def test_time_roles_distinguish_planned_baseline_completed_and_reserved_points(m
     assert not selected.loc[selected['design'] == 'central_schedule', 'latest_before_point'].any()
 
 
-def test_multiple_study_sizes_share_one_simulation_plan():
-    run = poc.run_proof_of_concept(('mixed_timing_requirements',), settings=_settings(max_design_sizes=2))
-    result = _result(run)
+def test_multiple_study_sizes_share_one_simulation_plan(mode_runs):
+    result = _result(mode_runs['adaptive-in-vivo'])
     assert list(result.comparisons_by_n) == [6, 7]
     comparisons = list(result.comparisons_by_n.values())
     assert comparisons[0].simulation_plan is comparisons[1].simulation_plan
@@ -134,11 +137,13 @@ def test_planning_specification_drives_the_run_without_a_special_scenario_name()
             'prospective-measured',
         ),
     )
-    result = poc.run_scenario(definition, settings)
-    assert result.definition.name == 'measured_in_vivo'
-    assert result.planning_optimization is not None
-    assert set(result.schedule_status_table['status']) == {'feasible'}
-    assert set(result.performance_table['design']) == {'central_schedule', 'timing_schedule'}
+    # This checks dispatch, not another schedule's numerical performance. The
+    # four real mode runs above retain the full fit/optimization/simulation path.
+    with patch.object(poc, 'fit_reference_model_ensemble', return_value=sentinel.reference_model), \
+         patch.object(poc, '_run_planning_scenario', return_value=sentinel.planning_result) as plan:
+        result = poc.run_scenario(definition, settings)
+    assert result is sentinel.planning_result
+    plan.assert_called_once_with(definition, settings, sentinel.reference_model, settings.random_seed)
 
 
 def test_historical_reference_times_cannot_be_declared_as_completed_target_data():
@@ -203,8 +208,14 @@ def test_unavailable_requirements_remain_visible_without_fake_performance(fracti
     assert result.anchor_table['selected_time'].isna().all()
 
 
-def test_search_limits_can_leave_all_schedules_unselected_without_output_failure(tmp_path):
-    run = poc.run_proof_of_concept(('mixed_timing_requirements',), settings=_settings(planning_search_limit=1))
+@pytest.fixture(scope='module')
+def search_limited_run():
+    return poc.run_proof_of_concept(
+        ('mixed_timing_requirements',), settings=_settings(planning_search_limit=1))
+
+
+def test_search_limits_can_leave_all_schedules_unselected_without_output_failure(search_limited_run, tmp_path):
+    run = search_limited_run
     result = _result(run)
     assert set(result.schedule_status_table['status']) == {'search_limit'}
     assert result.performance_table.empty
@@ -272,26 +283,17 @@ def test_quantile_settings_change_the_resolved_bounds_used_by_optimization(mode_
     assert later.anchor_table.iloc[-1]['deadline'] > early.anchor_table.iloc[-1]['deadline']
 
 
-def test_other_models_use_the_same_planning_specification():
-    for changes in (
-        {'analysis_model': 'stretched_exponential'},
-        {'analysis_model': 'exponential', 'timing_degraded_fraction': 0.9,
-         'timing_quantile': 0.5, 'planning_latest_fractions': (0.93, 0.97)},
-    ):
-        result = _result(poc.run_proof_of_concept(('mixed_timing_requirements',), settings=_settings(**changes)))
-        assert result.definition.analysis_model == changes['analysis_model']
-        assert result.planning_optimization.design_for_n(6).requirement_evaluation.status == 'satisfied'
-
-
-def test_synthetic_ground_truth_does_not_select_the_schedule():
-    settings = _settings(n_simulations=2)
-    definition = poc.build_mixed_timing_requirements_scenario(settings)
-    before = poc.run_scenario(definition, settings)
+def test_synthetic_ground_truth_does_not_select_the_schedule(mode_runs):
+    # Reuse an actual completed adaptive run; only the altered ground-truth case
+    # needs another calculation. Its full optimizer AND simulation remain real.
+    run = mode_runs['adaptive-ivivc']
+    before = _result(run)
+    definition = before.definition
     altered = replace(definition, ground_truth=TimeCourse(
         definition.ground_truth.time, 1000.0 * definition.ground_truth.value,
         label='changed evaluation curve',
     ))
-    after = poc.run_scenario(altered, settings)
+    after = poc.run_scenario(altered, run.settings)
     assert before.planning_optimization.design_for_n(6).times == after.planning_optimization.design_for_n(6).times
 
 
@@ -351,12 +353,13 @@ def test_html_template_displays_requirements_and_roles(mode_runs):
         assert 'Early curve coverage' in html
 
 
-def test_html_handles_no_simulated_schedules_and_a_missing_lower_bound(mode_runs):
-    settings = _settings(planning_search_limit=1)
-    limited = _result(poc.run_proof_of_concept(('mixed_timing_requirements',), settings=settings))
+def test_html_handles_no_simulated_schedules_and_a_missing_lower_bound(mode_runs, search_limited_run):
+    limited = _result(search_limited_run)
     assert 'No feasible schedules were simulated' in _template_html(limited)
     original = _result(mode_runs['adaptive-in-vivo']).definition
-    unavailable = replace(original, planning=replace(original.planning, requirements=(
+    unavailable = replace(original,
+        constraints=replace(original.constraints, max_number_of_times=6),
+        planning=replace(original.planning, requirements=(
         SamplingWindow(CrossingTimeTarget(0.99, 0.99), 52.0, label='unavailable lower bound'),
         LatestBefore(40.0),
     )))

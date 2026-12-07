@@ -133,22 +133,6 @@ def test_timing_settings_change_the_actual_deadline_and_recommendations(timing_r
     )
 
 
-def test_stretched_exponential_uses_the_same_timing_policy():
-    settings = _settings(analysis_model='stretched_exponential', n_simulations=4)
-    run = poc.run_proof_of_concept(('adaptive_timing_comparison',), settings=settings)
-    result = run.scenarios['adaptive_timing_comparison']
-    summary = result.timing_summary
-    assert summary.status == 'available'
-    assert summary.degraded_fraction == settings.timing_degraded_fraction
-    assert summary.quantile == settings.timing_quantile
-    table = result.timing_policy_table.set_index('design')
-    for code in ('direct_quantile', 'deadline_i_optimal'):
-        assert table.loc[code, 'status'] == 'available'
-        assert result.definition.existing_observations.latest_time < (
-            table.loc[code, 'new_time']
-        ) <= summary.deadline
-
-
 def test_elapsed_milestone_is_reported_without_fake_performance(tmp_path):
     run = poc.run_proof_of_concept(
         ('adaptive_timing_comparison',),

@@ -48,6 +48,9 @@ def _small_settings(
         refine=False,
         write_html=False,
         max_design_sizes=1,
+        # Candidate-policy/dispatch checks do not need a four-parameter fit.
+        # Full model/preset and underdetermined-fit coverage lives separately.
+        analysis_model='mass_loss_one_phase_normalized',
         adaptive_candidate_policy=adaptive_candidate_policy,
     )
 

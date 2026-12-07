@@ -9,6 +9,7 @@ import unittest
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from ivivc_core import AnalysisError, ObservationUncertainty, PredictedTrajectory, prepare_time_course
 from study_design_core import (
@@ -67,6 +68,10 @@ def fixture():
 
 
 class CalibrationPOCReportingTests(unittest.TestCase):
+    @pytest.fixture(scope='class', autouse=True)
+    def completed_run(self, request, calibration_value_run):
+        request.cls.poc_run = calibration_value_run
+
     def test_summary_and_point_tables_preserve_backend_denominators(self):
         scenario = fixture()
         original = scenario['calibration_summaries']['Candidate <one>']['relationship']
@@ -159,8 +164,7 @@ class CalibrationPOCReportingTests(unittest.TestCase):
             write_calibration_poc_outputs({'settings': {}, 'scenarios': {'../other': fixture()}}, temporary)
 
     def test_actual_c2_demonstrations_export_requested_trials_and_both_workflows(self):
-        from examples.study_design_calibration_poc import run_calibration_poc
-        run = run_calibration_poc(n_simulations=2, n_interval_samples=24)
+        run = self.poc_run
         with TemporaryDirectory() as temporary:
             root = write_calibration_poc_outputs(run, temporary, include_html=False)
             manifest = json.loads((root / 'manifest.json').read_text())
@@ -177,4 +181,4 @@ class CalibrationPOCReportingTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    raise SystemExit(pytest.main([__file__]))

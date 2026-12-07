@@ -55,3 +55,49 @@ def stub_fit_plots(monkeypatch):
         'approach3_value': sentinel_a3_value,
         'approach3_time': sentinel_a3_time,
     }
+
+
+# Only completed demonstration runs are shared. Never cache the numerical entry
+# points: seeded reproducibility tests below still make independent fresh calls.
+@pytest.fixture(scope='session')
+def _calibration_value2():
+    from examples.study_design_calibration_poc import run_calibration_poc
+    return run_calibration_poc(2, 24)
+
+
+@pytest.fixture(scope='session')
+def _calibration_value3():
+    from examples.study_design_calibration_poc import run_calibration_poc
+    return run_calibration_poc(3, 24)
+
+
+@pytest.fixture(scope='session')
+def _calibration_time3():
+    from examples.study_design_calibration_poc import run_calibration_poc
+    return run_calibration_poc(3, 24, approach_id='approach1')
+
+
+def _copy_calibration_run(run):
+    from copy import deepcopy
+    # Frozen provenance snapshots use unpickleable mapping proxies and contain
+    # read-only source arrays. Share only those; copy fits and mutable results.
+    sources = [assessment.analysis.prepared_data.preprocessing.sources
+               for scenario in run['scenarios'].values()
+               for result in scenario['calibration_results'].values()
+               for assessment in result.assessments if assessment.analysis is not None]
+    return deepcopy(run, {id(source): source for source in sources if source})
+
+
+@pytest.fixture(scope='class')
+def calibration_value_run(_calibration_value2):
+    return _copy_calibration_run(_calibration_value2)
+
+
+@pytest.fixture(scope='class')
+def calibration_larger_value_run(_calibration_value3):
+    return _copy_calibration_run(_calibration_value3)
+
+
+@pytest.fixture(scope='class')
+def calibration_time_run(_calibration_time3):
+    return _copy_calibration_run(_calibration_time3)

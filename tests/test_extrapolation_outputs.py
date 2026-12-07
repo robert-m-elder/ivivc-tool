@@ -8,7 +8,6 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
-from jinja2 import Environment, Template
 
 import engine
 from ivivc_core.predictions import predict_inverse_response
@@ -87,45 +86,6 @@ def test_interval_only_caution_survives_plot_and_export(monkeypatch, method):
     assert plot['extrapolation_warnings'][0]['label'] == 'Interval extends beyond calibration'
     assert plot['prediction_records'][0]['extrapolated'] is False
     assert plot['prediction_records'][0]['upper_95'] == 12.
-
-
-def test_badge_macro_is_text_labelled_and_escaped_and_template_is_valid():
-    source = Path('templates/results.html').read_text()
-    Environment().parse(source)
-    macro = source[:source.index('{%- endmacro %}') + len('{%- endmacro %}')]
-    template = Template(macro + '{{ render_prediction_cautions(items) }}', autoescape=True)
-    rendered = template.render(items=[{'label': 'Extrapolation', 'message': '<outside>'}])
-    assert 'role="note"' in rendered and 'Extrapolation' in rendered
-    assert '&lt;outside&gt;' in rendered and '<outside>' not in rendered
-    assert template.render(items=[]).strip() == ''
-
-
-@pytest.mark.parametrize('has_plot', [False, True])
-def test_inverse_messages_follow_description_and_precede_plot_or_status_table(has_plot):
-    source = Path('templates/results.html').read_text()
-    macro = source[:source.index('{%- endmacro %}') + len('{%- endmacro %}')]
-    start = source.index('<h4>Observed-response inverse mapping</h4>')
-    section = source[start:source.index('\n</div>', start)]
-    result = {
-        'prediction_cautions': {'observed_response_inverse': [
-            {'label': 'Extrapolation', 'message': 'Outside calibration.'},
-            {'label': 'Interval extends beyond calibration', 'message': 'Interval caution.'},
-        ]},
-        'plot_inverse_response_note': 'Some predictions could not be calculated.',
-        'plot_inverse_response_skip_reason': None if has_plot else 'Some predictions could not be calculated.',
-        'plot_inverse_response': {'plot': 'PLOT_MARKER', 'table_html': ''} if has_plot else None,
-        'inverse_response_table_html': 'STATUS_TABLE_MARKER',
-    }
-    template = Environment(autoescape=True).from_string(macro + section)
-    rendered = template.render(pred_result=result, approach_id='approach2', model_name='example',
-        models={'example': {'display_name': 'Example'}},
-        render_plot_data_downloads=lambda ident, title, table_html: table_html)
-    description = rendered.index('Estimates when the fitted in vivo curve')
-    last_message = rendered.index('Some predictions could not be calculated.')
-    assert description < rendered.index('Outside calibration.') < last_message
-    assert description < rendered.index('Interval caution.') < last_message
-    assert rendered.count('Some predictions could not be calculated.') == 1
-    assert last_message < rendered.index('PLOT_MARKER' if has_plot else 'STATUS_TABLE_MARKER')
 
 
 def result_dict():

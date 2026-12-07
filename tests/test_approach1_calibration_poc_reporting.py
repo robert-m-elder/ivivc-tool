@@ -11,13 +11,13 @@ from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from ivivc_core import AnalysisError, ObservationUncertainty, PredictedTrajectory, prepare_time_course
 from study_design_core import (
     CalibrationEvaluation, CalibrationSimulationResult, IVIVCCalibrationAssessment,
     ReferenceTrajectoryEnsemble, summarize_calibration_simulation,
 )
-from examples.study_design_calibration_poc import run_calibration_poc
 from examples.study_design_calibration_reporting import (
     calibration_poc_tables, write_calibration_poc_outputs,
 )
@@ -89,10 +89,9 @@ def controlled_run(scenario):
 
 
 class Approach1CalibrationPOCReportingTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.poc_run = run_calibration_poc(n_simulations=3, n_interval_samples=24,
-                                         random_seed=12345, approach_id='approach1')
+    @pytest.fixture(scope='class', autouse=True)
+    def completed_run(self, request, calibration_time_run):
+        request.cls.poc_run = calibration_time_run
 
     def test_design_and_pointwise_exports_match_backend_timing_summaries(self):
         for scenario in self.poc_run['scenarios'].values():
@@ -296,4 +295,4 @@ class Approach1CalibrationPOCReportingTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    raise SystemExit(pytest.main([__file__]))

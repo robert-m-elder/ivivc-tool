@@ -7,15 +7,16 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
+import pytest
 
 from examples import study_design_calibration_poc as poc
 
 
 class Approach1CalibrationPOCTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.time_run = poc.run_calibration_poc(3, 24, approach_id='approach1')
-        cls.value_run = poc.run_calibration_poc(3, 24)
+    @pytest.fixture(scope='class', autouse=True)
+    def completed_runs(self, request, calibration_time_run, calibration_larger_value_run):
+        request.cls.time_run = calibration_time_run
+        request.cls.value_run = calibration_larger_value_run
 
     def test_model_roles_grids_and_candidate_counts_are_explicit(self):
         settings = self.time_run['settings']
@@ -153,4 +154,4 @@ class Approach1CalibrationPOCTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main()
+    raise SystemExit(pytest.main([__file__]))

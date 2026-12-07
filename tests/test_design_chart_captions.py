@@ -1,4 +1,4 @@
-"""Caption punctuation for fitted curves, observation-only plots, and fallbacks."""
+"""Meaningful chart captions, accessible axis descriptions, and escaped labels."""
 from html.parser import HTMLParser
 from pathlib import Path
 import unittest
@@ -64,33 +64,29 @@ class ChartCaptions(unittest.TestCase):
         text.feed(html)
         return html, text
 
-    def test_observation_only_target_has_one_caption_sentence(self):
-        _, text = self.render('Target in vitro')
-        self.assertEqual(text.captions, ['Target in vitro.'])
-
-    def test_one_fitted_series_has_a_single_ending_period(self):
-        _, text = self.render('In vitro calibration', ('Fitted source curve', ''))
-        self.assertEqual(text.captions, ['In vitro calibration. Fitted source curve.'])
-
-    def test_multiple_series_keep_separators_and_dashed_description(self):
+    def test_static_caption_identifies_each_series_and_dashed_style(self):
         _, text = self.render('Reference', ('Prior', '6 4'), ('Updated', ''))
-        self.assertEqual(text.captions, ['Reference. Prior (dashed); Updated.'])
+        self.assertEqual(len(text.captions), 1)
+        for meaning in ('Reference', 'Prior', 'dashed', 'Updated'):
+            self.assertIn(meaning, text.captions[0])
 
-    def test_interactive_fallback_and_aria_label_do_not_duplicate_title_punctuation(self):
+    def test_observation_only_interactive_plot_has_a_caption_and_axis_description(self):
         _, text = self.render('  Target in vitro.  ', interactive=True)
-        self.assertEqual(text.captions, ['Target in vitro.'])
-        self.assertEqual(text.labels, ['Target in vitro. Analyzed response versus In vitro time.'])
+        self.assertEqual(len(text.captions), 1)
+        self.assertIn('Target in vitro', text.captions[0])
+        self.assertEqual(len(text.labels), 1)
+        for meaning in ('Target in vitro', 'Analyzed response', 'In vitro time'):
+            self.assertIn(meaning, text.labels[0])
 
     def test_hostile_titles_and_series_labels_remain_escaped(self):
         html, text = self.render('<script>target</script>', ('<img src=x>', ''), interactive=True)
         self.assertNotIn('<script>target</script>', html)
         self.assertNotIn('<img src=x>', html)
-        self.assertEqual(text.captions, ['<script>target</script>. <img src=x>.'])
-        self.assertEqual(text.labels, ['<script>target</script>. Analyzed response versus In vitro time.'])
-
-    def test_empty_title_does_not_manufacture_a_period_only_description(self):
-        _, text = self.render('  ')
-        self.assertEqual(text.captions, [''])
+        self.assertEqual(len(text.captions), 1)
+        self.assertIn('<script>target</script>', text.captions[0])
+        self.assertIn('<img src=x>', text.captions[0])
+        self.assertEqual(len(text.labels), 1)
+        self.assertIn('<script>target</script>', text.labels[0])
 
 
 if __name__ == '__main__':

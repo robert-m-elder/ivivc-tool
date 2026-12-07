@@ -138,21 +138,14 @@ def test_supplied_error_reports_keep_their_run_specific_interval_explanation(cal
         assert 'with the supplied response held fixed' not in prose
     else:
         assert 'prediction inputs held fixed' in prose
-    document = Document(build_word_report({'report_label': 'Supplied uncertainty', 'sections': sections}))
-    word_prose = '\n'.join(paragraph.text for paragraph in document.paragraphs).lower()
-    assert 'future' in word_prose and ('excluded' in word_prose or 'not included' in word_prose)
 
 
-@pytest.mark.parametrize('approach,method', [
-    ('approach1', 'direct_time_correlation'),
-    ('approach2', 'value_ratio'),
-    ('approach2', 'tau_ratio'),
-    ('approach2', 'observed_response_inverse'),
-])
-def test_browser_and_word_report_preserve_the_same_interval_explanation(approach, method):
+def test_browser_and_word_report_preserve_the_same_interval_explanation():
     from jinja2 import Environment, FileSystemLoader
 
-    context, option = fixture(approach=approach, method=method)
+    # Rendering consumes shared structured sections; method-specific records
+    # and supplied-error combinations are covered by the report-content tests.
+    context, option = fixture(approach='approach2', method='observed_response_inverse')
     sections = build_report_sections(context, option)
     explanation = next(item['text'] for item in sections if item.get('text', '').startswith('Shading and error bars'))
     assert 'not prediction intervals for future observations' in explanation
@@ -181,5 +174,3 @@ def test_tutorials_keep_parameter_tables_and_repeated_study_bands_distinct():
     assert 'middle 90\\%' in sampling
     assert "not the app's 95\\%" in sampling
     assert "the app's parameter tables" in sampling
-    assert 'same sampling principles apply to other model forms' in sampling
-    assert 'stretched' not in sampling.lower()

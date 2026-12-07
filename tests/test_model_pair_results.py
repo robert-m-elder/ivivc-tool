@@ -30,11 +30,13 @@ class ResultTargets(HTMLParser):
         super().__init__()
         self.ids, self.options, self.downloads = [], [], []
         self.report_sources, self.report_filenames, self.download_filenames = [], {}, {}
-        self.summary_exports = []
+        self.summary_exports, self.caution_roles = [], []
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if 'prediction-domain-caution' in attrs.get('class', '').split():
+            self.caution_roles.append(attrs.get('role'))
         if attrs.get('id'):
             self.ids.append(attrs['id'])
         if tag == 'option' and attrs.get('value'):
@@ -196,6 +198,36 @@ class ModelPairResultsTests(unittest.TestCase):
         self.assertTrue(all(source in targets.ids for source in targets.report_sources))
         self.assertFalse(any(source.startswith('plot-prediction-') for source in targets.report_sources))
 
+    def test_inverse_cautions_and_failure_messages_survive_with_or_without_a_plot(self):
+        # Render the actual page with pair metadata and the real download macro;
+        # slicing template source omits required context and breaks on refactors.
+        for has_plot in (False, True):
+            with self.subTest(has_plot=has_plot):
+                prediction = {
+                    'prediction_cautions': {'observed_response_inverse': [
+                        {'label': 'Extrapolation', 'message': 'Outside calibration: <outside>.'},
+                        {'label': 'Interval extends beyond calibration', 'message': 'Interval caution.'},
+                    ]},
+                    'plot_inverse_response_note': 'Some predictions could not be calculated.',
+                    'plot_inverse_response_skip_reason': None if has_plot else 'Some predictions could not be calculated.',
+                    'plot_inverse_response': plot_record('PLOT_MARKER') if has_plot else None,
+                    'inverse_response_table_html': 'STATUS_TABLE_MARKER',
+                }
+                html = self.render_results({}, {'approach2': {'exponential_normalized': prediction}},
+                    model_displays={SAME: describe_model_selection(SAME, models)})
+                description = html.index('Estimates when the fitted in vivo curve')
+                message = html.index('Some predictions could not be calculated.')
+                self.assertLess(description, html.index('Outside calibration:'))
+                self.assertLess(description, html.index('Interval caution.'))
+                self.assertLess(html.index('Outside calibration:'), message)
+                self.assertLess(html.index('Interval caution.'), message)
+                self.assertEqual(html.count('Some predictions could not be calculated.'), 1)
+                self.assertLess(message, html.index('PLOT_MARKER' if has_plot else 'STATUS_TABLE_MARKER'))
+                self.assertEqual(ResultTargets(html).caution_roles, ['note', 'note'])
+                self.assertIn('Extrapolation', html)
+                self.assertIn('&lt;outside&gt;', html)
+                self.assertNotIn('<outside>', html)
+
     def test_same_model_keeps_legacy_plot_ids_navigation_and_shared_equation(self):
         html = self.render_results({SAME: fit_record()}, {'approach2': {
             'exponential_normalized': {'plot': plot_record(), 'plot_inverse_response': plot_record()},
@@ -212,6 +244,7 @@ class ModelPairResultsTests(unittest.TestCase):
         self.assertFalse(ResultTargets(html).report_filenames)
         self.assertFalse(ResultTargets(html).download_filenames)
         self.assertFalse(ResultTargets(html).summary_exports)
+        self.assertEqual(ResultTargets(html).caution_roles, [])
 
 
 @unittest.skipUnless(APP_AVAILABLE, 'requires the declared application dependencies')
