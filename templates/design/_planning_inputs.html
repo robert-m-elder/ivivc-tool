@@ -22,7 +22,7 @@
             <select id="model_name" name="model_name" aria-describedby="model-name-help">
                 {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
             </select>
-            <p id="model-name-help" class="design-help">Refit each simulated in vivo study using this model. With measured reference data, it also fits the reference. With another source, it is independent of the IVIVC or in vitro source model.</p>
+            <p id="model-name-help" class="design-help">Refit each simulated in vivo study using this model. With measured reference data, it also fits the reference. With another source, it is independent of the IVIVC calibration models or the in vitro source model.</p>
             {{ field_error('model_name') }}
         </div>
         <div class="design-field">
@@ -53,9 +53,9 @@
                 <p id="ivivc-approach-help" class="design-help">Fit the selected relationship in this app. Approach 2 propagates supplied calibration and target SD/SEM. Approaches 1 and 3 require unspecified measurement uncertainty for these inputs.</p>
                 {{ field_error('ivivc_approach') }}
             </div>
-            <div class="design-field" data-ivivc-model-fields>
-                <label for="ivivc_model">IVIVC model</label>
-                <select id="ivivc_model" name="ivivc_model">
+            <div class="design-field" data-ivivc-model-fields hidden>
+                <label for="ivivc_model">Time-mapping model</label>
+                <select id="ivivc_model" name="ivivc_model" disabled>
                     {% for model in reference_options.models %}
                     <option value="{{ model.id }}" data-ivivc-approaches="{% for approach in reference_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>
                     {% endfor %}
@@ -79,6 +79,20 @@
                 </select>
                 {{ field_error('ivivc_interpolation') }}
             </div>
+        </div>
+        <div data-ivivc-pair-fields>
+            <div class="design-field-grid">
+                {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
+                <div class="design-field">
+                    <label for="ivivc_{{ side }}_model">{{ title }} calibration model</label>
+                    <select id="ivivc_{{ side }}_model" name="ivivc_{{ side }}_model" aria-describedby="ivivc-pair-help">
+                        {% for approach in reference_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
+                    </select>
+                    {{ field_error('ivivc_' ~ side ~ '_model') }}
+                </div>
+                {% endfor %}
+            </div>
+            <p id="ivivc-pair-help" class="design-help">Approach 2 fits each calibration dataset with its selected model. Use the same model for both environments or choose different models when appropriate. The study analysis model remains a separate choice.</p>
         </div>
         <p class="design-help">Approach 2 assumes the target in vitro measurements are independent of the calibration measurements. Approach 1 retains its mapping-fit uncertainty scope. Approach 3 supplies a deterministic reference and does not estimate fitted parameter uncertainty. Future in vivo variability is specified separately below. Use compatible time units and response definitions across datasets.</p>
     </div>

@@ -64,6 +64,36 @@ class DesignNavigationMarkup(unittest.TestCase):
                 ))
                 cls.pages.append((prefix, task, page))
 
+    def test_ivivc_pairs_use_registered_response_models_and_distinct_accessible_fields(self):
+        from ivivc_core import iter_model_specs
+
+        expected = {model.key for model in iter_model_specs('approach2')}
+        for prefix, task, page in self.pages:
+            by_id = {attrs['id']: (tag, attrs) for tag, attrs, _ in page.elements if 'id' in attrs}
+            for model_prefix in ('ivivc', 'cal_ivivc'):
+                for side in ('in_vitro', 'in_vivo'):
+                    identifier = model_prefix + '_' + side + '_model'
+                    with self.subTest(prefix=prefix, task=task, control=identifier):
+                        tag, field = by_id[identifier]
+                        self.assertEqual(tag, 'select')
+                        self.assertEqual(field['name'], identifier)
+                        self.assertTrue(any(tag == 'label' and attrs.get('for') == identifier
+                                            for tag, attrs, _ in page.elements))
+                        self.assertEqual(by_id[identifier + '-error'][1]['data-error-for'], identifier)
+                        for help_id in field['aria-describedby'].split():
+                            self.assertIn(help_id, by_id)
+                        options = [attrs for tag, attrs, ancestors in page.elements
+                                   if tag == 'option' and any(parent.get('id') == identifier
+                                                              for _, parent in ancestors)]
+                        self.assertEqual({option['value'] for option in options}, expected)
+                        self.assertEqual([option['value'] for option in options if 'selected' in option],
+                                         ['exponential'])
+            # Existing source-model controls remain separate from IVIVC controls.
+            for side in ('in_vitro', 'in_vivo'):
+                self.assertIn('cal_' + side + '_model', by_id)
+            for identifier in ('ivivc_model', 'cal_model'):
+                self.assertIn('disabled', by_id[identifier][1])
+
     def test_calculate_has_one_form_owner_and_remains_outside_hidden_views(self):
         for prefix, task, page in self.pages:
             with self.subTest(prefix=prefix, task=task):

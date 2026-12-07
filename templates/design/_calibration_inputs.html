@@ -123,9 +123,9 @@
         </select>
         {{ field_error('cal_approach') }}
     </div>
-    <div class="design-field">
-        <label for="cal_model">IVIVC model</label>
-        <select id="cal_model" name="cal_model">
+    <div class="design-field" data-calibration-model-fields hidden>
+        <label for="cal_model">Time-mapping model</label>
+        <select id="cal_model" name="cal_model" disabled>
             {% for model in cal_options.models %}<option value="{{ model.id }}" data-calibration-approaches="{% for approach in cal_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
         </select>
         {{ field_error('cal_model') }}
@@ -147,7 +147,21 @@
         {{ field_error('cal_interpolation') }}
     </div>
 </div>
-<p id="cal-approach-help" class="design-help">Each simulated calibration dataset goes through the shared IVIVC pipeline. Approach 2 weights fits and propagates supported SD/SEM. Approach 1 uses simulated measurement variability, then applies its ordinary time-mapping fit and fitted relationship uncertainty; response SD/SEM does not weight that mapping. Source models above describe expected data and are independent of this IVIVC model.</p>
+<div data-calibration-pair-fields>
+    <div class="design-field-grid">
+        {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
+        <div class="design-field">
+            <label for="cal_ivivc_{{ side }}_model">{{ title }} calibration model</label>
+            <select id="cal_ivivc_{{ side }}_model" name="cal_ivivc_{{ side }}_model" aria-describedby="cal-pair-help">
+                {% for approach in cal_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
+            </select>
+            {{ field_error('cal_ivivc_' ~ side ~ '_model') }}
+        </div>
+        {% endfor %}
+    </div>
+    <p id="cal-pair-help" class="design-help">Approach 2 refits each simulated calibration dataset with the model selected for that environment. Both models may be the same or different. This pair is used for every candidate; it is separate from the source models describing expected data above.</p>
+</div>
+<p id="cal-approach-help" class="design-help">Each simulated calibration dataset goes through the shared IVIVC pipeline. Approach 2 weights fits and propagates supported SD/SEM. Approach 1 uses simulated measurement variability, then applies its ordinary time-mapping fit and fitted relationship uncertainty; response SD/SEM does not weight that mapping. Source models above describe expected data and are independent of the IVIVC model choices.</p>
 <div class="design-field">
     <label class="design-checkbox-label" for="cal_relationship"><input id="cal_relationship" name="cal_relationship" type="checkbox" value="on" checked> Assess the fitted relationship</label>
     {{ field_error('cal_relationship') }}

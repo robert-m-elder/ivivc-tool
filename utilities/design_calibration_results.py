@@ -302,9 +302,9 @@ def present_calibration_result(result, *, source_summaries=None, profile_summari
     if settings.get('one_minus'):
         normalized += '; then one minus response'
     pair = settings.get('model_pair')
-    model_rows = ([('In vitro calibration model', pair['in_vitro_model']),
-                   ('In vivo calibration model', pair['in_vivo_model'])] if pair else
-                  [('IVIVC model', settings['model_name'])])
+    model_rows = ([('In vitro calibration model', pair['in_vitro_model'] if pair else settings['model_name']),
+                   ('In vivo calibration model', pair['in_vivo_model'] if pair else settings['model_name'])]
+                  if approach == 'approach2' else [('Time-mapping model', settings['model_name'])])
     setting_rows = [('Analysis task', 'Compare calibration sampling'),
                     ('IVIVC approach', approach), *model_rows,
                     ('Prediction method', method), ('Calibration interpolation', settings.get('interpolation', 'none')),

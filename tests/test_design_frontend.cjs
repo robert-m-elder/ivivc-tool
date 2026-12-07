@@ -150,7 +150,7 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
     const seed = element("input", {id: "random_seed", name: "random_seed", type: "number", value: "12345", "aria-describedby": "random-seed-help"}, details);
     const calculate = element("button", {id: "calculate-comparison", form: "design-setup-form", type: "submit", disabled: ""}, navigation);
     let completed, planningGroup, observationKind, observationValue, minimumSd, profileFile;
-    let availability, ivivcGroup, scalingGroup, ivivcApproach, ivivcModel, ivivcMethod;
+    let availability, ivivcGroup, scalingGroup, ivivcApproach, ivivcModel, ivivcMethod, ivivcPair;
     let interpolation, scalingModel, extrapolation, ivivcTarget, ratioFile;
     let measuredMode, completedError, completedFile, completedScaleHelp, firstMode, firstTime, futurePolicy, addTiming;
     let alternativesDetails, timingDetails, advancedTimeDetails, includeEven, manualSchedules;
@@ -220,6 +220,16 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
         element("option", {value: "linear", "data-ivivc-approaches": "approach1"}, ivivcModel);
         element("option", {value: "exponential", "data-ivivc-approaches": "approach1 approach2"}, ivivcModel);
         element("option", {value: "normalized", "data-ivivc-approaches": "approach2"}, ivivcModel);
+        ivivcPair = {};
+        const pairGroup = element("div", {"data-ivivc-pair-fields": ""}, ivivcGroup);
+        for (const side of ["in_vitro", "in_vivo"]) {
+            const id = "ivivc_" + side + "_model";
+            const select = ivivcPair[side] = element("select", {id, name: id, value: "exponential"}, pairGroup);
+            for (const value of ["exponential", "exponential_normalized", "stretched_exponential"]) {
+                element("option", {value}, select);
+            }
+            element("p", {id: id + "-error", "data-error-for": id, hidden: ""}, pairGroup);
+        }
         ivivcMethod = element("select", {id: "ivivc_method", name: "ivivc_method", value: "value_ratio"}, ivivcGroup);
         for (const [approach, methods] of [["approach1", ["time_mapping"]], ["approach2", ["value_ratio", "tau_ratio", "observed_response_inverse"]], ["approach3", ["value_scaling", "time_scaling"]]]) {
             for (const method of methods) element("option", {value: method, "data-ivivc-method-approach": approach}, ivivcMethod);
@@ -277,9 +287,20 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
                 observation, value, minimum, profile, history};
         }
         cal.approach = field("cal_approach", "approach2", calibrationGroup, "select");
-        cal.model = field("cal_model", "exponential", calibrationGroup, "select");
+        const modelGroup = element("div", {"data-calibration-model-fields": ""}, calibrationGroup);
+        cal.model = field("cal_model", "exponential", modelGroup, "select");
         for (const [value, approaches] of [["linear", "approach1"], ["exponential", "approach1 approach2"], ["normalized", "approach2"]]) {
             element("option", {value, "data-calibration-approaches": approaches}, cal.model);
+        }
+        cal.pair = {};
+        const pairGroup = element("div", {"data-calibration-pair-fields": ""}, calibrationGroup);
+        for (const side of ["in_vitro", "in_vivo"]) {
+            const id = "cal_ivivc_" + side + "_model";
+            const select = cal.pair[side] = field(id, "exponential", pairGroup, "select");
+            for (const value of ["exponential", "exponential_normalized", "stretched_exponential"]) {
+                element("option", {value}, select);
+            }
+            element("p", {id: id + "-error", "data-error-for": id, hidden: ""}, pairGroup);
         }
         cal.method = field("cal_method", "value_ratio", calibrationGroup, "select");
         for (const [approach, methods] of [["approach1", ["time_mapping"]], ["approach2", ["value_ratio", "tau_ratio", "observed_response_inverse"]]]) {
@@ -401,7 +422,7 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
         cssValues, resizeObservers,
         calculate, completed, planningGroup, observationKind, observationValue, minimumSd, profileFile,
         availability, successfulCalculation,
-        ivivcGroup, scalingGroup, ivivcApproach, ivivcModel, ivivcMethod,
+        ivivcGroup, scalingGroup, ivivcApproach, ivivcModel, ivivcMethod, ivivcPair,
         interpolation, scalingModel, extrapolation, ivivcTarget, ratioFile,
         measuredMode, completedError, completedFile, completedScaleHelp, firstMode, firstTime, futurePolicy, addTiming, timingRows,
         alternativesDetails, timingDetails, advancedTimeDetails, includeEven, manualSchedules,
@@ -941,17 +962,20 @@ test("IVIVC approach changes filter compatible choices and retain each approach'
     page.sourceField.value = "ivivc";
     await page.emit(page.sourceField, "change");
     assert.equal(page.interpolation.disabled, true);
-    page.ivivcModel.value = "normalized";
+    page.ivivcPair.in_vitro.value = "exponential_normalized";
+    page.ivivcPair.in_vivo.value = "stretched_exponential";
     page.ivivcMethod.value = "tau_ratio";
     await page.emit(page.ivivcMethod, "change");
     page.ivivcApproach.value = "approach1";
     await page.emit(page.ivivcApproach, "change");
-    assert.equal(page.ivivcModel.value, "linear");
+    assert.equal(page.ivivcModel.value, "exponential");
     assert.equal(page.ivivcMethod.value, "time_mapping");
     assert.equal(page.interpolation.disabled, false);
     assert(page.ivivcMethod.querySelectorAll("option").filter(option => !option.disabled)
         .every(option => option.dataset.ivivcMethodApproach === "approach1"));
-    page.ivivcModel.value = "exponential";
+    assert.equal(page.ivivcModel.disabled, false);
+    assert.equal(page.ivivcPair.in_vitro.disabled, true);
+    page.ivivcModel.value = "linear";
     page.ivivcApproach.value = "approach3";
     await page.emit(page.ivivcApproach, "change");
     assert.equal(page.ivivcModel.disabled, true);
@@ -960,13 +984,20 @@ test("IVIVC approach changes filter compatible choices and retain each approach'
     page.ivivcMethod.value = "time_scaling";
     page.ivivcApproach.value = "approach2";
     await page.emit(page.ivivcApproach, "change");
-    assert.equal(page.ivivcModel.value, "normalized");
+    assert.equal(page.ivivcPair.in_vitro.value, "exponential_normalized");
+    assert.equal(page.ivivcPair.in_vivo.value, "stretched_exponential");
     assert.equal(page.ivivcMethod.value, "tau_ratio");
-    assert.equal(page.ivivcModel.disabled, false);
+    assert.equal(page.ivivcModel.disabled, true);
+    assert.equal(page.ivivcPair.in_vivo.disabled, false);
     assert.equal(page.interpolation.disabled, true);
     page.ivivcApproach.value = "approach3";
     await page.emit(page.ivivcApproach, "change");
     assert.equal(page.ivivcMethod.value, "time_scaling");
+    assert.equal(page.ivivcPair.in_vitro.disabled, true);
+    assert.equal(page.ivivcPair.in_vivo.disabled, true);
+    page.ivivcApproach.value = "approach1";
+    await page.emit(page.ivivcApproach, "change");
+    assert.equal(page.ivivcModel.value, "linear");
     assert.equal(page.requests.length, 0);
 });
 
@@ -980,17 +1011,30 @@ test("Approach 3 excludes a model and Approach 2 excludes interpolation from cal
     assert.equal(values.get("ivivc_method"), "value_scaling");
     assert.equal(values.get("ivivc_interpolation"), "default");
     assert(!values.has("ivivc_model"));
+    assert(!values.has("ivivc_in_vitro_model"));
+    assert(!values.has("ivivc_in_vivo_model"));
     page.requests.at(-1).resolve({ok: true, json: async () => ({ok: true, html: "<p>Deterministic reference</p>"})});
     await pending;
     page.ivivcApproach.value = "approach2";
     await page.emit(page.ivivcApproach, "change");
     pending = page.emit(page.form, "submit", {submitter: page.calculate});
     values = new Map(page.requests.at(-1).options.body.entries());
-    assert.equal(values.get("ivivc_model"), "exponential");
+    assert.equal(values.get("ivivc_in_vitro_model"), "exponential");
+    assert.equal(values.get("ivivc_in_vivo_model"), "exponential");
+    assert(!values.has("ivivc_model"));
     assert.equal(values.get("ivivc_method"), "value_ratio");
     assert(!values.has("ivivc_interpolation"));
     page.requests.at(-1).resolve({ok: true, json: async () => ({ok: true, html: "<p>Weighted reference</p>"})});
     await pending;
+    page.ivivcApproach.value = "approach1";
+    await page.emit(page.ivivcApproach, "change");
+    page.ivivcModel.value = "linear";
+    await page.emit(page.ivivcModel, "change");
+    await page.successfulCalculation();
+    values = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(values.get("ivivc_model"), "linear");
+    assert(!values.has("ivivc_in_vitro_model"));
+    assert(!values.has("ivivc_in_vivo_model"));
 });
 
 test("changing reference source during calculation keeps its successful output labeled with original inputs", async () => {
@@ -1250,7 +1294,8 @@ test("calibration approach and target choices submit compatible assessment contr
     assert.equal(cal.levels.disabled, true);
     assert.equal(cal.interpolation.disabled, true);
     assert.equal(cal.targetFile.disabled, true);
-    cal.model.value = "normalized";
+    cal.pair.in_vitro.value = "exponential_normalized";
+    cal.pair.in_vivo.value = "stretched_exponential";
     cal.method.value = "observed_response_inverse";
     cal.target.checked = true;
     await page.emit(cal.method, "change");
@@ -1260,13 +1305,19 @@ test("calibration approach and target choices submit compatible assessment contr
     cal.approach.value = "approach1";
     await page.emit(cal.approach, "change");
     assert.equal(cal.method.value, "time_mapping");
-    assert.equal(cal.model.value, "linear");
+    assert.equal(cal.model.value, "exponential");
+    assert.equal(cal.model.disabled, false);
+    assert.equal(cal.pair.in_vitro.disabled, true);
+    cal.model.value = "linear";
     assert.equal(cal.interpolation.disabled, false);
     assert.equal(cal.times.disabled, false);
     assert.equal(cal.levels.disabled, true);
     cal.approach.value = "approach2";
     await page.emit(cal.approach, "change");
-    assert.equal(cal.model.value, "normalized");
+    assert.equal(cal.model.disabled, true);
+    assert.equal(cal.pair.in_vitro.disabled, false);
+    assert.equal(cal.pair.in_vitro.value, "exponential_normalized");
+    assert.equal(cal.pair.in_vivo.value, "stretched_exponential");
     assert.equal(cal.method.value, "observed_response_inverse");
     cal.method.value = "tau_ratio";
     await page.emit(cal.method, "change");
@@ -1278,6 +1329,11 @@ test("calibration approach and target choices submit compatible assessment contr
     const pending = page.emit(page.form, "submit", {submitter: page.calculate});
     const names = new Map(page.requests.at(-1).options.body.entries());
     assert.equal(names.get("cal_method"), "tau_ratio");
+    assert.equal(names.get("cal_ivivc_in_vitro_model"), "exponential_normalized");
+    assert.equal(names.get("cal_ivivc_in_vivo_model"), "stretched_exponential");
+    assert.equal(names.get("cal_in_vitro_model"), "exponential");
+    assert.equal(names.get("cal_in_vivo_model"), "exponential");
+    assert(!names.has("cal_model"));
     assert(!names.has("cal_relationship"));
     assert(!names.has("cal_evaluation_times"));
     assert(!names.has("cal_response_levels"));
@@ -1804,10 +1860,10 @@ test('an old validation link cannot focus a setting made inactive by a reference
     const page = fixture({planning: true});
     page.sourceField.value = 'ivivc';
     await page.emit(page.sourceField, 'change');
-    assert.equal(page.ivivcModel.disabled, false);
+    assert.equal(page.ivivcPair.in_vivo.disabled, false);
     const pending = page.emit(page.form, 'submit', {submitter: page.calculate});
     page.requests.at(-1).resolve({ok: false, json: async () => ({ok: false, errors: [
-        {field_id: 'ivivc_model', message: 'Check the IVIVC model.'},
+        {field_id: 'ivivc_in_vivo_model', message: 'Check the in vivo calibration model.'},
     ]})});
     await pending;
     const link = page.summary.querySelectorAll('a')[0];
@@ -1815,7 +1871,7 @@ test('an old validation link cannot focus a setting made inactive by a reference
     page.sourceField.value = 'measured';
     page.sourceField.focus();
     await page.emit(page.sourceField, 'change');
-    assert.equal(page.ivivcModel.disabled, true);
+    assert.equal(page.ivivcPair.in_vivo.disabled, true);
     await page.emit(link, 'click');
     assert.equal(page.inputs.hidden, false);
     assert.equal(page.document.activeElement, page.summary);
@@ -1976,4 +2032,76 @@ test('validation links reveal advanced controls, the timing panel itself, and ne
         assert.equal(page.document.activeElement.id, target);
         assert.equal(page.document.scrolls.at(-1).node.id, target);
     }
+});
+
+
+test("model pairs survive source and task switches independently and mark changed results stale", async () => {
+    const page = fixture({planning: true, calibration: true});
+    page.sourceField.value = "ivivc";
+    await page.emit(page.sourceField, "change");
+    page.ivivcPair.in_vitro.value = "exponential_normalized";
+    page.ivivcPair.in_vivo.value = "stretched_exponential";
+    await page.emit(page.ivivcPair.in_vivo, "change");
+    await page.successfulCalculation();
+    assert.equal(page.comparisonStatus.dataset.state, "current");
+    page.ivivcPair.in_vivo.value = "exponential";
+    await page.emit(page.ivivcPair.in_vivo, "change");
+    assert.equal(page.comparisonStatus.dataset.state, "stale");
+    page.sourceField.value = "scaling";
+    await page.emit(page.sourceField, "change");
+    assert.equal(page.ivivcPair.in_vitro.disabled, true);
+    page.task.value = "calibration";
+    await page.emit(page.task, "change");
+    const cal = page.calibration;
+    assert.equal(cal.pair.in_vitro.value, "exponential");
+    assert.equal(cal.pair.in_vivo.value, "exponential");
+    cal.pair.in_vitro.value = "stretched_exponential";
+    await page.emit(cal.pair.in_vitro, "change");
+    await page.successfulCalculation();
+    const submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert(!submitted.has("ivivc_in_vitro_model"));
+    assert(!submitted.has("ivivc_in_vivo_model"));
+    cal.approach.value = "approach1";
+    await page.emit(cal.approach, "change");
+    cal.model.value = "linear";
+    await page.emit(cal.model, "change");
+    await page.successfulCalculation();
+    const mapping = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(mapping.get("cal_model"), "linear");
+    assert(!mapping.has("cal_ivivc_in_vitro_model"));
+    assert(!mapping.has("cal_ivivc_in_vivo_model"));
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    assert.equal(cal.pair.in_vivo.disabled, true);
+    page.sourceField.value = "ivivc";
+    await page.emit(page.sourceField, "change");
+    assert.equal(page.ivivcPair.in_vitro.value, "exponential_normalized");
+    assert.equal(page.ivivcPair.in_vivo.value, "exponential");
+    page.task.value = "calibration";
+    await page.emit(page.task, "change");
+    cal.approach.value = "approach2";
+    await page.emit(cal.approach, "change");
+    assert.equal(cal.pair.in_vitro.value, "stretched_exponential");
+    assert.equal(cal.pair.in_vivo.value, "exponential");
+});
+
+test("pair validation links target the active environment control without changing its companion", async () => {
+    const page = fixture({calibration: true});
+    page.task.value = "calibration";
+    await page.emit(page.task, "change");
+    const cal = page.calibration;
+    cal.pair.in_vitro.value = "exponential_normalized";
+    cal.pair.in_vivo.value = "stretched_exponential";
+    await page.emit(cal.pair.in_vivo, "change");
+    const pending = page.emit(page.form, "submit", {submitter: page.calculate});
+    page.requests.at(-1).resolve({ok: false, json: async () => ({ok: false, errors: [
+        {field_id: "cal_ivivc_in_vivo_model", message: "Check the selected model."},
+    ]})});
+    await pending;
+    assert.equal(cal.pair.in_vivo.getAttribute("aria-invalid"), "true");
+    assert.notEqual(cal.pair.in_vitro.getAttribute("aria-invalid"), "true");
+    await page.emit(page.summary.querySelectorAll("a")[0], "click");
+    assert.equal(page.document.activeElement, cal.pair.in_vivo);
+    assert.equal(cal.pair.in_vitro.value, "exponential_normalized");
+    assert.equal(page.requests.length, 1);
 });

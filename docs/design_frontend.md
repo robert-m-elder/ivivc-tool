@@ -334,13 +334,19 @@ existing plot state; a new calculation starts with a new figure.
 ## IVIVC-derived references
 
 Select **IVIVC prediction**, supply the paired calibration file and target in vitro
-file, and choose one approach, model where applicable, and prediction method.
+file, and choose one approach and prediction method. Approach 1 uses one
+time-mapping model; Approach 2 has separate **In vitro calibration model** and
+**In vivo calibration model** selectors. Both default to exponential and may
+be the same or different. Approach 3 has no model selector.
 The app fits that selection using the shared IVIVC pipeline. It does not select
 a model or substitute a different method if the requested prediction fails.
+Changing approaches retains each model choice and prediction method. Hidden
+model controls do not enter a calculation. The calibration-comparison task
+has its own independent choices with the same approach-switching behavior.
 
 The **study analysis model** controls schedule optimization and simulated-study
-refitting. It is independent of the IVIVC model. The selected response
-normalization and one-minus operation apply once to each calibration dataset
+refitting. It is independent of the IVIVC calibration model choices. The selected
+response normalization and one-minus operation apply once to each calibration dataset
 and the target dataset, using each dataset's own constants as in the IVIVC app.
 Time and response logarithms remain unavailable for study planning.
 
@@ -537,8 +543,8 @@ in vitro observations. They are not interchangeable.
 2. Specify expected behavior using a fitted source curve for each varied
    environment. Its source may be the existing calibration data or a separate
    uploaded time course. Select its generating model independently of the
-   IVIVC model. A fixed environment may omit a generating reference when only
-   precision and calculation success are needed; error or coverage calculations
+   IVIVC calibration models. A fixed environment may omit a generating reference
+   when only precision and calculation success are needed; error or coverage calculations
    requiring that missing reference remain unavailable.
 3. Specify individual future measurement variability in each varied environment
    using constant SD, constant CV with an SD floor, or a time/SD profile. Values
@@ -547,9 +553,13 @@ in vitro observations. They are not interchangeable.
    generation, supply it or explicitly assume the future error model for those
    historical rows. That assumption treats unqualified rows as individuals,
    evaluates SD at their observed responses/times once, and holds it fixed.
-4. Choose Approach 1 or 2, the IVIVC model, and the prediction method. Define
-   relationship evaluation times or response levels as appropriate, and
-   optionally supply a separate target in vitro dataset. The same target inputs
+4. Choose Approach 1 or 2 and the prediction method. Approach 1 uses one
+   time-mapping model. Approach 2 has separate in vitro and in vivo calibration
+   models, both initially exponential; choose the same or different models.
+   One selected pair is used for every candidate. These choices do not change
+   the source models describing expected data. Define relationship evaluation
+   times or response levels as appropriate, and optionally supply a separate
+   target in vitro dataset. The same target inputs
    are used for every candidate and experiment.
 5. Add named candidates, specifying proposed times and independent replicates
    per time in each varied environment. Alternatively, generate a candidate
@@ -1058,7 +1068,11 @@ controllers working together.
    are unavailable, exact-time tables should remain accessible for all schedules.
 4. In calibration comparison, generate a candidate, copy it to editable times,
    and assess it alongside an explicit candidate. Check both Approach 1 and
-   Approach 2 when they are to be used. Varying both environments should retain
+   Approach 2 when they are to be used. In both planning and calibration, try
+   a different model for each environment and switch approaches, sources, and
+   tasks. The choices should be retained, with only active controls submitted.
+   Check both model names in the calculated inputs and source-fit records.
+   Varying both environments should retain
    their separate source and measurement assumptions.
    For Approach 2, select up to three designs and switch the recovered-curve
    environment. Click a legend entry and confirm that its line and shaded range

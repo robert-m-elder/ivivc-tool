@@ -271,11 +271,16 @@
                 ivivcChoices.set(previousApproach, {model: ivivcModel.value, method: ivivcMethod.value});
             }
             const remembered = previousApproach !== approach && ivivcChoices.get(approach);
-            filterOptions(ivivcModel, option => (option.dataset.ivivcApproaches || '').split(/\s+/).includes(approach), remembered && remembered.model);
+            if (approach === 'approach1') {
+                filterOptions(ivivcModel, option => (option.dataset.ivivcApproaches || '').split(/\s+/).includes(approach), remembered && remembered.model);
+            }
             filterOptions(ivivcMethod, option => option.dataset.ivivcMethodApproach === approach, remembered && remembered.method);
             const enabled = available && source.value === 'ivivc';
             root.querySelectorAll('[data-ivivc-model-fields]').forEach(group => {
-                setActive(group, enabled && approach !== 'approach3');
+                setActive(group, enabled && approach === 'approach1');
+            });
+            root.querySelectorAll('[data-ivivc-pair-fields]').forEach(group => {
+                setActive(group, enabled && approach === 'approach2');
             });
             root.querySelectorAll('[data-ivivc-interpolation-fields]').forEach(group => {
                 setActive(group, enabled && approach !== 'approach2');
@@ -372,10 +377,18 @@
                         {model: calibrationModel.value, method: calibrationMethod.value});
                 }
                 const remembered = previousCalibrationApproach !== approach && calibrationChoices.get(approach);
-                filterOptions(calibrationModel, option =>
-                    (option.dataset.calibrationApproaches || '').split(/\s+/).includes(approach), remembered && remembered.model);
+                if (approach === 'approach1') {
+                    filterOptions(calibrationModel, option =>
+                        (option.dataset.calibrationApproaches || '').split(/\s+/).includes(approach), remembered && remembered.model);
+                }
                 filterOptions(calibrationMethod, option =>
                     option.dataset.calibrationMethodApproach === approach, remembered && remembered.method);
+                root.querySelectorAll('[data-calibration-model-fields]').forEach(group => {
+                    setActive(group, available && approach === 'approach1');
+                });
+                root.querySelectorAll('[data-calibration-pair-fields]').forEach(group => {
+                    setActive(group, available && approach === 'approach2');
+                });
                 root.querySelectorAll('[data-calibration-interpolation]').forEach(group => {
                     setActive(group, available && approach === 'approach1');
                 });

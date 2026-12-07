@@ -94,6 +94,34 @@ class DesignReferenceRoutes(unittest.TestCase):
         self.assertTrue(any(item.get('field_id') == field_id for item in payload['errors']), payload)
         return payload
 
+    def test_mixed_model_reference_request_retains_pair_and_separate_recovery_model(self):
+        from utilities.design_planning import run_reference_planning
+
+        retained = []
+        def record(*args, **kwargs):
+            result = run_reference_planning(*args, **kwargs)
+            retained.append(result)
+            return result
+
+        with patch('utilities.design_planning.run_reference_planning', side_effect=record):
+            payload = self.success(self.calculate(
+                ivivc_in_vitro_model='exponential_normalized',
+                ivivc_in_vivo_model='stretched_exponential',
+                n_simulations='2', min_times='3', max_times='3'))
+        result, = retained
+        key = 'approach2:exponential_normalized|stretched_exponential'
+        self.assertEqual(result.source_details['selection'], key)
+        self.assertEqual(result.reference.metadata['ivivc_calibration_model_pair'], {
+            'in_vitro_model': 'exponential_normalized', 'in_vivo_model': 'stretched_exponential'})
+        self.assertEqual(result.reference_model.model_name, 'exponential_normalized')
+        self.assertIn(key, payload['html'])
+
+    def test_invalid_or_incomplete_reference_pair_targets_its_environment(self):
+        for extra in ({'ivivc_in_vivo_model': 'linear'}, {}):
+            with self.subTest(extra=extra):
+                self.error(self.calculate(ivivc_in_vitro_model='exponential_normalized', **extra),
+                           'ivivc_in_vivo_model')
+
     def test_ivivc_reference_runs_without_a_preview_and_reports_all_file_roles(self):
         payload = self.success(self.calculate())
         self.assertIn('calibration.csv', payload['html'])

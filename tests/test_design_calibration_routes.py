@@ -96,6 +96,37 @@ class DesignCalibrationRoutes(unittest.TestCase):
         self.assertTrue(any(item.get('field_id') == field_id for item in payload['errors']), payload)
         return payload
 
+    def test_mixed_model_calibration_request_uses_pair_without_changing_source_models(self):
+        from utilities.design_calibration import run_calibration_comparison
+
+        retained = []
+        def record(*args, **kwargs):
+            result = run_calibration_comparison(*args, **kwargs)
+            retained.append(result)
+            return result
+
+        with patch('utilities.design_calibration.run_calibration_comparison', side_effect=record):
+            payload = self.success(self.calculate(
+                cal_ivivc_in_vitro_model='exponential_normalized',
+                cal_ivivc_in_vivo_model='stretched_exponential',
+                target=TARGET, cal_assess_target='on'))
+        result, = retained
+        key = 'approach2:exponential_normalized|stretched_exponential'
+        self.assertEqual(result.settings['selection'], key)
+        self.assertEqual(result.source_fits['in_vivo'].model_name, 'exponential_normalized')
+        outcomes = result.comparison.results['Base']
+        self.assertTrue(np.all(outcomes.fit_success))
+        for assessment in outcomes.assessments:
+            self.assertEqual(list(assessment.analysis.model_results), [key])
+            self.assertIsNotNone(assessment.prediction)
+        self.assertIn('stretched_exponential', payload['html'])
+
+    def test_invalid_or_incomplete_calibration_pair_targets_its_environment(self):
+        for extra in ({'cal_ivivc_in_vivo_model': 'linear'}, {}):
+            with self.subTest(extra=extra):
+                self.error(self.calculate(cal_ivivc_in_vitro_model='exponential_normalized', **extra),
+                           'cal_ivivc_in_vivo_model')
+
     def test_prospective_in_vivo_runs_with_fixed_in_vitro_without_preview(self):
         payload = self.success(self.calculate())
         for text in ('Base', 'fixed-vitro.csv', 'expected-vivo.csv', 'exponential_normalized'):
