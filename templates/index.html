@@ -171,7 +171,7 @@
                         <label for="future_response_kind">Future values are</label>
                         <select id="future_response_kind" name="future_response_kind"{% if future_mode != 'constant' %} disabled{% endif %}>
                             <option value="individual"{% if future_kind == 'individual' %} selected{% endif %}>Individual observations — supply SD</option>
-                            <option value="mean"{% if future_kind == 'mean' %} selected{% endif %}>Replicate means — supply SEM</option>
+                            <option value="mean"{% if future_kind == 'mean' %} selected{% endif %}>Future means — supply SEM</option>
                         </select>
                     </div>
                     <div class="form-group" data-future-field{% if future_mode != 'constant' %} hidden{% endif %}>
@@ -451,7 +451,7 @@
             <p>Choose the overall way the app relates the in vitro and in vivo datasets:</p>
             <ul>
                 <li><strong>Approach 1:</strong> directly relate in vitro and in vivo times at common response values.</li>
-                <li><strong>Approach 2:</strong> fit the same type of curve separately to each dataset.</li>
+                <li><strong>Approach 2:</strong> fit each dataset independently; the two models may differ.</li>
                 <li><strong>Approach 3:</strong> create a direct data-based mapping without fitting a parametric model.</li>
             </ul>
         </div>
@@ -470,12 +470,11 @@
 
         <div id="approach2-help-content">
             <h4>Approach 2: Independent Model Fitting</h4>
-            <p>Fits selected model families independently to the in vitro and in vivo datasets, then uses the fitted curves for prediction. The two environments may use different families or variants.</p>
+            <p>Fits each environment's selected model independently, allowing different families, variants, and numbers of parameters.</p>
             <p><strong>Method:</strong></p>
             <ul>
-                <li>Fits each environment's selected model independently, allowing different families, variants, and numbers of parameters.</li>
-                <li>For prediction, can scale the observed response using the fitted response ratio, scale prediction time using fitted time constants when available, or map an observed prediction response to a time on the fitted in vivo curve.</li>
-                <li>Does not require matching time points or response values; interpolation is not used for Approach 2 fitting.</li>
+                <li>Uses preprocessed observed data; matching time points or response values are not required, and interpolation is not used for fitting.</li>
+                <li>With a separate in vitro prediction dataset, the fitted curves can predict in vivo time or response.</li>
             </ul>
             <p><strong>May be relevant when:</strong> datasets have different time scales or sampling schedules, or scientifically meaningful differences in curve shape between environments.</p>
             <p>The checkboxes select the same family and variant for both environments. Use <strong>Additional model pairs</strong> to choose each environment's model explicitly; only the pairs shown in <strong>Selected model pairs</strong> are analyzed.</p>

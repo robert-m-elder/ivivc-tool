@@ -10,6 +10,10 @@ The app reports metrics and comparison tables as descriptive aids for user revie
 
 For Approach 2, supplied SD or SEM represents the standard uncertainty $\sigma_i$ of the response entered at row $i$. SD describes variation among individual measurements; SEM describes uncertainty in a reported mean. These quantities differ from a fitted parameter's standard error, which is calculated from the parameter covariance matrix. A mean is one fitted observation, even if it summarizes several replicates. Optional replicate counts are metadata: they do not increase the fitted sample size or divide an entered SEM again. Input choices are described in Section~\ref{sec:measurement-uncertainty}.
 
+When animals are the independent experimental units, summarize comparable devices or readings within each animal, then calculate SEM across animal responses for the group mean. For independent repeated readings of one unchanged device, SEM describes uncertainty in that device's mean reading; it does not estimate variability among animals.
+
+An individual response can use an SD estimated from comparable historical individual observations. The historical count affects the reliability of that SD estimate; it is not used to divide SD for a new individual response.
+
 With supplied errors, the app minimizes squared residuals relative to their SD/SEM:
 \[
 Q=\sum_{i=1}^{n}\left(\frac{r_i}{\sigma_i}\right)^2,
@@ -49,7 +53,7 @@ In particular, do not compare AIC, AIC\textsubscript{c}, or BIC across runs with
     MSE & Lower is better. Units are squared units of the analyzed fitted output. & Mean squared prediction error \cite{hodson2022}. Useful computationally, but less intuitive than RMSE because the units are squared. \\
     RMSE & Lower is better. Units match the analyzed fitted output. & Root mean squared error, a summary of typical prediction error \cite{hodson2022}. Penalizes larger errors more heavily than MAE. \\
     NRMSE & Lower is better when the denominator is positive. & RMSE divided by the observed output SD (\textit{std. dev.}) or mean (\textit{mean}), as identified in the app. Near-zero denominators make the result unstable; a zero denominator makes it undefined. \\
-    AIC & Lower is better, but only relative to other comparable models. No fixed bounds; negative values are allowed. & Balances goodness of fit against model complexity \cite{akaike1974,burnham2002,wagenmakers2004}. A lower value indicates a model that explains the data well without unnecessary parameters. Absolute values are not standalone quality grades. \\
+    AIC & Lower is better, but only relative to other comparable models. No fixed bounds; negative values are allowed. & Balances goodness of fit against model complexity \cite{akaike1974,burnham2002,wagenmakers2004}. A lower value indicates more relative support within a comparable candidate set. Absolute values are not standalone quality grades. \\
     AIC\textsubscript{c} & Lower indicates more support within a comparable set. The app requires $n>k+1$. & AIC plus the app's conventional small-sample correction. Its justification depends on the model and error assumptions; see the qualification below. \\
     BIC & Lower is better, but only relative to other comparable models. No fixed bounds; negative values are allowed. & Balances goodness of fit against model complexity, typically applying a stronger penalty for additional parameters than AIC \cite{schwarz1978,burnham2002,wagenmakers2004}. \\
     Cross-validation metrics & Direction follows the underlying metric: higher is better for \(R^2\)-type metrics, lower is better for error metrics. & Estimate prediction performance under the selected splitting scheme \cite{arlot2010, bergmeir2012, roberts2017, bergmeir2018}. Can help identify overfitting, instability, or sensitivity to individual observations or data splits. \\
@@ -136,11 +140,11 @@ If several models have similar delta values or weights, additional consideration
 
 \subsection{Interpreting cross-validation performance}
 
-Cross-validation evaluates prediction performance using observations left out when the model was fit. In this app, it is most useful as a \textbf{sensitivity diagnostic}: when the cross-validation error is similar to the error from fitting the full dataset, this suggests the fitted relationship is reasonably stable regardless of which observations are set aside. When the two differ substantially, the model may be more sensitive to which specific data points were included in fitting, or to the particular way the data were split. Cross-validation does not measure uncertainty in the model parameters. The practical question to keep in mind is not just ``how good is the score?'' but also ``what kind of prediction task did the cross-validation scheme actually create?''
+Cross-validation evaluates prediction performance using observations left out when the model was fit. In this app, it is most useful as a \textbf{sensitivity diagnostic}: similar full-fit and CV errors suggest limited sensitivity to the observations omitted under the selected splitting scheme. When the two differ substantially, the model may be more sensitive to which specific data points were included in fitting, or to the particular way the data were split. Cross-validation does not measure uncertainty in the model parameters. The practical question to keep in mind is not just ``how good is the score?'' but also ``what kind of prediction task did the cross-validation scheme actually create?''
 
 \subsubsection*{What each scheme is testing}
 
-Different schemes create different prediction tasks. Shuffle split, the default, sets aside randomly selected observation rows and checks overall curve-shape robustness. Leave-one-timepoint-out omits one row at a time; observations sharing a time are not grouped together. Leave-contiguous-block-out omits adjacent rows in fitting-x order and checks sensitivity to a missing region. These checks can be gentle when nearby observations carry similar information.
+Different schemes create different prediction tasks. Shuffle split, the default, sets aside randomly selected observation rows and measures prediction error for those omitted subsets. Leave-one-timepoint-out omits one row at a time; observations sharing a time are not grouped together. Leave-contiguous-block-out omits adjacent rows in fitting-x order and checks sensitivity to a missing region. Prediction errors can be small when nearby observations carry similar information.
 
 Preprocessing and alignment are established before the splits, rather than rebuilt using each training subset alone. Starting values can also come from the full-data initialization search. The results therefore describe sensitivity within the chosen analysis setup; they are not independent validation of the complete analysis procedure.
 
@@ -150,7 +154,7 @@ These distinctions matter because adjacent time points in a degradation profile 
 
 For the small datasets typical in IVIVC development, cross-validation results are intended as an exploratory diagnostic or sensitivity analysis rather than a definitive performance benchmark. Interpretation can include comparison of the CV metric with the corresponding metric for the model fitted to the full dataset together with whether the chosen splitting pattern reflects the practical prediction question of interest.
 
-For example, strong leave-one-timepoint-out performance alongside weaker leave-contiguous-block-out performance may indicate that the model can interpolate individual missing points well, but becomes less reliable when an entire local region of the profile is absent from fitting. The importance of that distinction depends on the intended use of the model. For credibility assessment in the context of regulatory submissions, see FDA guidance on computational modeling credibility and reporting \cite{fda_modeling_guidance,fda_reporting_guidance}.
+For example, lower prediction error under leave-one-timepoint-out than under leave-contiguous-block-out suggests that individual omitted observations are easier to predict than an omitted region under these settings. The importance of that distinction depends on the intended use of the model. For credibility assessment in the context of regulatory submissions, see FDA guidance on computational modeling credibility and reporting \cite{fda_modeling_guidance,fda_reporting_guidance}.
 
 \subsubsection*{CV fit variability plots}
 
@@ -258,6 +262,8 @@ Parameter uncertainty deserves particular attention when a model will be interpr
 For fitted curves and parametric predictions, the app samples complete parameter vectors from a multivariate normal covariance approximation. This preserves estimated parameter relationships within a fit and dependence across times along each sampled curve. Separate calibration fits are sampled independently. When prediction SD/SEM is supplied, independent normal response errors are propagated once per entered row; inverse mapping uses the same sampled response to calculate its time and response coordinate.
 
 Sampled bounds enclose the middle 95\% of calculated values at each position. They are marginal, pointwise intervals, not a simultaneous whole-curve band or joint time-response region. Without future variability, time-constant and inverse response-axis bounds come directly from the supplied normal input error model. Selecting future variability adds independent normal future measurement noise to the propagated response draws; inverse future-response bounds use the same successful mappings as the time bounds. See Section~\ref{sec:uncertainty} for the display legend and method-specific interpretation.
+
+When future variability reuses in vivo calibration errors, the app chooses the calibration time nearest the nominal predicted in vivo time on the analyzed scale. A tie uses the earlier time. That observation's SD/SEM stays fixed during propagation, and endpoint errors are used outside the calibration time range.
 
 The current browser and CLI conventions use seed 12345 for these calculations, separately from CV and initialization seeds:
 

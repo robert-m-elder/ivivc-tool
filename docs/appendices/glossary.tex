@@ -99,7 +99,7 @@ Normalization & Preprocessing that expresses responses relative to a reference, 
 
 Observation weight & Influence assigned to a fitting observation. With supplied SD/SEM \(\sigma_i\), Approach 2 uses weights \(1/\sigma_i^2\): smaller errors give more influence. These differ from information-criterion evidence weights. \\
 
-Observed-response inverse mapping & Approach 2 method that estimates when the fitted in vivo curve reaches a supplied in vitro response, without using the prediction time or fitted in vitro curve. Horizontal bounds propagate in vivo parameter uncertainty and any supplied response uncertainty; vertical bounds describe the input response only. Unreliable or nonunique mapped times are unavailable. \\
+Observed-response inverse mapping & Approach 2 method that estimates when the fitted in vivo curve reaches a supplied in vitro response, without using the prediction time or fitted in vitro curve. Horizontal bounds propagate in vivo parameter uncertainty and any supplied response uncertainty. Vertical bounds describe input-response uncertainty unless optional future measurement variability is included. Mapped times are unavailable when the calculation cannot resolve a unique time. \\
 
 Overfitting & Situation in which a model's flexibility allows it to follow random variation in the fitted data rather than only the underlying relationship. Overfitting can appear as excellent full-fit metrics accompanied by poorer CV performance or unstable parameters. \\
 

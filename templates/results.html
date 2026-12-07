@@ -856,11 +856,10 @@
             <h4>Approach 2: Prediction Results</h4>
             <p>Uses the separately fitted in vitro and in vivo curves in three different ways, depending on the prediction method.</p>
             <ul>
-                <li><strong>Response-value ratio:</strong> uses both prediction time and response. The app compares the fitted in vivo and in vitro responses at the prediction time and uses that ratio to scale the observed prediction response. <strong>Output:</strong> predicted in vivo response.</li>
+                <li><strong>Response-value ratio:</strong> uses both prediction time and response. At the prediction time, the fitted in vivo response divided by the fitted in vitro response scales the supplied prediction response. <strong>Output:</strong> predicted in vivo response.</li>
                 <li><strong>Time-constant ratio:</strong> uses prediction time. When both fitted time constants are positive and finite, their in vivo/in vitro ratio scales the prediction time. <strong>Output:</strong> predicted in vivo time.</li>
                 <li><strong>Observed-response inverse mapping:</strong> uses the observed prediction response. The app finds the time at which the fitted in vivo curve reaches that response. <strong>Output:</strong> predicted in vivo time.</li>
 </ul>
-            <p>These methods emphasize different features of the selected pair. Response-value ratio uses both fitted responses at the same prediction time. Time-constant ratio provides one overall time scaling and does not remove differences in curve shape. Observed-response inverse mapping treats the supplied response as a degradation state on the selected in vivo curve; the supplied prediction time and fitted in vitro calibration curve are not used to calculate the mapped time.</p>
             <h4>Error propagation and uncertainty</h4>
             {{ approach_descriptions['approach2']['prediction_error_html'] | safe }}
 </div>

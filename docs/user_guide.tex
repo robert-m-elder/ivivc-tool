@@ -106,9 +106,7 @@ Choose \textbf{Individual observations} when supplying a standard deviation (SD)
 
 If means are accompanied by replicate SD and count $n$, convert SD to SEM before entry: $\mathrm{SEM}=\mathrm{SD}/\sqrt{n}$ for $n$ independent replicates. Count the independent units relevant to the mean, such as animals or specimens. The app does not calculate this conversion. A replicate-count column is optional for reported means; its positive integer counts are recorded as metadata. They are not used to divide SEM again or to increase the number of fitted observations.
 
-When animals are the independent experimental units, summarize comparable devices or readings within each animal, then calculate SEM across animal responses for the group mean. For independent repeated readings of one unchanged device, SEM describes uncertainty in that device's mean reading; it does not estimate variability among animals.
-
-An individual response can use an SD estimated from comparable historical individual observations. The historical count affects the reliability of that SD estimate; it is not used to divide SD for a new individual response.
+See Appendix~\ref{app:measurement-uncertainty} for examples of choosing independent units and using historical SD estimates.
 
 Enter absolute SD/SEM in the same units as the original response values, before any preprocessing selected in the app. Convert relative errors, such as a percentage of the response, to absolute values first. Every observation used in the analysis needs a finite, strictly positive error when uncertainty is supplied for that dataset. Missing or invalid errors on those rows cause an input error; they do not cause those observations to be silently removed. Error cells may be blank on unused padding rows.
 
@@ -207,15 +205,15 @@ By default, the app selects \(R^2\), RMSE, and AIC\textsubscript{c}. This is a s
 
 \subsection{Cross-validation options}
 
-Cross-validation provides an estimate of the model's ability to predict observations not used for fitting. The app does this by repeatedly setting aside part of the dataset, fitting the model to the remaining observations, and comparing model predictions with the observations that were set aside. When the cross-validation error is similar to the error from fitting the full dataset, this suggests the fitted relationship is reasonably stable.
+Cross-validation provides an estimate of the model's ability to predict observations not used for fitting. The app does this by repeatedly setting aside part of the dataset, fitting the model to the remaining observations, and comparing model predictions with the observations that were set aside.
 
-In this app, CV is intended as a \textbf{prediction-error diagnostic} and sensitivity check, not as a confidence interval or parameter uncertainty estimate. If the error from the model fitted to the full dataset is similar to the CV error, that provides reassurance that the fitted relationship is not overly dependent on a particular subset of observations. If the CV error is much worse, the fitted relationship might be sensitive to the available data, the selected splitting scheme, or the number and placement of time points.
+In this app, CV is intended as a \textbf{prediction-error diagnostic} and sensitivity check, not as a confidence interval or parameter uncertainty estimate. Similar full-fit and CV errors suggest limited sensitivity to the observations omitted under the selected splitting scheme. If the CV error is much worse, the fitted relationship might be sensitive to the available data, the selected splitting scheme, or the number and placement of time points.
 
 An optional \textbf{CV fit variability (mean $\pm$ SD)} plot provides a complementary view of that sensitivity. For every CV split that fits successfully, the app evaluates the model fitted to the training subset over the full displayed x-range. At each x-value, it calculates the mean fitted response and standard deviation across the CV fits. The plot shows the full-data model fitted to all observations, the mean CV-training fit, and a shaded mean $\pm$ one-standard-deviation band. A wider band indicates that the fitted curve changes more depending on which observations are included in the training data. This band summarizes variation among CV fits; it is not a confidence interval, prediction interval, or parameter-uncertainty interval. Its appearance depends on the selected CV splitting scheme and the number of successful CV fits.
 
-For time-course data, the splitting scheme matters because nearby observations can contain related information, and early, middle, and late time points can represent different parts of the degradation process. Setting aside a random subset is a general check of whether the fitted curve captures the overall response pattern, but it is less time-aware. Setting aside one time point mainly asks whether the model can recover an individual omitted observation. Setting aside a contiguous block asks whether the model can bridge a missing region of the profile.
+For time-course data, the splitting scheme matters because nearby observations can contain related information, and early, middle, and late time points can represent different parts of the degradation process. Random splits measure prediction error when randomly selected observations are set aside, without preserving time order. Leave-one-timepoint-out sets aside one observation row at a time; observations sharing a time are not grouped together. Leave-contiguous-block-out sets aside adjacent observation rows in fitting-x order to examine sensitivity to a missing region of the profile.
 
-Shuffle split is the default CV scheme because it provides a general robustness check of whether the selected curve form captures the overall degradation or correlation pattern. It is not a time-aware forecasting test. Leave-contiguous-block-out may be informative when sensitivity to a missing time region is a primary concern; leave-one-timepoint-out may be informative when the dataset is too small to set aside larger groups of observations. When results change substantially across CV schemes, the fitted plots, residual diagnostics, parameter uncertainty, model complexity, and scientific plausibility provide additional context rather than treating CV as a pass/fail result.
+Shuffle split is the default CV scheme and measures prediction error across repeated random splits. It is not a time-aware forecasting test. Leave-contiguous-block-out may be informative when sensitivity to a missing time region is a primary concern; leave-one-timepoint-out may be informative when the dataset is too small to set aside larger groups of observations. When results change substantially across CV schemes, the fitted plots, residual diagnostics, parameter uncertainty, model complexity, and scientific plausibility provide additional context rather than treating CV as a pass/fail result.
 
 The default CV settings reflect the tool developers' experience with representative IVIVC datasets and are not intended to be universally applicable. Alternative settings may be appropriate depending on the characteristics of the specific dataset and analysis goals.
 
@@ -234,9 +232,9 @@ The table below summarizes the schemes available in the app. The ``CV error desc
 \textbf{Scheme} & \textbf{CV error describes} & \textbf{Useful when} & \textbf{Main caution} \\
 \midrule
 \endhead
-Shuffle split & Prediction error for repeated random subsets of observations set aside from fitting. & Default general robustness check for whether the fitted curve captures the overall response pattern. & Not time-aware; can appear overly reassuring when nearby time points carry similar information. \\
-Leave-one-timepoint-out & Prediction error when one time point is omitted at a time; sensitivity to setting aside one observation. & Useful for very small datasets because each repeated fit still uses nearly all of the available data. & Can be a gentle test when neighboring time points have similar response values to the omitted point. \\
-Leave-contiguous-block-out & Prediction error when a block of adjacent time points is omitted; sensitivity to a gap in the observed profile. & Primary time-aware sensitivity check, especially when a missing time region is a practical concern. & Larger blocks make the test harder but can leave too few points for the model to fit stably. Smaller blocks retain more observations for each repeated fit. \\
+Shuffle split & Prediction error for repeated random subsets of observations set aside from fitting. & Default check of sensitivity to randomly omitted observations. & Not time-aware; errors can be small when nearby observations carry similar information. \\
+Leave-one-timepoint-out & Prediction error when one observation row is omitted at a time. & Useful for very small datasets because each repeated fit still uses nearly all of the available data. & Observations sharing a time are not grouped together; nearby observations can carry similar information to the omitted observation. \\
+Leave-contiguous-block-out & Prediction error when adjacent observation rows in fitting-x order are omitted; sensitivity to a gap in the observed profile. & May be informative when a missing time region is a practical concern. & Larger blocks can leave too few observations for the model to fit stably. Smaller blocks retain more observations for each repeated fit. \\
 None & No cross-validation is performed; only the model fitted to the full dataset is summarized. & Useful when there are too few observations to split meaningfully, repeated fits are numerically unstable, or the goal is simply to examine the fitted model itself. & Removes one diagnostic tool. When CV is skipped, other outputs like fitted plots, residuals, full-fit metrics, parameter diagnostics, and scientific plausibility provide the remaining model-review context. \\
 \bottomrule
 \end{longtable}
@@ -291,7 +289,7 @@ Relative model evidence tables compare candidate parametric models using informa
 
 These tables are shown only when one or more information criteria are selected as metrics. Each selected criterion is interpreted separately because AIC, AIC\textsubscript{c}, and BIC can rank the same models differently. Approach 2 provides separate in vitro and in vivo summaries and combined evidence where the required values are available. With supplied errors, the criteria reflect that observation-error model; AIC\textsubscript{c} retains the app's conventional correction. See Appendix~\ref{app:model-performance} for interpretation guidance and limitations.
 
-For Approach 2, component summaries contain each environment/model fit once, even when it is reused in several pairs. The combined table contains one row per ordered pair. Combined AIC, AIC\textsubscript{c} and BIC are sums of the corresponding component criteria; AIC\textsubscript{c} requires both component values to be defined. They are not recalculated from pooled observations or a shared parameter count. Adding a pair that reuses existing component fits leaves the component candidate sets unchanged, but can change the relative weights across pairs. Calibration-fit and within-environment CV evidence do not establish IVIVC transferability or performance on separate in vivo prediction data.
+For Approach 2, each environment/model fit appears once in its component summary, even when it is reused in several pairs. The combined table contains one row per ordered pair. Weights depend on the candidates compared: adding a pair that reuses existing fits for each environment can change pair weights without changing the component comparisons. These calibration comparisons and within-environment CV do not establish IVIVC transferability or performance on separate in vivo prediction data. See Appendix~\ref{app:information-criteria} for how the combined criteria are calculated and when they are available.
 
 The relative model evidence tables contain the following quantities. 
 
@@ -346,44 +344,6 @@ Time-constant-ratio rescaling requires finite, positive time constants for both 
 
 Observed-response inverse mapping treats the supplied response as a degradation state and uses only the fitted in vivo curve. Pairs that share the same in vivo fit therefore have the same inverse point mapping for the same prediction inputs. They retain separate result/report entries so the selected calibration context remains explicit.
 
-\subsubsection{Worked example: different curve shapes}
-\label{sec:mixed-pair-example}
-
-The executable example \texttt{examples/approach2\_model\_pairs.py} creates synthetic, noiseless calibration profiles in illustrative time units:
-\[
-f_{\mathrm{vitro}}(t)=e^{-0.1t},\qquad
-f_{\mathrm{vivo}}(t)=0.9e^{-(t/20)^2}.
-\]
-The in vitro curve uses \textbf{Exponential (Normalized)}, with one fitted rate parameter. The in vivo curve uses the \textbf{Standard Stretched Exponential}, with fitted amplitude, rate and shape parameters. The observation schedules differ: in vitro times are $0,2,5,8,12,16,20,24$; in vivo times are $0,3,6,10,15,20,25,30$. The supplied prediction rows are $(5,0.6)$, $(10,0.4)$ and $(15,0.2)$.
-
-From the repository root, run:
-\begin{quote}
-\small
-\begin{verbatim}
-python -m examples.approach2_model_pairs \
-  --output-dir mixed-pair-example
-\end{verbatim}
-\end{quote}
-The output directory contains \texttt{calibration.csv} and \texttt{prediction.csv}, fitted parameters and method-specific numerical results. To inspect the example in the browser, upload those input files, select Approach 2, check Exponential (Normalized), and add a row pairing Exponential (Normalized) in vitro with Standard Stretched Exponential in vivo. Leave normalization, scaling, supplied measurement uncertainty and future variability off. Use CV \textbf{None}; the executable example uses five grid-search points per parameter over $[-2,2]$ and one core. These settings make the illustration reproducible; they do not prescribe an analysis configuration.
-
-The example's exported bounds are pointwise 95\% percentiles of fitted-parameter trajectory draws; the browser uses its existing method-specific interval calculations, so the interval endpoints need not match.
-
-For the mixed pair's first prediction row, the three methods give different quantities:
-\begin{center}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.30\textwidth}>{\raggedright\arraybackslash}p{0.32\textwidth}@{}}
-\toprule
-\textbf{Method} & \textbf{Time coordinate} & \textbf{Response coordinate} \\
-\midrule
-Response-value ratio & $5$ (retained input time) & $0.83637$ (predicted) \\
-Time-constant ratio & $8.86227$ (predicted) & $0.6$ (retained input response) \\
-Observed-response inverse & $12.73523$ (predicted) & $0.6$ (retained input response) \\
-\bottomrule
-\end{tabular}
-\end{center}
-Here $\tau_{\mathrm{vitro}}=10$ and $\tau_{\mathrm{vivo}}\approx17.72454$, so global time rescaling multiplies $5$ by about $1.77245$. Inverse mapping instead finds the time when the fitted in vivo response equals $0.6$. Their difference illustrates why a global time scale does not generally align different curve shapes. Compare the two selected candidates' fits and report the chosen pair and method explicitly; the app does not choose between them.
-
-Because the calibration data follow the generating equations exactly, the correctly specified mixed fits have negligible residual-based parameter uncertainty. This is an arithmetic and software example, not evidence of experimental precision, interval coverage or IVIVC transferability. Supplied SD/SEM and future-measurement variability would be separate assumptions, as described next.
-
 \subsubsection{Uncertainty in Approach 2 predictions}
 
 Calibration uncertainty comes from the relevant fitted curves. A source with supplied SD/SEM uses that error scale; a source without supplied errors uses scatter around its fitted curve. Without prediction-input SD/SEM, the prediction responses are treated as fixed. The table below shows how supplying prediction-response uncertainty affects the approximate 95\% intervals before adding optional future measurement variability.
@@ -407,7 +367,7 @@ For time-constant and inverse predictions, the vertical center is the supplied i
 
 Point estimates use the analyzed inputs and fitted parameters. Prediction-input SD/SEM enters the interval calculation without changing the point estimate when the calibration fits are held fixed. Supplying calibration errors can change those fits and therefore the point estimates.
 
-When future variability is selected, vertical bounds combine propagated response uncertainty with independent normal future measurement scatter. They are approximate 95\% prediction intervals for one future in vivo measurement, or for a future mean when SEM is selected. For time-constant and inverse mapping, these future responses accompany the mapped prediction; horizontal mapped-time intervals keep their existing meaning. Reusing source uncertainty explicitly assumes comparable future precision; it does not remove the source's contribution to propagation. Calibration reuse selects the nearest time on the analyzed scale (the earlier time for a tie), holds that SD/SEM fixed during propagation, and uses the endpoint error outside calibration. Downloads and reports record the source, applied errors, and interval status.
+When future variability is selected, vertical bounds combine propagated response uncertainty with independent normal future measurement scatter. They are approximate 95\% prediction intervals for one future in vivo measurement, or for a future mean when SEM is selected. For time-constant and inverse mapping, these future responses accompany the mapped prediction; horizontal mapped-time intervals keep their existing meaning. Reusing source uncertainty assumes comparable future precision and retains the source's contribution to propagation. Calibration reuse takes the error at the analyzed calibration time nearest the predicted in vivo time and uses the endpoint error outside the observed time range. Downloads and reports record the source, applied errors, and interval status; calculation details are in Appendix~\ref{app:uncertainty-calculation}.
 
 \textbf{Prediction ranges and unavailable results.} Interpolation estimates between calibration observations; extrapolation extends a relationship beyond its calibration range. Approach 1 checks the paired-time ranges used for fitting. Approach 2 response-value ratios check the times at which both fitted curves are evaluated, while time-constant scaling checks the input and mapped times. These parametric methods can produce predictions beyond the observed ranges; narrow intervals do not establish that those predictions are reliable.
 
