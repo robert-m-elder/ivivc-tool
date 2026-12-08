@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import ArrayLike
 
+from .future_observations import FutureCVUncertainty
 from .extrapolation import annotate_prediction_domain
 from .fitting import fit_profile
 from .observations import ObservationUncertainty, ResolvedObservationUncertainty
@@ -372,7 +373,7 @@ def predict_in_vivo(
     random_state=12345,
     inverse_interval_policy: str | None = None,
     inverse_min_valid_fraction: float | None = None,
-    future_observation_uncertainty: ObservationUncertainty | ResolvedObservationUncertainty | str | None = None,
+    future_observation_uncertainty: ObservationUncertainty | ResolvedObservationUncertainty | FutureCVUncertainty | str | None = None,
 ) -> ResultBatch[PredictedTrajectory]:
     """Generate central in vivo trajectories from a structured IVIVC analysis.
 
@@ -384,7 +385,10 @@ def predict_in_vivo(
     fixed. Optional future observation SD/SEM on the analyzed response scale
     adds independent measurement variability for Approach 2. Use ``'prediction'``
     to reuse input precision or ``'calibration'`` for nearest-time in vivo
-    calibration precision. Optional inverse settings override the backend
+    calibration precision. ``FutureCVUncertainty`` instead evaluates an original-scale
+    replicate CV and SD floor at each propagated response draw, with optional
+    mean-count conversion and a fixed affine original/analyzed response map.
+    Optional inverse settings override the backend
     conditional/strict policy and success threshold.
 
     Mixed Approach 2 pairs support all three methods. Their outputs carry both

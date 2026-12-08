@@ -2575,12 +2575,13 @@ def extract_plotly_data_for_table(fig):
                 ):
                     columns[f'{label} ({trace_name})'] = [row.get(key) for row in records]
             if any(row.get('future_observation_variability_included') for row in records):
+                dynamic_cv = any('future_cv' in row for row in records)
                 for key, label in (
                     ('future_observation_uncertainty_source', 'Future error source'),
-                    ('future_standard_uncertainty', 'Future SD/SEM on analyzed scale'),
+                    ('future_standard_uncertainty', 'Future SD/SEM at central prediction (analyzed scale)' if dynamic_cv else 'Future SD/SEM on analyzed scale'),
                     ('future_uncertainty_kind', 'Future error type'),
                     ('future_response_kind', 'Future measurement type'),
-                    ('future_replicate_count', 'Source replicate count (metadata)'),
+                    ('future_replicate_count', 'Future independent count (used for SEM)' if dynamic_cv else 'Source replicate count (metadata)'),
                     ('future_calibration_time', 'Matched calibration time'),
                     ('future_lookup_rule', 'Future error lookup rule'),
                     ('future_lookup_extrapolated', 'Future error profile extended'),
@@ -2595,6 +2596,16 @@ def extract_plotly_data_for_table(fig):
                     ('propagated_response_interval_status', 'Propagated response status'),
                 ):
                     columns[f'{label} ({trace_name})'] = [row.get(key) for row in records]
+                if dynamic_cv:
+                    for key, label in (
+                        ('future_cv', 'Future CV (fraction)'),
+                        ('future_minimum_sd_original', 'Future minimum individual SD (original in vivo units)'),
+                        ('future_response_scale', 'Original response scale factor'),
+                        ('future_response_offset', 'Original response offset'),
+                        ('future_standard_uncertainty_reference', 'Displayed future SD/SEM evaluated at'),
+                        ('future_error_profile_fixed', 'Future absolute error held fixed across draws'),
+                    ):
+                        columns[f'{label} ({trace_name})'] = [row.get(key) for row in records]
                 if trace_metadata.get('prediction_output_kind') == 'time':
                     for bound in ('lower', 'upper'):
                         columns[_plot_table_column_label(y_title, trace_name, bound)] = [
@@ -3268,6 +3279,13 @@ def _parameter_prediction_records(trajectory, output_kind):
                 propagated_response_upper_95=finite_value(metadata.get('propagated_value_upper'), index),
                 propagated_response_interval_kind=metadata.get('propagated_value_interval_kind'),
             )
+            model = metadata.get('future_observation_model')
+            if model is not None:
+                row.update(future_cv=model['cv'], future_minimum_sd_original=model['minimum_sd'],
+                           future_response_scale=model['response_scale'],
+                           future_response_offset=model['response_offset'],
+                           future_error_profile_fixed=False,
+                           future_standard_uncertainty_reference='central_prediction')
             previous_status = metadata.get('propagated_value_interval_status')
             row['propagated_response_interval_status'] = (str(previous_status[index])
                                                          if previous_status is not None else 'not generated')

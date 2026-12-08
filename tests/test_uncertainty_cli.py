@@ -148,3 +148,23 @@ def test_cli_cv_options_resolve_and_export_original_cv_counts_and_sem(fast_analy
     np.testing.assert_allclose(json.loads(vitro['entered_standard_uncertainty']), .05 * data.y1)
     np.testing.assert_allclose(json.loads(vitro['standard_uncertainty']), .05 * data.y1 / data.y1[0])
     assert vitro['converted_before_preprocessing'] is True
+
+
+def test_cli_future_cv_mean_exports_counts_floor_and_normalized_error(fast_analysis_config, stub_fit_plots):
+    parsed = cli.build_parser().parse_args([
+        'calibration.csv', '--approach', 'approach2', '--model', 'exponential_normalized',
+        '--metric', 'rmse', '--future-uncertainty-mode', 'cv', '--future-uncertainty-value', '.1',
+        '--future-minimum-sd', '.01', '--future-response-kind', 'mean',
+        '--future-replicate-count', '9', '--independent-errors'])
+    data = frame()
+    collected = []
+    rows = run(data, fast_analysis_config, uncertainty_options=vars(parsed),
+               prediction_frame=pd.DataFrame({'t': [1., 2.], 'y': [.8, .6]}),
+               prediction_rows=collected)
+    assert all('error' not in row for row in rows) and collected
+    for row in collected:
+        assert row['future_cv'] == .1 and row['future_minimum_sd_original'] == .01
+        assert row['future_replicate_count'] == 9 and row['future_error_profile_fixed'] is False
+        assert row['future_response_scale'] == data.y2.iloc[0]
+        response = row.get('predicted_in_vivo_value', row['in_vitro_value'])
+        assert row['future_standard_uncertainty'] == pytest.approx(max(.1 * abs(20 * response), .01) / 20 / 3)

@@ -1,11 +1,13 @@
 """Optional future-response variability, separate from fitted trajectories.
 
 Errors and lookup times use analyzed coordinates. Calibration lookup is fixed at
-the nominal predicted time; no variance model is fitted or sampled.
+the nominal predicted time. Optional future CV is evaluated at each propagated
+response draw; its supplied CV and floor are held fixed, not fitted or sampled.
 """
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -17,8 +19,70 @@ from .observations import (
 from .prediction_inputs import prediction_uncertainty
 
 
+@dataclass(frozen=True)
+class FutureCVUncertainty:
+    """Future replicate CV and SD floor in original in vivo response units.
+
+    The fixed affine map is ``original = response_scale * analyzed + response_offset``.
+    Evaluate the individual SD there, transport it to analyzed units, then divide
+    by sqrt(n) for a future mean. The floor is a maximum, not added variance.
+    """
+    cv: float
+    minimum_sd: float = .001
+    response_kind: str = 'individual'
+    replicate_count: int | None = None
+    response_scale: float = 1.
+    response_offset: float = 0.
+
+    def __post_init__(self):
+        for name in ('cv', 'minimum_sd', 'response_scale', 'response_offset'):
+            value = getattr(self, name)
+            if isinstance(value, (bool, np.bool_)) or not np.isscalar(value):
+                raise ValueError(f'Future CV {name} must be a finite number.')
+            try:
+                value = float(value)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(f'Future CV {name} must be a finite number.') from exc
+            if not np.isfinite(value):
+                raise ValueError(f'Future CV {name} must be finite.')
+            object.__setattr__(self, name, value)
+        if self.cv < 0 or self.minimum_sd < 0 or self.cv == self.minimum_sd == 0:
+            raise ValueError('Future CV and minimum SD must be nonnegative, with at least one positive.')
+        if self.response_scale == 0:
+            raise ValueError('Future CV response_scale must be nonzero.')
+        if self.response_kind not in ('individual', 'mean'):
+            raise ValueError('Future CV response_kind must be individual or mean.')
+        if self.response_kind == 'individual':
+            if self.replicate_count is not None:
+                raise ValueError('A future CV replicate count applies to a mean only.')
+        else:
+            count = self.replicate_count
+            if (isinstance(count, (bool, np.bool_)) or not isinstance(count, (int, np.integer))
+                    or count < 1 or count > np.iinfo(np.int64).max):
+                raise ValueError('Future CV means require a positive integer independent replicate count.')
+            object.__setattr__(self, 'replicate_count', int(count))
+
+    def standard_deviation(self, analyzed_response):
+        """Return analyzed SD/SEM; nonfinite conversions remain nonfinite."""
+        response = np.asarray(analyzed_response, dtype=float)
+        with np.errstate(over='ignore', under='ignore', invalid='ignore', divide='ignore'):
+            original = self.response_scale * response + self.response_offset
+            sigma = np.maximum(self.cv * np.abs(original), self.minimum_sd) / abs(self.response_scale)
+            if self.response_kind == 'mean':
+                sigma = sigma / np.sqrt(float(self.replicate_count))
+        return sigma
+
+    def to_metadata(self):
+        return dict(kind='response_dependent_cv', cv=self.cv, minimum_sd=self.minimum_sd,
+                    response_kind=self.response_kind, replicate_count=self.replicate_count,
+                    response_scale=self.response_scale, response_offset=self.response_offset,
+                    response_scale_definition='original_in_vivo = response_scale * analyzed + response_offset',
+                    minimum_sd_units='original_in_vivo_response',
+                    evaluation='each_propagated_response_draw', normalization_constants_fixed=True)
+
+
 def resolve_future_observation_uncertainty(spec, prediction, in_vivo_time, *,
-                                         calibration_in_vivo=None):
+                                         calibration_in_vivo=None, central_response=None):
     """Resolve supplied errors or reuse prediction/calibration precision.
 
     Calibration ties select the earlier time (then the first original row).
@@ -32,6 +96,25 @@ def resolve_future_observation_uncertainty(spec, prediction, in_vivo_time, *,
     if times.ndim != 1 or len(times) != count:
         raise ValueError('Future-error times must match prediction response rows.')
     lookup = {}
+    if isinstance(spec, FutureCVUncertainty):
+        central = np.asarray(central_response, dtype=float)
+        if central.ndim != 1 or central.shape != times.shape:
+            raise ValueError('Future CV requires central in vivo responses matching prediction rows.')
+        sigma = spec.standard_deviation(central)
+        valid = np.isfinite(times) & np.isfinite(central) & np.isfinite(sigma)
+        record = dict(standard_uncertainty=[float(v) if ok else None for v, ok in zip(sigma, valid)],
+                      response_kind=spec.response_kind,
+                      uncertainty_kind='sem' if spec.response_kind == 'mean' else 'sd',
+                      input_form='response_dependent',
+                      replicate_counts=None if spec.replicate_count is None else [spec.replicate_count] * count,
+                      source='Future in vivo measurement: response-dependent CV', response_units=None)
+        return spec, dict(future_observation_variability_included=True,
+                          future_observation_uncertainty_source='response_dependent_cv',
+                          future_observation_uncertainty=record,
+                          future_observation_errors_independent=True,
+                          future_observation_profile_fixed=False,
+                          future_observation_standard_uncertainty_reference='central_prediction',
+                          future_observation_model=spec.to_metadata())
     if isinstance(spec, str):
         if spec == 'prediction':
             uncertainty = prediction_uncertainty(prediction)
@@ -78,7 +161,7 @@ def resolve_future_observation_uncertainty(spec, prediction, in_vivo_time, *,
         uncertainty = resolve_observation_uncertainty(spec, count)
         source_name = 'supplied'
     else:
-        raise TypeError('Future uncertainty must be supplied/resolved SD/SEM, prediction, calibration, or None.')
+        raise TypeError('Future uncertainty must be supplied/resolved SD/SEM, FutureCVUncertainty, prediction, calibration, or None.')
     record = uncertainty.to_metadata()
     if source_name == 'calibration':
         for index in np.flatnonzero(~np.isfinite(times)):
@@ -120,11 +203,7 @@ def future_response_interval(value_draws, prediction, in_vivo_time, central_resp
     Callers retain unsuccessful mapping entries as NaN. Their requested-draw
     denominator and conditional policy therefore also apply to the response.
     """
-    uncertainty, metadata = resolve_future_observation_uncertainty(
-        future_observation_uncertainty, prediction, in_vivo_time,
-        calibration_in_vivo=calibration_in_vivo,
-    )
-    if uncertainty is None:
+    if future_observation_uncertainty is None:
         return None
     values = np.asarray(value_draws, dtype=float)
     central = np.asarray(central_response, dtype=float)
@@ -132,10 +211,16 @@ def future_response_interval(value_draws, prediction, in_vivo_time, central_resp
         raise ValueError('Future-response centers must match prediction rows.')
     if values.ndim != 2 or values.shape[1] != len(central):
         raise ValueError('Future-response draws must be a sample-by-point matrix.')
+    uncertainty, metadata = resolve_future_observation_uncertainty(
+        future_observation_uncertainty, prediction, in_vivo_time,
+        calibration_in_vivo=calibration_in_vivo, central_response=central,
+    )
+    dynamic = isinstance(uncertainty, FutureCVUncertainty)
+    sigma = uncertainty.standard_deviation(values) if dynamic else uncertainty.sigma
     rng = _future_noise_rng(random_state)
     noise = rng.standard_normal((len(central), len(values))).T
     with np.errstate(over='ignore', invalid='ignore'):
-        combined = values + noise * uncertainty.sigma
+        combined = values + noise * sigma
     supported = np.isfinite(in_vivo_time) & np.isfinite(central)
     combined[:, ~supported] = np.nan
     summary = parameter_interval_summary(
@@ -144,6 +229,8 @@ def future_response_interval(value_draws, prediction, in_vivo_time, central_resp
         min_valid_fraction=min_valid_fraction,
     )
     numerical_failure = np.any(np.isfinite(values) & supported & ~np.isfinite(combined), axis=0)
+    if dynamic:
+        numerical_failure |= supported & ~np.isfinite(uncertainty.standard_deviation(central))
     for key in ('lower', 'upper', 'mean', 'std'):
         summary[key][numerical_failure] = np.nan
     summary['interval_status'][numerical_failure] = 'unavailable (nonfinite future-response draws)'

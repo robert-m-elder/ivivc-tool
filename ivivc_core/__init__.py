@@ -8,7 +8,7 @@ from .api import (
     predict_in_vivo,
 )
 from .fitting import fit_profile
-from .future_observations import resolve_future_observation_uncertainty
+from .future_observations import FutureCVUncertainty, resolve_future_observation_uncertainty
 from .intervals import profile_curve_intervals, profile_parameter_intervals
 from .observations import (
     ObservationUncertainty,
@@ -80,6 +80,7 @@ __all__ = [
     'ModelSpec',
     'NormalizationRecord',
     'ObservationUncertainty',
+    'FutureCVUncertainty',
     'ResolvedObservationUncertainty',
     'ParameterSamples',
     'PreparedIVIVCData',

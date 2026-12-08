@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ivivc_core import ObservationUncertainty
+from ivivc_core import FutureCVUncertainty, ObservationUncertainty
 from utilities.measurement_precision import resolve_measurement_precision
 
 
@@ -47,19 +47,22 @@ def validate_uncertainty_options(options, selected_approaches, selected_scalings
 
 
 def future_uncertainty_from_options(options, preprocessing_metadata=None):
-    """Parse future variability and transport a constant from original in vivo units.
+    """Parse future SD/SEM or CV assumptions in original in vivo response units.
 
     Reused source errors are already on analyzed scales and are resolved by the
     backend at prediction time. A constant follows the fixed in vivo calibration
     normalization references once, independently of the prediction-input scale.
+    CV retains the inverse response map to evaluate each propagated draw.
     """
     mode = options.get('future_uncertainty_mode', 'none') or 'none'
     if mode == 'none':
         return None, None
     if mode in ('prediction', 'calibration'):
         return mode, {'mode': mode}
+    if mode == 'cv':
+        return _future_cv_from_options(options, preprocessing_metadata)
     if mode != 'constant':
-        raise ValueError('Future uncertainty: choose none, constant, prediction, or calibration.')
+        raise ValueError('Future uncertainty: choose none, constant, cv, prediction, or calibration.')
     kind = options.get('future_response_kind', 'individual')
     if kind not in ('individual', 'mean'):
         raise ValueError('Future uncertainty: choose individual measurements (SD) or reported means (SEM).')
@@ -103,6 +106,57 @@ def future_uncertainty_from_options(options, preprocessing_metadata=None):
         'analyzed_standard_uncertainty': analyzed,
         'normalization_constants_fixed': True,
     }
+
+
+def _future_cv_from_options(options, preprocessing_metadata):
+    """Keep CV in original units and supply the inverse fixed affine response map."""
+    metadata = preprocessing_metadata or {}
+    if 'log_y' in metadata.get('applied_scalings', ()):
+        raise ValueError('Log10 response scaling cannot be used with future CV.')
+    scale, offset = 1., 0.
+    with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+        for record in metadata.get('normalization_records', ()):
+            if record.get('dataset') != 'in_vivo' or not record.get('applied', True):
+                continue
+            operation = record['operation']
+            if operation == 'one_minus':
+                offset += scale
+                scale = -scale
+            elif operation == 'initial_value':
+                reference = record.get('reference')
+                if reference is None or not np.isfinite(reference) or reference == 0:
+                    raise ValueError('Future CV requires a finite nonzero in vivo normalization reference.')
+                scale *= reference
+            elif operation == 'min_max':
+                minimum, maximum = record.get('minimum'), record.get('maximum')
+                if (minimum is None or maximum is None or not np.isfinite([minimum, maximum]).all()
+                        or not maximum > minimum):
+                    raise ValueError('Future CV requires valid in vivo min-max references.')
+                offset += scale * minimum
+                scale *= maximum - minimum
+            else:
+                raise ValueError('This normalization is unavailable with future CV.')
+    kind = options.get('future_response_kind', 'individual')
+    count = None
+    if kind == 'mean':
+        entered = options.get('future_replicate_count', '')
+        if isinstance(entered, (bool, np.bool_)):
+            raise ValueError('Future CV means require a positive integer independent count.')
+        try:
+            # Preserve integer strings exactly; accept equivalent numeric forms such as 9.0.
+            text = str(entered).strip()
+            count = int(text) if text.lstrip('+-').isdigit() else float(entered)
+            if (count < 1 or count > np.iinfo(np.int64).max
+                    or not np.isfinite(count) or count != int(count)):
+                raise ValueError('Invalid independent count.')
+            count = int(count)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError('Future CV means require a positive integer independent count.') from exc
+    spec = FutureCVUncertainty(
+        options.get('future_uncertainty_value', ''),
+        minimum_sd=options.get('future_minimum_sd', .001), response_kind=kind,
+        replicate_count=count, response_scale=scale, response_offset=offset)
+    return spec, dict(mode='cv', **spec.to_metadata())
 
 
 def _column(frame, name, label):

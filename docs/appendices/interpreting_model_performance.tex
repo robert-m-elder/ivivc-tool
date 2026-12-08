@@ -265,6 +265,14 @@ For fitted curves and parametric predictions, the app samples complete parameter
 
 Sampled bounds enclose the middle 95\% of calculated values at each position. They are marginal, pointwise intervals, not a simultaneous whole-curve band or joint time-response region. Without future variability, time-constant and inverse response-axis bounds come directly from the supplied normal input error model. Selecting future variability adds independent normal future measurement noise to the propagated response draws; inverse future-response bounds use the same successful mappings as the time bounds. See Section~\ref{sec:uncertainty} for the display legend and method-specific interpretation.
 
+For future CV, let $y^{(s)}$ be the propagated response in one parameter/input draw, expressed in original in vivo calibration response units using the inverse fixed normalization. For an individual future observation, the app uses
+\[
+ \sigma_{\mathrm{ind}}^{(s)} = \max\!\left(c\,|y^{(s)}|,\,\sigma_{\min}\right),
+\]
+where $c$ is the supplied CV fraction and $\sigma_{\min}$ is the individual SD floor. For a future mean of $n$ independent units, it uses $\sigma_{\mathrm{ind}}^{(s)}/\sqrt{n}$. The app transports that SD/SEM to analyzed units and adds independent normal noise to the same propagated response draw. The CV and floor are held fixed, but absolute errors vary among draws. The table's SD/SEM is evaluated at the central prediction only; it is not the error used for every draw. The floor is a maximum, not variance added in quadrature. Either CV or the floor may be zero, but not both. A zero floor permits zero scatter at a zero response.
+
+The original-response calculation matters when preprocessing changes the zero, such as min--max normalization or response reversal. The CV is not multiplied directly by the transformed response. Normalization references remain fixed. Uncertainty in the CV, floor, and future count is not included; negative simulated responses are not clipped, and the error model is not lognormal. These are conditional model assumptions rather than evidence of future measurement precision.
+
 When future variability reuses in vivo calibration errors, the app chooses the calibration time nearest the nominal predicted in vivo time on the analyzed scale. A tie uses the earlier time. That observation's SD/SEM stays fixed during propagation, and endpoint errors are used outside the calibration time range.
 
 The current browser and CLI conventions use seed 12345 for these calculations, separately from CV and initialization seeds:

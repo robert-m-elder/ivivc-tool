@@ -30,7 +30,9 @@ function fixture() {
     const options = {prediction: {}, calibration: {}};
     future.querySelector = selector => options[selector.includes('prediction') ? 'prediction' : 'calibration'];
     const futureRows = [row('kind', [control('future_response_kind', 'individual')]),
-        row('constant', [control('future_uncertainty_value')])];
+        row('value', [control('future_uncertainty_value')]),
+        row('minimum', [control('future_minimum_sd', '.001')]),
+        row('count', [control('future_replicate_count')])];
     elements['future-uncertainty-group'] = {querySelectorAll: () => futureRows};
     control('uncertainty_independence_confirmed');
     elements['uncertainty-independence-row'] = {hidden: false};
@@ -66,7 +68,8 @@ check('future constant alone requires confirmation and both constant controls', 
     h.elements.future_uncertainty_mode.value = 'constant';
     h.elements.future_uncertainty_value.value = '.03';
     h.update();
-    assert.ok(h.futureRows.every(item => !item.hidden));
+    assert.ok(h.futureRows.slice(0, 2).every(item => !item.hidden));
+    assert.ok(h.futureRows.slice(2).every(item => item.hidden));
     assert.equal(h.elements.future_uncertainty_value.required, true);
     assert.equal(h.elements.future_response_kind.disabled, false);
     assert.equal(h.elements.uncertainty_independence_confirmed.required, true);
@@ -152,6 +155,47 @@ check('mean CV requires counts and keeps entered values across interpretation ch
     h.update();
     assert.equal(h.elements.in_vitro_replicate_value.value, '4');
     assert.equal(h.elements.in_vitro_replicate_value.disabled, false);
+});
+check('future CV requires a floor and mean count but retains inactive values', h => {
+    h.elements.future_uncertainty_mode.value = 'cv';
+    h.elements.future_uncertainty_value.value = '.1';
+    h.update();
+    assert.equal(h.elements.future_minimum_sd.disabled, false);
+    assert.equal(h.elements.future_minimum_sd.required, true);
+    assert.equal(h.elements.future_replicate_count.disabled, true);
+    h.elements.future_response_kind.value = 'mean';
+    h.update();
+    assert.equal(h.elements.future_replicate_count.required, true);
+    h.elements.future_replicate_count.value = '9';
+    h.elements.future_uncertainty_mode.value = 'constant';
+    h.update();
+    assert.equal(h.elements.future_minimum_sd.disabled, true);
+    assert.equal(h.elements.future_replicate_count.disabled, true);
+    h.elements.future_uncertainty_mode.value = 'cv';
+    h.update();
+    assert.equal(h.elements.future_replicate_count.value, '9');
+    assert.equal(h.elements.future_uncertainty_value.value, '.1');
+});
+check('future CV validates nonnegative inputs and positive integer mean counts', h => {
+    h.elements.future_uncertainty_mode.value = 'cv';
+    h.elements.future_response_kind.value = 'mean';
+    h.elements.future_uncertainty_value.value = '-.1';
+    h.elements.future_replicate_count.value = '2.5';
+    h.update();
+    assert.notEqual(h.elements.future_uncertainty_value.message, '');
+    assert.notEqual(h.elements.future_replicate_count.message, '');
+    h.elements.future_uncertainty_value.value = '0';
+    h.elements.future_replicate_count.value = '4';
+    h.update();
+    assert.equal(h.elements.future_uncertainty_value.message, '');
+    assert.equal(h.elements.future_replicate_count.message, '');
+    h.elements.future_minimum_sd.value = '0';
+    h.update();
+    assert.notEqual(h.elements.future_uncertainty_value.message, '');
+    h.elements.future_uncertainty_mode.value = 'none';
+    h.update();
+    assert.equal(h.elements.future_uncertainty_value.message, '');
+    assert.equal(h.elements.future_replicate_count.disabled, true);
 });
 check('submit refresh opens uncertainty details when future inputs are active', h => {
     h.elements.future_uncertainty_mode.value = 'constant';

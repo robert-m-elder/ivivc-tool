@@ -186,30 +186,40 @@
                 <fieldset class="option-group" id="future-uncertainty-group" aria-describedby="future-uncertainty-help">
                     <legend>Future in vivo measurement variability</legend>
                     <p id="future-uncertainty-help">Optional variability for an additional future in vivo observation or mean, separate from calibration and prediction-input uncertainty. Use original in vivo response units.</p>
+                    {% set future_supplied = future_mode in ['constant', 'cv'] %}
                     <div class="uncertainty-fields">
                     <div class="form-group">
-                        <label for="future_uncertainty_mode">SD/SEM source</label>
+                        <label for="future_uncertainty_mode">Variability source</label>
                         <select id="future_uncertainty_mode" name="future_uncertainty_mode">
-                            {% for value, text in [('none', 'Not supplied'), ('constant', 'Constant SD or SEM'), ('prediction', 'Same as prediction inputs'), ('calibration', 'Nearest in vivo calibration time')] %}
+                            {% for value, text in [('none', 'Not supplied'), ('constant', 'Constant SD or SEM'), ('cv', 'Relative SD (CV)'), ('prediction', 'Same as prediction inputs'), ('calibration', 'Nearest in vivo calibration time')] %}
                             <option value="{{ value }}"{% if future_mode == value %} selected{% endif %}{% if (value == 'prediction' and request.form.get('prediction_uncertainty_mode', 'none') == 'none') or (value == 'calibration' and request.form.get('in_vivo_uncertainty_mode', 'none') == 'none') %} disabled{% endif %}>{{ text }}</option>
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="form-group" data-future-field{% if future_mode != 'constant' %} hidden{% endif %}>
-                        <label for="future_response_kind">Response and uncertainty</label>
-                        <select id="future_response_kind" name="future_response_kind"{% if future_mode != 'constant' %} disabled{% endif %}>
-                            <option value="individual"{% if future_kind == 'individual' %} selected{% endif %}>Individual observations (SD)</option>
-                            <option value="mean"{% if future_kind == 'mean' %} selected{% endif %}>Future means (SEM)</option>
+                    <div class="form-group" data-future-field="kind"{% if not future_supplied %} hidden{% endif %}>
+                        <label for="future_response_kind">Future response type</label>
+                        <select id="future_response_kind" name="future_response_kind"{% if not future_supplied %} disabled{% endif %}>
+                            <option value="individual"{% if future_kind == 'individual' %} selected{% endif %}>Individual measurement</option>
+                            <option value="mean"{% if future_kind == 'mean' %} selected{% endif %}>Future mean</option>
                         </select>
                     </div>
-                    <div class="form-group" data-future-field{% if future_mode != 'constant' %} hidden{% endif %}>
-                        <label for="future_uncertainty_value">Absolute SD/SEM</label>
-                        <input type="number" step="any" min="0" id="future_uncertainty_value" name="future_uncertainty_value" value="{{ request.form.get('future_uncertainty_value', '') }}"{% if future_mode != 'constant' %} disabled{% endif %}>
+                    <div class="form-group" data-future-field="value"{% if not future_supplied %} hidden{% endif %}>
+                        <label id="future-uncertainty-value-label" for="future_uncertainty_value">{% if future_mode == 'cv' %}CV (fraction){% else %}Absolute SD/SEM{% endif %}</label>
+                        <input type="number" step="any" min="0" id="future_uncertainty_value" name="future_uncertainty_value" value="{{ request.form.get('future_uncertainty_value', '') }}"{% if not future_supplied %} disabled{% endif %}>
+                    </div>
+                    <div class="form-group" data-future-field="minimum"{% if future_mode != 'cv' %} hidden{% endif %}>
+                        <label for="future_minimum_sd">Minimum individual SD</label>
+                        <input type="number" step="any" min="0" id="future_minimum_sd" name="future_minimum_sd" value="{{ request.form.get('future_minimum_sd', '0.001') }}" aria-describedby="future-cv-help"{% if future_mode != 'cv' %} disabled{% endif %}>
+                    </div>
+                    <div class="form-group" data-future-field="count"{% if future_mode != 'cv' or future_kind != 'mean' %} hidden{% endif %}>
+                        <label for="future_replicate_count">Independent count per mean</label>
+                        <input type="number" step="1" min="1" id="future_replicate_count" name="future_replicate_count" value="{{ request.form.get('future_replicate_count', '') }}" aria-describedby="future-cv-help"{% if future_mode != 'cv' or future_kind != 'mean' %} disabled{% endif %}>
                     </div>
                     </div>
                     <details class="uncertainty-help">
                         <summary>How future variability is specified</summary>
-                        <p>The app applies the in vivo calibration normalization once. Supply SEM directly for a future mean. Reuse assumes comparable future measurements and retains the source's SD/SEM interpretation. Calibration reuse selects the nearest analyzed in vivo time and extends the endpoint uncertainty outside calibration.</p>
+                        <p>Absolute SD/SEM uses original in vivo calibration response units and follows that dataset's fixed normalization. Supply SEM directly for a future mean. Reuse retains the source's SD/SEM interpretation without adjusting its count. Calibration reuse selects the nearest analyzed in vivo time and extends the endpoint uncertainty outside calibration.</p>
+                        <p id="future-cv-help">CV is replicate SD divided by the expected response magnitude; enter a fraction (0.1 means 10%). For each sampled prediction, individual SD = max(CV × |predicted response|, minimum SD), evaluated in original in vivo response units before transporting the error to the analyzed scale. The minimum SD is a floor, not an added error; check its units and value (default 0.001). For a future mean, the app divides this SD by √n using the independent count entered here, not a calibration count. CV and its floor are fixed assumptions; their estimation uncertainty is not included. Independent normal future errors may produce negative simulated responses; no clipping or lognormal error model is applied.</p>
                     </details>
                 </fieldset>
                 <label class="stacked-option-label" id="uncertainty-independence-row">

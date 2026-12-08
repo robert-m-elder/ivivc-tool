@@ -282,7 +282,7 @@ def build_uncertainty_sections(context):
     sections.append(_paragraph('Measurement errors at the entered rows are assumed independent within and across times; '
                                'prediction measurements are assumed independent of calibration measurements. ' + confirmation))
     if future_active:
-        source = {'constant': 'User-specified constant', 'prediction': 'Prediction-input uncertainty',
+        source = {'constant': 'User-specified constant', 'cv': 'Response-dependent replicate CV', 'prediction': 'Prediction-input uncertainty',
                   'calibration': 'Nearest-time in vivo calibration uncertainty'}.get(future['mode'], future['mode'])
         settings = [['Source', source]]
         if future['mode'] == 'constant':
@@ -290,6 +290,13 @@ def build_uncertainty_sections(context):
             settings.extend([['Interpretation', kind],
                              ['Entered uncertainty (original in vivo response units)', future.get('entered_standard_uncertainty')],
                              ['Analyzed uncertainty', future.get('analyzed_standard_uncertainty')]])
+        if future['mode'] == 'cv':
+            settings.extend([['Replicate CV (fraction)', future['cv']],
+                             ['Minimum individual SD (original in vivo units)', future['minimum_sd']],
+                             ['Future response type', future['response_kind']],
+                             ['Independent count used for future SEM', future.get('replicate_count')],
+                             ['Original response = scale × analyzed + offset',
+                              f"{future['response_scale']} × analyzed + {future['response_offset']}"]])
         sections.append(_table('Future measurement variability', ['Setting', 'Value'], settings,
                                precise_columns=(1,)))
         sections.append(_paragraph('Future in vivo measurement errors are assumed independent of the calibration and prediction-input errors. '
@@ -390,10 +397,14 @@ def _future_prediction_sections(method, records):
                            + ', conditional on the fitted relationship and specified variability assumptions. '
                            'For time-scaling and inverse methods, the future response accompanies the mapped prediction; '
                            'the curve is not reevaluated at a fixed nominal time.')]
-    headers = ['Row', 'Source', 'Future uncertainty (analyzed scale)', 'SD or SEM', 'Future response type']
+    cv = any('future_cv' in row for row in rows)
+    error_header = 'SD/SEM at central prediction (analyzed scale)' if cv else 'Future uncertainty (analyzed scale)'
+    headers = ['Row', 'Source', error_header, 'SD or SEM', 'Future response type']
     counts = any(row.get('future_replicate_count') is not None for row in rows)
     if counts:
-        headers.append('Source replicate count (metadata)')
+        headers.append('Independent count (used for future SEM)' if cv else 'Source replicate count (metadata)')
+    if cv:
+        headers.extend(['CV (fraction)', 'Minimum individual SD (original units)'])
     calibration = any(row.get('future_observation_uncertainty_source') == 'calibration' for row in rows)
     if calibration:
         headers.extend(['Matched calibration time', 'Endpoint error reused'])
@@ -403,10 +414,12 @@ def _future_prediction_sections(method, records):
             continue
         source = row.get('future_observation_uncertainty_source')
         values = [index + 1, {'supplied': 'User-specified', 'prediction': 'Prediction input',
-                             'calibration': 'In vivo calibration'}.get(source, source), row.get('future_standard_uncertainty'),
+                             'calibration': 'In vivo calibration', 'response_dependent_cv': 'Response-dependent CV'}.get(source, source), row.get('future_standard_uncertainty'),
                   str(row.get('future_uncertainty_kind', '')).upper(), row.get('future_response_kind')]
         if counts:
             values.append(row.get('future_replicate_count'))
+        if cv:
+            values.extend([row.get('future_cv'), row.get('future_minimum_sd_original')])
         if calibration:
             values.extend([row.get('future_calibration_time'), bool(row.get('future_lookup_extrapolated'))])
         assumptions.append(values)
@@ -420,8 +433,13 @@ def _future_prediction_sections(method, records):
         propagated.append([index + 1, row.get('propagated_response_lower_95'), row.get('propagated_response_upper_95'),
                            str(interpretation).replace('_', ' ') if interpretation is not None else None,
                            row.get('propagated_response_interval_status')])
+    precise_columns = (2,)
+    if cv:
+        precise_columns += (5 + int(counts), 6 + int(counts))
+    elif calibration:
+        precise_columns += (len(headers) - 2,)
     sections.append(_table('Future measurement assumptions', headers, assumptions,
-                           precise_columns=(2, len(headers) - 2) if calibration else (2,)))
+                           precise_columns=precise_columns))
     sections.append(_table('Future response prediction intervals',
                            ['Row', 'Response lower 95%', 'Response upper 95%', 'Status', 'Usable draws', 'Requested draws'],
                            intervals, precise_columns=(1, 2)))
@@ -429,6 +447,11 @@ def _future_prediction_sections(method, records):
                            ['Row', 'Response lower 95%', 'Response upper 95%', 'Interpretation', 'Status'], propagated,
                            'Calculated response bounds before adding independent future measurement error. Fixed responses may have no separately calculated bounds.',
                            precise_columns=(1, 2)))
+    if cv:
+        sections.append(_paragraph('Future replicate SD is max(CV × |predicted response|, minimum SD), evaluated for each propagated response draw in original in vivo units and transported to analyzed units with fixed normalization references. '
+                                   'For a future mean it is divided by √n once, using the specified future independent count. The floor is not added in quadrature. '
+                                   'The displayed SD/SEM is evaluated at the central prediction only; propagation uses a different error for each draw. CV and floor estimation uncertainty is excluded. '
+                                   'Independent normal future errors are not clipped at zero and do not imply a lognormal model.'))
     if calibration:
         sections.append(_paragraph('The nearest calibration in vivo error is selected on the analyzed time scale at each nominal predicted time and held fixed during propagation. '
                                    'Equal-distance ties use the earlier time. Outside calibration, the nearest endpoint error is reused as an explicit assumption.'))

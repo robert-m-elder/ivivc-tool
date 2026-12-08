@@ -55,7 +55,7 @@ A compact synthetic example with different model shapes, variants and parameter 
 - **Fitting dataset:** required time/response columns in the first four positions.
 - **Prediction dataset:** optional in vitro time and response in the first two positions.
 - **Approaches/models:** mathematical methods and candidate functions or explicit Approach 2 pairs to evaluate.
-- **Measurement uncertainty:** optional SD/SEM or fractional CV, supplied as a constant or named column for Approach 2; replicate SD/CV for means is converted to SEM using independent counts.
+- **Measurement uncertainty:** optional absolute SD/SEM, supplied as a constant or named column for Approach 2.
 - **Preprocessing:** optional normalization, scaling, and interpolation settings.
 - **Metrics:** goodness-of-fit and model-comparison metrics.
 - **Analysis parameters:** cross-validation and grid-search settings, and optional advanced analysis plots.

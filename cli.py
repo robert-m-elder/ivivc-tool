@@ -193,8 +193,8 @@ def _prediction_rows(data, frame, results, approach, model, base, *, interpolati
         prediction_data = prediction_data.in_vitro
     future_options, future_record = {}, None
     if (options.get('future_uncertainty_mode', 'none') or 'none') != 'none':
-        if options.get('future_uncertainty_mode') == 'constant' and normalizations and calibration_preprocessing_metadata is None:
-            raise ValueError('Future SD/SEM requires the in vivo calibration normalization references.')
+        if options.get('future_uncertainty_mode') in ('constant', 'cv') and normalizations and calibration_preprocessing_metadata is None:
+            raise ValueError('Future SD/SEM or CV requires the in vivo calibration normalization references.')
         future, future_record = future_uncertainty_from_options(options, calibration_preprocessing_metadata)
         future_options['future_observation_uncertainty'] = future
     predictions = process_predictions(data, prediction_data, results, [approach],
@@ -446,12 +446,16 @@ def build_parser():
                             help='Count source for means. Defaults to column when replicate-column is supplied, otherwise none.')
         parser.add_argument(f'--{flag}-replicate-value', type=int,
                             help='Positive independent count used with replicate-source constant.')
-    parser.add_argument('--future-uncertainty-mode', choices=['none', 'constant', 'prediction', 'calibration'], default='none',
-                        help='Future in vivo variability: none, a constant, prediction-input precision, or nearest calibration in vivo precision.')
+    parser.add_argument('--future-uncertainty-mode', choices=['none', 'constant', 'cv', 'prediction', 'calibration'], default='none',
+                        help='Future in vivo variability: none, constant SD/SEM, response-dependent CV, prediction-input precision, or nearest calibration in vivo precision.')
     parser.add_argument('--future-uncertainty-value', type=float,
-                        help='Positive future SD/SEM in original in vivo calibration response units; used with constant mode.')
+                        help='Future SD/SEM in original in vivo units (constant mode), or replicate CV as a fraction (cv mode; 0.1 means 10%).')
     parser.add_argument('--future-response-kind', choices=['individual', 'mean'], default='individual',
-                        help='Future constant describes individual measurements (SD) or reported means (SEM). Reuse modes inherit the source interpretation.')
+                        help='Future individual or mean response. Constant mean input is SEM; CV mean input requires an independent count. Reuse inherits source interpretation.')
+    parser.add_argument('--future-minimum-sd', type=float, default=.001,
+                        help='CV-mode individual SD floor in original in vivo units (default 0.001); max(CV*abs(response), floor), not added variance.')
+    parser.add_argument('--future-replicate-count', type=int,
+                        help='CV-mode independent count per future mean; SD is divided by sqrt(n) once. Unused for constant/reuse modes.')
     parser.add_argument('--independent-errors', action='store_true',
                         dest='uncertainty_independence_confirmed',
                         help='Confirm independent errors across original rows/times, independent prediction and calibration measurements, and independent future measurements.')

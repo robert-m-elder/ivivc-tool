@@ -103,3 +103,28 @@ def test_prediction_adapter_reuses_calibration_precision_for_all_methods(monkeyp
                 if key in off[mode][index]:
                     assert row[key] == off[mode][index][key]
     json.dumps(payload['prediction_tables'], allow_nan=False)
+
+
+@pytest.mark.parametrize('method,mode', METHODS)
+def test_future_cv_records_and_shared_report_keep_assumptions_and_bounds(method, mode):
+    from ivivc_core import FutureCVUncertainty
+    from utilities.report_content import _future_prediction_sections
+    spec = FutureCVUncertainty(.1, minimum_sd=.01, response_kind='mean', replicate_count=9,
+                               response_scale=-90., response_offset=100.)
+    result = _predict(method, _course(sigma=None), future_observation_uncertainty=spec)
+    rows = engine._parameter_prediction_records(result, 'value' if method == 'ratio' else 'time')
+    for row, center in zip(rows, result.in_vivo_value):
+        assert row['future_cv'] == .1 and row['future_minimum_sd_original'] == .01
+        assert row['future_replicate_count'] == 9
+        assert row['future_error_profile_fixed'] is False
+        assert row['future_response_scale'] == -90. and row['future_response_offset'] == 100.
+        assert row['future_standard_uncertainty'] == spec.standard_deviation(center)
+    sections = _future_prediction_sections(mode, rows)
+    assumptions = next(section for section in sections if section.get('title') == 'Future measurement assumptions')
+    for row, record in zip(assumptions['rows'][1:], rows):
+        np.testing.assert_allclose([float(row[2]), float(row[5]), float(row[6]), float(row[7])],
+                                   [record['future_standard_uncertainty'], 9, .1, .01])
+    intervals = next(section for section in sections if section.get('title') == 'Future response prediction intervals')
+    np.testing.assert_allclose([[float(row[1]), float(row[2])] for row in intervals['rows'][1:]],
+                               np.column_stack([result.value_lower, result.value_upper]))
+    json.dumps(sections, allow_nan=False)

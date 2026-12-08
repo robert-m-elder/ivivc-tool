@@ -56,18 +56,40 @@
                     document.getElementById(prefix + '_uncertainty_mode').value === 'none';
             });
             var constant = future.value === 'constant';
+            var cv = future.value === 'cv';
+            var kind = document.getElementById('future_response_kind');
+            var mean = kind.value === 'mean';
             document.getElementById('future-uncertainty-group').querySelectorAll('[data-future-field]').forEach(function (row) {
-                row.hidden = !constant;
+                var field = row.getAttribute('data-future-field');
+                var enabled = field === 'minimum' ? cv : field === 'count' ? cv && mean : constant || cv;
+                row.hidden = !enabled;
                 row.querySelectorAll('input, select').forEach(function (control) {
-                    control.disabled = !constant;
-                    control.required = constant;
+                    control.disabled = !enabled;
+                    control.required = enabled;
                     control.setCustomValidity('');
                 });
             });
+            var label = document.getElementById('future-uncertainty-value-label');
+            if (label) label.textContent = cv ? (mean ? 'Replicate CV (fraction)' : 'CV (fraction)') : (mean ? 'Absolute SEM' : 'Absolute SD');
             var futureValue = document.getElementById('future_uncertainty_value');
             if (constant && futureValue.value !== '' &&
                     (!Number.isFinite(Number(futureValue.value)) || Number(futureValue.value) <= 0)) {
                 futureValue.setCustomValidity('Enter a finite future SD or SEM greater than zero.');
+            }
+            if (cv) {
+                var floor = document.getElementById('future_minimum_sd');
+                [futureValue, floor].forEach(function (control) {
+                    if (control.value !== '' && (!Number.isFinite(Number(control.value)) || Number(control.value) < 0)) {
+                        control.setCustomValidity('Enter a finite, nonnegative CV or minimum SD.');
+                    }
+                });
+                if (futureValue.value !== '' && floor.value !== '' && Number(futureValue.value) === 0 && Number(floor.value) === 0) {
+                    futureValue.setCustomValidity('At least one of CV and minimum SD must be positive.');
+                }
+                var count = document.getElementById('future_replicate_count');
+                if (mean && count.value !== '' && (!Number.isSafeInteger(Number(count.value)) || Number(count.value) < 1)) {
+                    count.setCustomValidity('Enter a positive integer independent count per future mean.');
+                }
             }
             if (future.value !== 'none') active.push(future);
         }
