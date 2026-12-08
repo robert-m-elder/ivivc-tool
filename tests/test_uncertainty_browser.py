@@ -68,7 +68,7 @@ class BrowserUncertaintyTests(unittest.TestCase):
             self.assertIn(f'name="{source}_uncertainty_mode"', page)
             self.assertIn(f'name="{source}_uncertainty_column"', page)
             self.assertIn(f'name="{source}_response_kind"', page)
-        self.assertIn('convert SD to SEM before entry', page)
+        self.assertIn('value="mean_cv"', page)
         self.assertIn('uncertainty_independence_confirmed', page)
 
     def test_constant_sem_reaches_the_typed_profile_and_the_report(self):
@@ -91,6 +91,22 @@ class BrowserUncertaintyTests(unittest.TestCase):
         self.assertTrue(any('future-observation variability' in paragraph and 'excluded' in paragraph
                             for paragraph in paragraphs),
                         'The report must explicitly exclude future-observation variability.')
+
+    def test_cv_with_independent_counts_converts_once_before_fitting(self):
+        with patch.object(self.module, 'process_data', wraps=self.module.process_data) as fit:
+            response = self.post(in_vitro_response_kind='mean_cv',
+                                 in_vitro_uncertainty_value='0.1',
+                                 in_vitro_replicate_source='constant', in_vitro_replicate_value='4')
+        self.assertEqual(response.status_code, 200)
+        course = fit.call_args.args[0].in_vitro
+        np.testing.assert_allclose(course.observation_uncertainty.sigma, .1 * np.abs(course.value) / 2.)
+        np.testing.assert_array_equal(course.observation_uncertainty.replicate_counts, [4] * 6)
+        parser = ReportJSON()
+        parser.feed(response.get_data(as_text=True))
+        reports = json.loads(''.join(parser.fragments))
+        for sections in reports.values():
+            table = next(s for s in sections if s.get('title') == 'In vitro calibration uncertainty values')
+            np.testing.assert_allclose([float(v) for v in table['rows'][1][1:5]], [.1, .05, .05, 4])
 
     def test_error_and_count_columns_are_metadata_aligned_with_the_fitting_rows(self):
         with patch.object(self.module, 'process_data', wraps=self.module.process_data) as fit:

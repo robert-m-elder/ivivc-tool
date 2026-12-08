@@ -21,8 +21,10 @@ function fixture() {
         const rows = [row('kind', [control(prefix + '_response_kind', 'individual')]),
             row('constant', [control(prefix + '_uncertainty_value')]),
             row('column', [control(prefix + '_uncertainty_column')]),
+            row('count_source', [control(prefix + '_replicate_source', 'none')]),
+            row('count_value', [control(prefix + '_replicate_value')]),
             row('counts', [control(prefix + '_replicate_column')])];
-        groups.push({getAttribute: () => prefix, querySelectorAll: () => rows});
+        groups.push({getAttribute: () => prefix, querySelectorAll: () => rows, querySelector: () => null});
     }
     const future = control('future_uncertainty_mode', 'none');
     const options = {prediction: {}, calibration: {}};
@@ -125,12 +127,31 @@ check('turning future variability off clears stale validity', h => {
 check('existing column and mean controls remain active without future variability', h => {
     h.elements.prediction_uncertainty_mode.value = 'column';
     h.elements.prediction_response_kind.value = 'mean';
+    h.elements.prediction_replicate_source.value = 'column';
     h.update();
     assert.equal(h.elements.prediction_uncertainty_column.required, true);
     assert.equal(h.elements.prediction_replicate_column.disabled, false);
-    assert.equal(h.elements.prediction_replicate_column.required, false);
+    assert.equal(h.elements.prediction_replicate_column.required, true);
     assert.equal(h.elements.uncertainty_independence_confirmed.required, true);
     assert.equal(h.elements.future_uncertainty_mode.message, '');
+});
+check('mean CV requires counts and keeps entered values across interpretation changes', h => {
+    h.elements.in_vitro_uncertainty_mode.value = 'constant';
+    h.elements.in_vitro_response_kind.value = 'mean_cv';
+    h.elements.in_vitro_uncertainty_value.value = '.1';
+    h.update();
+    assert.equal(h.elements.in_vitro_replicate_source.value, 'constant');
+    assert.equal(h.elements.in_vitro_replicate_value.required, true);
+    assert.equal(h.elements.in_vitro_replicate_column.disabled, true);
+    h.elements.in_vitro_replicate_value.value = '4';
+    h.elements.in_vitro_response_kind.value = 'individual_cv';
+    h.update();
+    assert.equal(h.elements.in_vitro_replicate_value.disabled, true);
+    assert.equal(h.elements.in_vitro_uncertainty_value.value, '.1');
+    h.elements.in_vitro_response_kind.value = 'mean_sd';
+    h.update();
+    assert.equal(h.elements.in_vitro_replicate_value.value, '4');
+    assert.equal(h.elements.in_vitro_replicate_value.disabled, false);
 });
 check('submit refresh opens uncertainty details when future inputs are active', h => {
     h.elements.future_uncertainty_mode.value = 'constant';

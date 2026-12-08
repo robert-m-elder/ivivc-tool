@@ -129,3 +129,22 @@ def test_cli_prediction_failure_preserves_completed_fit_summaries(fast_analysis_
 def test_cli_json_columns_preserve_missing_values_as_null():
     value = json.loads(cli._json_values({'sigma': np.array([0.1, np.nan]), 'count': np.int64(4)}))
     assert value == {'sigma': [0.1, None], 'count': 4}
+
+
+def test_cli_cv_options_resolve_and_export_original_cv_counts_and_sem(fast_analysis_config, stub_fit_plots):
+    parsed = cli.build_parser().parse_args([
+        'calibration.csv', '--approach', 'approach2', '--model', 'exponential_normalized',
+        '--metric', 'rmse', '--in-vitro-uncertainty-mode', 'constant',
+        '--in-vitro-uncertainty-value', '.1', '--in-vitro-response-kind', 'mean_cv',
+        '--in-vitro-replicate-source', 'constant', '--in-vitro-replicate-value', '4',
+        '--independent-errors'])
+    data = frame()
+    rows = run(data, fast_analysis_config, uncertainty_options=vars(parsed))
+    assert all('error' not in row for row in rows)
+    vitro = rows[0]
+    assert vitro['entered_uncertainty_kind'] == 'cv'
+    assert vitro['replicate_value'] == 4
+    np.testing.assert_allclose(json.loads(vitro['entered_uncertainty']), [.1] * 6)
+    np.testing.assert_allclose(json.loads(vitro['entered_standard_uncertainty']), .05 * data.y1)
+    np.testing.assert_allclose(json.loads(vitro['standard_uncertainty']), .05 * data.y1 / data.y1[0])
+    assert vitro['converted_before_preprocessing'] is True

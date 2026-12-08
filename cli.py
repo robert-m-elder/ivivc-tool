@@ -162,6 +162,13 @@ def _uncertainty_columns(raw, analyzed, preprocessing_metadata=None):
             'independent_errors_confirmed': True,
             'normalization_constants_fixed': True,
         })
+        if raw and raw.get('entered_uncertainty_kind'):
+            row.update(entered_uncertainty_kind=raw['entered_uncertainty_kind'],
+                       entered_uncertainty=_json_values(raw['entered_uncertainty']),
+                       uncertainty_interpretation=raw['input_interpretation'],
+                       replicate_source=raw.get('replicate_source'),
+                       replicate_value=raw.get('replicate_value'),
+                       converted_before_preprocessing=raw.get('converted_before_preprocessing', False))
         if preprocessing_metadata:
             row['normalization_records'] = _json_values(preprocessing_metadata.get('normalization_records', []))
     return row
@@ -215,6 +222,12 @@ def _prediction_rows(data, frame, results, approach, model, base, *, interpolati
                            prediction_uncertainty_column=record.get('column'),
                            entered_input_standard_uncertainty=record['standard_uncertainty'][retained_rows[index]],
                            independent_errors_confirmed=True, normalization_constants_fixed=True)
+                if record.get('entered_uncertainty_kind'):
+                    row.update(entered_input_uncertainty_kind=record['entered_uncertainty_kind'],
+                               entered_input_uncertainty=record['entered_uncertainty'][retained_rows[index]],
+                               input_uncertainty_interpretation=record['input_interpretation'],
+                               input_replicate_source=record.get('replicate_source'),
+                               input_replicate_value=record.get('replicate_value'))
             if future_record:
                 row.update(future_uncertainty_mode=future_record['mode'],
                            independent_errors_confirmed=True, normalization_constants_fixed=True)
@@ -376,7 +389,7 @@ def print_results(df: pd.DataFrame):
 def build_parser():
     parser = argparse.ArgumentParser(
         description='Fit one IVIVC model or Approach 2 model pair to calibration files, with optional in vitro prediction data.',
-        epilog=('Supplied absolute SD/SEM requires Approach 2 and --independent-errors. '
+        epilog=('Supplied SD, SEM, or CV requires Approach 2 and --independent-errors. '
                 'Log10 response scaling (log_y) is unavailable with supplied uncertainty. '
                 'See the user guide for uncertainty interpretation and CLI examples.'),
     )
@@ -389,7 +402,7 @@ def build_parser():
             "Examples: 0, -1, 0,2,4, 1:-1, 2:, :3. Required for Excel; ignored for CSV."
         ),
     )
-    parser.add_argument("--approach", required=True, choices=["approach1", "approach2"], help="One approach per run; supplied SD/SEM requires approach2.")
+    parser.add_argument("--approach", required=True, choices=["approach1", "approach2"], help="One approach per run; supplied uncertainty requires approach2.")
     parser.add_argument("--model", required=True,
                         help="One registered model key, or an Approach 2 pair in in-vitro/in-vivo order, "
                              "quoted for the shell: 'exponential|stretched_exponential'.")
@@ -421,14 +434,18 @@ def build_parser():
                           ('prediction', 'prediction input')):
         flag = prefix.replace('_', '-')
         parser.add_argument(f'--{flag}-uncertainty-mode', choices=['none', 'constant', 'column'], default='none',
-                            help=f'Absolute response uncertainty for {label}; default: none.')
+                            help=f'Supplied SD, SEM, or CV for {label}; default: none.')
         parser.add_argument(f'--{flag}-uncertainty-value', type=float,
-                            help='Positive constant SD (individual values) or SEM (means).')
-        parser.add_argument(f'--{flag}-uncertainty-column', help='Exact header of the SD/SEM column.')
-        parser.add_argument(f'--{flag}-response-kind', choices=['individual', 'mean'], default='individual',
-                            help='individual uses SD; mean uses SEM without dividing it again.')
+                            help='Positive constant SD, SEM, or CV fraction according to response-kind.')
+        parser.add_argument(f'--{flag}-uncertainty-column', help='Exact header of the supplied SD, SEM, or CV column.')
+        parser.add_argument(f'--{flag}-response-kind', choices=['individual', 'mean', 'individual_cv', 'mean_sd', 'mean_cv'], default='individual',
+                            help='individual uses SD; individual_cv uses CV; mean uses SEM directly; mean_sd/mean_cv require independent counts.')
         parser.add_argument(f'--{flag}-replicate-column',
-                            help='Optional replicate-count column for means; recorded without rescaling SEM.')
+                            help='Independent-count column for means; required for mean_sd/mean_cv unless a constant count is given.')
+        parser.add_argument(f'--{flag}-replicate-source', choices=['none', 'constant', 'column'],
+                            help='Count source for means. Defaults to column when replicate-column is supplied, otherwise none.')
+        parser.add_argument(f'--{flag}-replicate-value', type=int,
+                            help='Positive independent count used with replicate-source constant.')
     parser.add_argument('--future-uncertainty-mode', choices=['none', 'constant', 'prediction', 'calibration'], default='none',
                         help='Future in vivo variability: none, a constant, prediction-input precision, or nearest calibration in vivo precision.')
     parser.add_argument('--future-uncertainty-value', type=float,

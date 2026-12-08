@@ -19,11 +19,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ivivc_core import (
-    ObservationUncertainty, ResolvedObservationUncertainty, TimeCourse,
-    resolve_observation_uncertainty,
-)
+from ivivc_core import TimeCourse
 from study_design_core import EmpiricalTimeScaleDistribution, ObservationModel
+from utilities.measurement_precision import INTERPRETATIONS, resolve_measurement_precision
 
 
 PREVIEW_ROWS = 10
@@ -236,8 +234,8 @@ def interpret_time_course(frame, options, label='Imported time course') -> Impor
     times = _values(frame, time_column, 'time_column', retained)
     values = _values(frame, response_column, 'response_column', retained)
     mode = options.get('uncertainty', 'none')
-    if mode not in ('none', 'individual_sd', 'mean_sd', 'mean_sem'):
-        raise DataImportError('Choose unspecified uncertainty, individual SD, mean SD with count, or mean SEM.', 'uncertainty')
+    if mode not in ('none', *INTERPRETATIONS):
+        raise DataImportError('Choose unspecified uncertainty, individual SD/CV, mean SD/CV with count, or mean SEM.', 'uncertainty')
     units = options.get('response_units')
     if units is not None and not isinstance(units, str):
         raise DataImportError('Response units must be text.', 'response_units')
@@ -247,42 +245,36 @@ def interpret_time_course(frame, options, label='Imported time course') -> Impor
     if mode != 'none':
         supplied_error = _option_values(frame, options, 'error', retained)
         counts = _option_values(frame, options, 'count', retained, count=True)
-        mean = mode in ('mean_sd', 'mean_sem')
+        mean = mode.startswith('mean_')
         if not mean and counts is not None:
             raise DataImportError('Replicate counts describe reported means; do not attach a count to an individual response.', 'count_source')
-        if mode == 'mean_sd' and counts is None:
-            raise DataImportError('Means with replicate SD require independent replicate counts.', 'count_source')
-        source = f'{label}: ' + ('replicate SD converted to SEM' if mode == 'mean_sd' else 'supplied absolute SD/SEM')
+        if mode in ('mean_sd', 'mean_cv') and counts is None:
+            raise DataImportError('Means with replicate SD or CV require independent replicate counts.', 'count_source')
+        cv = mode.endswith('_cv')
+        source = f'{label}: {mode}'
         try:
-            supplied = ObservationUncertainty(
-                supplied_error, response_kind='mean' if mean else 'individual',
-                replicate_counts=counts, source=source, response_units=units,
+            uncertainty = resolve_measurement_precision(
+                values, supplied_error, mode, counts=counts, source=source,
+                response_units=units,
             )
-            uncertainty = resolve_observation_uncertainty(supplied, len(retained))
         except (TypeError, ValueError, OverflowError) as exc:
             field = ('count_column' if options.get('count_source') == 'column' else 'count_value') if 'count' in str(exc) else (
                 'error_column' if options.get('error_source') == 'column' else 'error_value')
             raise DataImportError(str(exc), field) from exc
-        if mode == 'mean_sd':
-            try:
-                uncertainty = ResolvedObservationUncertainty(
-                    uncertainty.sigma / np.sqrt(uncertainty.replicate_counts.astype(float)),
-                    response_kind='mean', input_form=uncertainty.input_form,
-                    replicate_counts=uncertainty.replicate_counts,
-                    source=source, response_units=units,
-                )
-            except ValueError as exc:
-                field = 'error_column' if options.get('error_source') == 'column' else 'error_value'
-                raise DataImportError('The resulting SEM must be finite and positive.', field) from exc
-            interpretation = 'Reported means: replicate SD is divided by the square root of the independent count once; the resulting SEM describes uncertainty in each reported mean.'
+        if mode in ('mean_sd', 'mean_cv'):
+            interpretation = ('Reported means: ' + ('CV × |original response| gives replicate SD, which' if cv else 'replicate SD') +
+                              ' is divided by the square root of the independent count once; the resulting SEM describes uncertainty in each reported mean.')
+        elif cv:
+            interpretation = 'Individual observations: CV (fraction) × |original response| gives the absolute SD. No SD floor is added.'
         elif mode == 'mean_sem':
             interpretation = 'Reported means: supplied SEM is retained directly as observation uncertainty. Optional replicate counts are metadata; there is no further division.'
         else:
             interpretation = 'Individual observations: supplied absolute SD is retained directly as uncertainty in each reported response.'
     course = TimeCourse(times, values, label=label, observation_uncertainty=uncertainty)
+    entered_label = 'Supplied CV (fraction)' if mode.endswith('_cv') else 'Supplied SEM' if mode == 'mean_sem' else 'Supplied SD'
     columns = ['Source row', 'Time', 'Response']
     if uncertainty is not None:
-        columns.append('Supplied SEM' if mode == 'mean_sem' else 'Supplied SD')
+        columns.append(entered_label)
         if uncertainty.replicate_counts is not None:
             columns.append('Independent count')
         columns.append('Observation SEM' if uncertainty.response_kind == 'mean' else 'Observation SD')
@@ -291,7 +283,7 @@ def interpret_time_course(frame, options, label='Imported time course') -> Impor
     for position, original in enumerate(retained[:PREVIEW_ROWS]):
         row = {'Source row': original + 2, 'Time': float(times[position]), 'Response': float(values[position])}
         if uncertainty is not None:
-            row['Supplied SEM' if mode == 'mean_sem' else 'Supplied SD'] = float(raw_errors[position])
+            row[entered_label] = float(raw_errors[position])
             if uncertainty.replicate_counts is not None:
                 row['Independent count'] = int(uncertainty.replicate_counts[position])
             row['Observation SEM' if uncertainty.response_kind == 'mean' else 'Observation SD'] = float(uncertainty.sigma[position])
@@ -305,7 +297,7 @@ def interpret_time_course(frame, options, label='Imported time course') -> Impor
         'mapping': {'Time': time_column, 'Response': response_column},
     }
     if uncertainty is not None:
-        summary['mapping']['Supplied SD/SEM'] = (options['error_column']
+        summary['mapping']['Supplied CV (fraction)' if mode.endswith('_cv') else 'Supplied SD/SEM'] = (options['error_column']
             if options.get('error_source') == 'column' else 'constant value')
         if uncertainty.replicate_counts is not None:
             summary['mapping']['Independent count'] = (options['count_column']

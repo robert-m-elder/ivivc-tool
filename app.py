@@ -406,7 +406,7 @@ def index():
                     if source_uncertainty.get(key):
                         column = source_uncertainty[key]
                         role = ('replicate count' if key == 'replicate_column'
-                                else source_uncertainty['uncertainty_kind'].upper())
+                                else source_uncertainty.get('entered_uncertainty_kind', source_uncertainty['uncertainty_kind']).upper())
                         role = labels[source] + ' ' + role
                         roles[column] = roles[column] + '; ' + role if column in roles else role
             if roles:

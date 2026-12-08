@@ -36,9 +36,9 @@
             const field = key => document.getElementById(prefix + key);
             const mode = field('uncertainty').value;
             const supplied = mode !== 'none';
-            const mean = mode === 'mean_sd' || mode === 'mean_sem';
-            const errorKind = mode === 'mean_sem' ? 'SEM' : mode === 'mean_sd' ? 'Replicate SD' : 'Individual SD';
-            const labels = {error_source: errorKind + ' source', error_value: errorKind};
+            const mean = ['mean_sd', 'mean_cv', 'mean_sem'].includes(mode);
+            const errorKind = mode.endsWith('_cv') ? 'CV (fraction)' : mode === 'mean_sem' ? 'SEM' : mode === 'mean_sd' ? 'Replicate SD' : 'Individual SD';
+            const labels = {error_source: errorKind + ' source', error_value: errorKind, error_column: errorKind + ' column'};
             for (const [key, text] of Object.entries(labels)) {
                 const label = document.getElementById(prefix + key + '-label');
                 if (label) label.textContent = text;
@@ -47,7 +47,7 @@
             course.querySelectorAll('[data-error-source]').forEach(group => {
                 showGroup(group, supplied && group.dataset.errorSource === field('error_source').value, enabled);
             });
-            if (mode === 'mean_sd' && field('count_source').value === 'none') {
+            if (['mean_sd', 'mean_cv'].includes(mode) && field('count_source').value === 'none') {
                 field('count_source').value = 'constant';
             }
             showGroup(course.querySelector('[data-count-fields]'), mean, enabled);

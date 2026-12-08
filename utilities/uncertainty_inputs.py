@@ -1,10 +1,11 @@
-"""Shared browser/CLI parsing of optional absolute SD or SEM inputs."""
+"""Shared browser/CLI parsing of optional SD, SEM, or CV inputs."""
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
 from ivivc_core import ObservationUncertainty
+from utilities.measurement_precision import resolve_measurement_precision
 
 
 SOURCES = ('in_vitro', 'in_vivo', 'prediction')
@@ -119,9 +120,15 @@ def uncertainty_from_options(frame, prefix, options):
     if mode == 'none':
         return None, None
     label = LABELS[prefix]
-    kind = options.get(prefix + '_response_kind', 'individual')
-    if kind not in ('individual', 'mean'):
-        raise ValueError(f'{label}: choose individual measurements (SD) or reported means (SEM).')
+    entered_kind = options.get(prefix + '_response_kind', 'individual')
+    interpretations = {'individual': 'individual_sd', 'mean': 'mean_sem',
+                       'individual_cv': 'individual_cv', 'mean_sd': 'mean_sd', 'mean_cv': 'mean_cv'}
+    if entered_kind not in interpretations:
+        raise ValueError(f'{label}: choose individual SD/CV, mean SD/CV with count, or mean SEM.')
+    interpretation = interpretations[entered_kind]
+    kind = 'mean' if interpretation.startswith('mean_') else 'individual'
+    converted = entered_kind not in ('individual', 'mean')
+    cv = interpretation.endswith('_cv')
     column = str(options.get(prefix + '_uncertainty_column', '') or '').strip()
     if mode == 'constant':
         try:
@@ -130,28 +137,69 @@ def uncertainty_from_options(frame, prefix, options):
                 raise ValueError('Boolean uncertainty is not a standard deviation.')
             values = float(entered)
         except (TypeError, ValueError) as exc:
-            raise ValueError(f'{label}: enter a positive absolute SD or SEM.') from exc
+            raise ValueError(f'{label}: enter a positive SD, SEM, or CV fraction.') from exc
         if not np.isfinite(values) or values <= 0:
-            raise ValueError(f'{label}: the constant SD or SEM must be finite and positive.')
+            raise ValueError(f'{label}: the constant SD, SEM, or CV fraction must be finite and positive.')
     else:
         values = _column(frame, column, label + ' uncertainty')
     count_column = str(options.get(prefix + '_replicate_column', '') or '').strip()
-    if count_column and kind != 'mean':
-        raise ValueError(f'{label}: replicate counts are optional metadata for reported means only.')
-    counts = _column(frame, count_column, label + ' replicate count') if count_column else None
+    count_source = options.get(prefix + '_replicate_source') or ('column' if count_column else 'none')
+    counts = None
+    if count_source == 'column':
+        counts = _column(frame, count_column, label + ' replicate count')
+    elif count_source == 'constant':
+        entered_count = options.get(prefix + '_replicate_value', '')
+        if isinstance(entered_count, (bool, np.bool_)):
+            raise ValueError(f'{label}: replicate count must be a positive integer.')
+        try:
+            # Preserve exact integer counts where possible rather than rounding through float.
+            text = str(entered_count).strip()
+            counts = int(text) if text.lstrip('+-').isdigit() else float(entered_count)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(f'{label}: enter a positive integer replicate count.') from exc
+        if counts > np.iinfo(np.int64).max or counts < 1 or not np.isfinite(counts) or counts != int(counts):
+            raise ValueError(f'{label}: replicate count must be a positive integer within the int64 range.')
+        counts = int(counts)
+    elif count_source != 'none':
+        raise ValueError(f'{label}: choose no count, constant count, or count column.')
+    if counts is not None and kind != 'mean':
+        raise ValueError(f'{label}: replicate counts describe reported means only.')
     source = f'{label}: ' + (f'column {column}' if mode == 'column' else 'constant')
-    supplied = ObservationUncertainty(values, response_kind=kind, replicate_counts=counts, source=source)
+    if converted:
+        source += f'; {interpretation} converted before preprocessing'
     raw_values = np.full(len(frame), values) if np.ndim(values) == 0 else np.asarray(values)
+    standard_values = raw_values
+    if converted:
+        response_index = 3 if prefix == 'in_vivo' else 1
+        if len(frame.columns) <= response_index:
+            raise ValueError(f'{label}: the response column required for SD/CV conversion is missing.')
+        response = pd.to_numeric(frame.iloc[:, response_index], errors='raise').to_numpy(dtype=float)
+        time = pd.to_numeric(frame.iloc[:, response_index - 1], errors='raise').to_numpy(dtype=float)
+        mask = ~pd.isna(response) & ~pd.isna(time)
+        resolved = resolve_measurement_precision(response, values, interpretation, counts=counts,
+                                                 row_mask=mask, source=source)
+        standard_values = np.full(len(frame), np.nan)
+        standard_values[mask] = resolved.sigma
+        if resolved.input_form == 'constant':
+            standard_values = np.full(len(frame), resolved.sigma[0]) if len(resolved.sigma) else standard_values
+    supplied = ObservationUncertainty(standard_values if converted else values, response_kind=kind,
+                                      replicate_counts=counts, source=source)
     record = {
         'mode': mode, 'response_kind': kind,
         'uncertainty_kind': 'sd' if kind == 'individual' else 'sem',
         'constant': float(values) if mode == 'constant' else None,
         'column': column if mode == 'column' else None,
-        'replicate_column': count_column or None,
-        'standard_uncertainty': raw_values.tolist(),
-        'replicate_counts': None if counts is None else counts.tolist(),
+        'replicate_column': count_column if count_source == 'column' else None,
+        'standard_uncertainty': standard_values.tolist(),
+        'replicate_counts': None if counts is None else (np.full(len(frame), counts) if np.ndim(counts) == 0 else counts).tolist(),
         'source_row_count': len(frame),
     }
+    if converted or count_source == 'constant':
+        record.update(input_interpretation=interpretation,
+                      entered_uncertainty_kind='cv' if cv else 'sd' if interpretation == 'mean_sd' else record['uncertainty_kind'],
+                      entered_uncertainty=raw_values.tolist(),
+                      replicate_source=count_source, replicate_value=counts if count_source == 'constant' else None,
+                      converted_before_preprocessing=converted)
     return supplied, record
 
 

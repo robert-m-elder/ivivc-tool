@@ -54,14 +54,16 @@
             <select id="{{ prefix }}uncertainty" name="{{ prefix }}uncertainty" data-uncertainty-kind>
                 <option value="none">Uncertainty not supplied</option>
                 <option value="individual_sd">Individual observations with SD</option>
+                <option value="individual_cv">Individual observations with CV</option>
                 <option value="mean_sd">Means with SD and count</option>
+                <option value="mean_cv">Means with CV and count</option>
                 <option value="mean_sem">Means with SEM</option>
             </select>
             {{ error_for(prefix ~ 'uncertainty') }}
         </div>
         <div class="design-field-grid" data-error-fields hidden>
             <div class="design-field">
-                <label id="{{ prefix }}error_source-label" for="{{ prefix }}error_source">SD/SEM source</label>
+                <label id="{{ prefix }}error_source-label" for="{{ prefix }}error_source">Error source</label>
                 <select id="{{ prefix }}error_source" name="{{ prefix }}error_source">
                     <option value="constant">Constant value</option>
                     <option value="column">Column</option>
@@ -70,11 +72,18 @@
             </div>
             <div class="design-field" data-error-source="constant">
                 <label id="{{ prefix }}error_value-label" for="{{ prefix }}error_value">Absolute SD/SEM</label>
-                <input id="{{ prefix }}error_value" name="{{ prefix }}error_value" type="number" min="0" step="any" placeholder="Enter the supplied positive SD or SEM">
+                <input id="{{ prefix }}error_value" name="{{ prefix }}error_value" type="number" min="0" step="any" placeholder="Enter a positive value">
                 {{ error_for(prefix ~ 'error_value') }}
             </div>
             <div class="design-field-slot" data-error-source="column" hidden>
-                {{ column_select(prefix ~ 'error_column', 'SD/SEM column') }}
+                <div class="design-field">
+                <label id="{{ prefix }}error_column-label" for="{{ prefix }}error_column">Error column</label>
+                <select id="{{ prefix }}error_column" name="{{ prefix }}error_column">
+                    <option value="">Select a column</option>
+                    {% for column in columns or [] %}<option value="{{ column }}">{{ column }}</option>{% endfor %}
+                </select>
+                {{ error_for(prefix ~ 'error_column') }}
+                </div>
             </div>
         </div>
         <div class="design-field-grid" data-count-fields hidden>
@@ -98,7 +107,7 @@
         </div>
         </div>
         <details class="design-import-help"><summary>How supplied uncertainty is interpreted</summary>
-            <p class="design-help">Individual SD is retained as observation uncertainty. Mean + SD + count is converted once to SEM = SD/√n. Supplied SEM is retained without further division. Original measurement errors are assumed independent; counts should represent independent experimental units.</p>
+            <p class="design-help">CV is a fraction: 0.1 means 10%. SD = CV × |original response|, before preprocessing. For means with replicate SD or CV, SEM = SD/√n for independent count n. No SD floor is added; zero responses require absolute errors. Individual SD is retained as observation uncertainty. Supplied SEM is retained without further division. Original measurement errors are assumed independent; counts should represent independent experimental units.</p>
         </details>
         </fieldset>
     </fieldset>

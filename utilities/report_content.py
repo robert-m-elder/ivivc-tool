@@ -208,7 +208,7 @@ def _observation_rows(raw, uncertainty=None):
             for i in range(max(len(x), len(y)))]
     if uncertainty:
         for index, row in enumerate(rows):
-            row.append(_uncertainty_at(uncertainty.get('standard_uncertainty'), index))
+            row.append(_uncertainty_at(uncertainty.get('entered_uncertainty', uncertainty.get('standard_uncertainty')), index))
             if uncertainty.get('replicate_counts') is not None:
                 row.append(_uncertainty_at(uncertainty['replicate_counts'], index))
     return rows
@@ -230,6 +230,15 @@ def _uncertainty_records(context):
 
 def _uncertainty_label(record):
     return str(record.get('uncertainty_kind') or ('sem' if record.get('response_kind') == 'mean' else 'sd')).upper()
+
+
+def _entered_uncertainty_label(record):
+    kind = record.get('entered_uncertainty_kind')
+    return 'CV (fraction)' if kind == 'cv' else str(kind).upper() if kind else _uncertainty_label(record)
+
+
+def _count_label(record):
+    return 'Independent count (used for SEM)' if record.get('input_interpretation') in ('mean_sd', 'mean_cv') else 'Replicate count (metadata)'
 
 
 def build_uncertainty_sections(context):
@@ -257,9 +266,17 @@ def build_uncertainty_sections(context):
                   if record['mode'] == 'constant' else 'Column ' + str(record.get('column') or 'Not recorded'))
         interpretation = kind + (' of the reported mean' if record.get('response_kind') == 'mean'
                                  else ' of individual measurements')
-        settings.append([label, source, interpretation, record.get('replicate_column') or 'Not supplied'])
+        if record.get('converted_before_preprocessing'):
+            entered = _entered_uncertainty_label(record)
+            interpretation = ('SD = CV × |original response|' if entered.startswith('CV') else 'Supplied replicate SD')
+            if record.get('response_kind') == 'mean':
+                interpretation += '; SEM = SD/√n'
+            interpretation += '; converted once before preprocessing'
+        count_source = ('Constant ' + str(record['replicate_value']) if record.get('replicate_source') == 'constant'
+                        else record.get('replicate_column') or 'Not supplied')
+        settings.append([label, source, interpretation, count_source])
     sections.append(_table('Supplied uncertainty interpretation',
-                           ['Dataset', 'Uncertainty input', 'Interpretation', 'Replicate-count column'], settings))
+                           ['Dataset', 'Uncertainty input', 'Interpretation', 'Independent count'], settings))
     confirmation = ('Confirmed by the user.' if context.get('uncertainty_independence_confirmed')
                     else 'User confirmation was not recorded.')
     sections.append(_paragraph('Measurement errors at the entered rows are assumed independent within and across times; '
@@ -278,7 +295,7 @@ def build_uncertainty_sections(context):
         sections.append(_paragraph('Future in vivo measurement errors are assumed independent of the calibration and prediction-input errors. '
                                    'They are added to propagated response uncertainty for combined prediction intervals. '
                                    'Fitted-curve and parameter intervals retain their existing meaning.'))
-    sections.append(_paragraph('Individual measurements use SD and reported means use SEM. Replicate counts are optional metadata; '
+    sections.append(_paragraph('Individual measurements use absolute SD and reported means use SEM after any input conversion. Counts are required to convert replicate SD/CV to SEM; otherwise they are optional metadata. '
                                'SEM is not divided by counts again. Supplied errors use the entered response scale and are transformed '
                                'with the responses. Time coordinates and normalization constants are held fixed; uncertainty in those constants is excluded.'))
     sections.append(_paragraph('Observed-data error bars, where displayed, show one supplied SD or SEM. They are separate from the '
@@ -308,19 +325,24 @@ def build_uncertainty_sections(context):
         retained_lookup = {source_row: analyzed_row for analyzed_row, source_row in enumerate(retained)}
         analyzed = record.get('analyzed') or {}
         kind = _uncertainty_label(record)
-        headers = ['Source row', 'Entered ' + kind, 'Analyzed ' + kind, 'Retained observation']
+        converted = record.get('converted_before_preprocessing', False)
+        headers = ['Source row', 'Entered ' + _entered_uncertainty_label(record), 'Analyzed ' + kind, 'Retained observation']
         has_counts = record.get('replicate_counts') is not None
         if has_counts:
-            headers.insert(3, 'Replicate count (metadata)')
+            headers.insert(3, _count_label(record))
         rows = []
         for source_row in range(count):
             analyzed_row = retained_lookup.get(source_row)
-            row = [source_row + 1, _uncertainty_at(record.get('standard_uncertainty'), source_row),
+            row = [source_row + 1, _uncertainty_at(record.get('entered_uncertainty', record.get('standard_uncertainty')), source_row),
                    _uncertainty_at(analyzed.get('standard_uncertainty'), analyzed_row) if analyzed_row is not None else None]
             if has_counts:
                 row.append(_uncertainty_at(record.get('replicate_counts'), source_row))
             row.append('Yes' if analyzed_row is not None else 'No')
+            if converted:
+                row.insert(2, _uncertainty_at(record.get('standard_uncertainty'), source_row))
             rows.append(row)
+        if converted:
+            headers.insert(2, 'Resolved ' + kind + ' (original units)')
         sections.append(_table(label + ' uncertainty values', headers, rows,
                                'Entered and analyzed uncertainty values aligned by original source row. Removed rows have no analyzed uncertainty.'
                                + (' Analyzed error units: ' + str(analyzed['response_units']) + '.' if analyzed.get('response_units') else ''),
@@ -1003,17 +1025,17 @@ def build_report_sections(context, option):
         record = uncertainty_records.get(key)
         headers = ['Source row', 'Time', 'Response']
         if record:
-            headers.append('Entered ' + _uncertainty_label(record))
+            headers.append('Entered ' + _entered_uncertainty_label(record))
             if record.get('replicate_counts') is not None:
-                headers.append('Replicate count (metadata)')
+                headers.append(_count_label(record))
         sections.append(_table(label, headers, _observation_rows(raw.get(key) or {}, record), precise_columns=range(3, len(headers))))
     if pred_raw is not None:
         record = uncertainty_records.get('prediction')
         headers = ['Source row', 'Time', 'Response']
         if record:
-            headers.append('Entered ' + _uncertainty_label(record))
+            headers.append('Entered ' + _entered_uncertainty_label(record))
             if record.get('replicate_counts') is not None:
-                headers.append('Replicate count (metadata)')
+                headers.append(_count_label(record))
         sections.append(_table('Prediction source observations', headers, _observation_rows(pred_raw, record), precise_columns=range(3, len(headers))))
     if approach != 'approach3':
         for index, label in enumerate(('In vitro', 'In vivo') if approach == 'approach2' else ('Derived paired-time',)):
@@ -1029,7 +1051,7 @@ def build_report_sections(context, option):
                     row.extend([retained[i] + 1 if i < len(retained) else None,
                                 _uncertainty_at(analyzed_uncertainty.get('standard_uncertainty'), i)])
                 if analyzed_uncertainty.get('replicate_counts') is not None:
-                    headers.append('Replicate count (metadata)')
+                    headers.append(_count_label(record))
                     for i, row in enumerate(rows):
                         row.append(_uncertainty_at(analyzed_uncertainty['replicate_counts'], i))
             sections.append(_table(label + ' data actually fitted', headers, rows, precise_columns=range(3, len(headers))))
@@ -1048,7 +1070,7 @@ def build_report_sections(context, option):
                          _uncertainty_at(analyzed_uncertainty.get('standard_uncertainty'), i)]
                         for i, (time, value) in enumerate(zip(pred_time, pred_value))]
                 if analyzed_uncertainty.get('replicate_counts') is not None:
-                    headers.append('Replicate count (metadata)')
+                    headers.append(_count_label(record))
                     for i, row in enumerate(rows):
                         row.append(_uncertainty_at(analyzed_uncertainty['replicate_counts'], i))
                 sections.append(_table('Prediction data used for calculations', headers, rows, precise_columns=range(3, len(headers))))

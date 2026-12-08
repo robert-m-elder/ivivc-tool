@@ -1,8 +1,7 @@
 # Study-design Flask frontend
 
 The study-design interface has a separate Flask entry point and shares the
-repository's Python environment with the IVIVC app. The IVIVC entry point,
-templates, and numerical backend are unchanged.
+repository's Python environment with the IVIVC app. The applications use separate entry points and interfaces with a shared numerical backend.
 
 ## Appearance
 
@@ -159,12 +158,19 @@ The adjacent **Measurement uncertainty** group contains **Response and
 uncertainty**, the SD/SEM source and value or column, and independent counts
 when applicable. Changing interpretation retains entered values but only active
 controls are submitted. Means with replicate SD still require a count; means
-with SEM may omit it.
+with SEM may omit it. CV interpretations are available for individual observations
+and reported means with independent counts. Enter a fraction (0.1 means 10%).
+The importer resolves `SD = CV * abs(original response)` and, for means,
+`SEM = SD / sqrt(n)` before fitting or normalization. Previews retain both entered
+CV and resolved absolute SD/SEM. Zero responses require absolute errors; no SD
+floor is inferred for existing observations.
 
 | Supplied information | Interpreted observation uncertainty |
 | --- | --- |
 | Individual observations with SD | Supplied SD |
+| Individual observations with CV | CV fraction times the absolute original response |
 | Means with replicate SD and independent counts | SD divided by the square root of each count, once |
+| Means with replicate CV and independent counts | CV fraction times the absolute original mean, divided by the square root of each count |
 | Means with SEM | Supplied SEM; optional counts never divide it again |
 | Unspecified uncertainty | No precision is invented; existing fitting behavior is retained |
 
@@ -195,9 +201,10 @@ individual SD when CV is selected. Planning also specifies independent replicate
 per time; calibration candidates retain their own replicate allocation. Constant
 absolute SD uses the same spread at every response. CV uses
 `SD = max(CV * |expected response|, minimum SD)`; `0.05` means 5%. Absolute SD,
-the minimum SD, and profile SDs use the analyzed response scale. This does not
-add CV as an input format for existing observations or IVIVC future errors.
-The calculation and its existing defaults are unchanged.
+the minimum SD, and profile SDs use the analyzed response scale. Existing-data CV inputs instead use their original observed responses and do not
+add this future-simulation SD floor. IVIVC direct future-error inputs remain
+absolute SD/SEM; source reuse uses already resolved errors. The future-simulation
+calculation and its existing defaults are unchanged.
 
 Future profiles map a time column and an **individual SD** column. Times must
 increase strictly; finite nonnegative SDs follow the shared observation-model

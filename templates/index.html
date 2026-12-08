@@ -116,40 +116,66 @@
             <summary><strong>Measurement uncertainty (optional; Approach 2)</strong></summary>
             <fieldset id="uncertainty-group" class="semantic-fieldset" tabindex="-1" aria-describedby="uncertainty-input-help{% if 'uncertainty-group' in error_field_ids %} uncertainty-group-error{% endif %}"{% if 'uncertainty-group' in error_field_ids %} aria-invalid="true"{% endif %}>
                 <legend class="sr-only">Supplied measurement uncertainty</legend>
-                <p id="uncertainty-input-help">Enter absolute SD for individual observations or SEM for reported means, in the response's original units. If means are accompanied by replicate SD, convert SD to SEM before entry. The first four fitting columns and first two prediction columns keep their usual time/value order; additional columns may contain uncertainty and replicate counts. Counts are metadata; supplied SEM is not divided again.</p>
+                <p id="uncertainty-input-help">Supply absolute SD/SEM in original response units, or CV as a fraction (0.1 means 10%). For means with replicate SD or CV, supply an independent count; the app converts to SEM once. Supplied SEM is not divided again. The first four fitting columns and first two prediction columns keep their usual time/value order.</p>
+                <details class="uncertainty-help"><summary>How SD, SEM, and CV are interpreted</summary>
+                    <p>CV is replicate SD divided by the mean at a given time and condition. The app converts each supplied CV to SD = CV × |original response| before preprocessing. For reported means with replicate SD or CV, SEM = SD/√n for n independent units, such as animals or specimens. Counts do not increase the number of fitted observations. Supplied SEM is retained directly, with any count recorded as metadata.</p>
+                    <p>A constant CV gives different absolute errors at different responses. A column supplies row-specific SD, SEM, or CV. All resulting observation errors must be finite and positive. No SD floor is invented: use absolute errors for zero responses, and use CV cautiously near zero. This CV means coefficient of variation, not cross-validation.</p>
+                </details>
                 <div class="uncertainty-datasets">
                 {% for prefix, label in [('in_vitro', 'In vitro calibration'), ('in_vivo', 'In vivo calibration'), ('prediction', 'In vitro prediction input')] %}
                 {% set mode = request.form.get(prefix + '_uncertainty_mode', 'none') %}
                 {% set kind = request.form.get(prefix + '_response_kind', 'individual') %}
+                {% set is_mean = kind in ('mean', 'mean_sd', 'mean_cv') %}
+                {% set needs_count = kind in ('mean_sd', 'mean_cv') %}
+                {% set count_source = request.form.get(prefix + '_replicate_source') or ('column' if request.form.get(prefix + '_replicate_column') else 'constant' if needs_count else 'none') %}
                 <fieldset class="option-group" data-uncertainty-prefix="{{ prefix }}">
                     <legend>{{ label }}</legend>
                     <div class="uncertainty-fields">
-                    <div class="form-group">
-                        <label for="{{ prefix }}_uncertainty_mode">SD/SEM source</label>
-                        <select id="{{ prefix }}_uncertainty_mode" name="{{ prefix }}_uncertainty_mode">
-                            {% for value, text in [('none', 'Not supplied'), ('constant', 'Constant SD or SEM'), ('column', 'SD or SEM column')] %}
-                            <option value="{{ value }}"{% if mode == value %} selected{% endif %}>{{ text }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
                     <div class="form-group" data-uncertainty-field="kind"{% if mode == 'none' %} hidden{% endif %}>
                         <label for="{{ prefix }}_response_kind">Response and uncertainty</label>
                         <select id="{{ prefix }}_response_kind" name="{{ prefix }}_response_kind"{% if mode == 'none' %} disabled{% endif %}>
                             <option value="individual"{% if kind == 'individual' %} selected{% endif %}>Individual observations (SD)</option>
+                            <option value="individual_cv"{% if kind == 'individual_cv' %} selected{% endif %}>Individual observations (CV)</option>
+                            <option value="mean_sd"{% if kind == 'mean_sd' %} selected{% endif %}>Means (SD and count)</option>
+                            <option value="mean_cv"{% if kind == 'mean_cv' %} selected{% endif %}>Means (CV and count)</option>
                             <option value="mean"{% if kind == 'mean' %} selected{% endif %}>Reported means (SEM)</option>
                         </select>
                     </div>
+                    <div class="uncertainty-pair">
+                    <div class="form-group">
+                        <label for="{{ prefix }}_uncertainty_mode">Error source</label>
+                        <select id="{{ prefix }}_uncertainty_mode" name="{{ prefix }}_uncertainty_mode">
+                            {% for value, text in [('none', 'Not supplied'), ('constant', 'Constant value'), ('column', 'Column')] %}
+                            <option value="{{ value }}"{% if mode == value %} selected{% endif %}>{{ text }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                     <div class="form-group" data-uncertainty-field="constant"{% if mode != 'constant' %} hidden{% endif %}>
-                        <label for="{{ prefix }}_uncertainty_value">Absolute SD/SEM</label>
+                        <label id="{{ prefix }}_uncertainty_value-label" for="{{ prefix }}_uncertainty_value">{{ 'CV (fraction)' if kind in ('individual_cv', 'mean_cv') else 'Replicate SD' if kind == 'mean_sd' else 'SEM' if kind == 'mean' else 'Individual SD' }}</label>
                         <input type="number" step="any" min="0" id="{{ prefix }}_uncertainty_value" name="{{ prefix }}_uncertainty_value" value="{{ request.form.get(prefix + '_uncertainty_value', '') }}"{% if mode != 'constant' %} disabled{% endif %}>
                     </div>
                     <div class="form-group" data-uncertainty-field="column"{% if mode != 'column' %} hidden{% endif %}>
-                        <label for="{{ prefix }}_uncertainty_column">SD/SEM column header</label>
+                        <label id="{{ prefix }}_uncertainty_column-label" for="{{ prefix }}_uncertainty_column">Error column header</label>
                         <input type="text" id="{{ prefix }}_uncertainty_column" name="{{ prefix }}_uncertainty_column" value="{{ request.form.get(prefix + '_uncertainty_column', '') }}"{% if mode != 'column' %} disabled{% endif %}>
                     </div>
-                    <div class="form-group" data-uncertainty-field="counts"{% if mode == 'none' or kind != 'mean' %} hidden{% endif %}>
-                        <label for="{{ prefix }}_replicate_column">Independent-count column (optional)</label>
-                        <input type="text" id="{{ prefix }}_replicate_column" name="{{ prefix }}_replicate_column" value="{{ request.form.get(prefix + '_replicate_column', '') }}"{% if mode == 'none' or kind != 'mean' %} disabled{% endif %}>
+                    </div>
+                    <div class="uncertainty-pair" data-uncertainty-counts{% if mode == 'none' or not is_mean %} hidden{% endif %}>
+                    <div class="form-group" data-uncertainty-field="count_source"{% if mode == 'none' or not is_mean %} hidden{% endif %}>
+                        <label id="{{ prefix }}_replicate_source-label" for="{{ prefix }}_replicate_source">Count source{% if not needs_count %} (optional){% endif %}</label>
+                        <select id="{{ prefix }}_replicate_source" name="{{ prefix }}_replicate_source"{% if mode == 'none' or not is_mean %} disabled{% endif %}>
+                            {% for value, text in [('none', 'Not supplied'), ('constant', 'Constant count'), ('column', 'Column')] %}
+                            <option value="{{ value }}"{% if count_source == value %} selected{% endif %}>{{ text }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group" data-uncertainty-field="count_value"{% if mode == 'none' or not is_mean or count_source != 'constant' %} hidden{% endif %}>
+                        <label for="{{ prefix }}_replicate_value">Independent count</label>
+                        <input type="number" min="1" step="1" id="{{ prefix }}_replicate_value" name="{{ prefix }}_replicate_value" value="{{ request.form.get(prefix + '_replicate_value', '') }}"{% if mode == 'none' or not is_mean or count_source != 'constant' %} disabled{% endif %}>
+                    </div>
+                    <div class="form-group" data-uncertainty-field="counts"{% if mode == 'none' or not is_mean or count_source != 'column' %} hidden{% endif %}>
+                        <label for="{{ prefix }}_replicate_column">Independent-count column</label>
+                        <input type="text" id="{{ prefix }}_replicate_column" name="{{ prefix }}_replicate_column" value="{{ request.form.get(prefix + '_replicate_column', '') }}"{% if mode == 'none' or not is_mean or count_source != 'column' %} disabled{% endif %}>
+                    </div>
                     </div>
                     </div>
                 </fieldset>

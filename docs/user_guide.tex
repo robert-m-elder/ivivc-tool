@@ -28,7 +28,7 @@ The following provides a brief orientation for a first run of the app. The setti
 
 \textbf{From setup to results.} On the setup page, upload the fitting dataset and, if desired, a prediction dataset. Select at least one analysis approach and, for model-based approaches, at least one candidate model or Approach 2 model pair. Review or modify the preprocessing, model-fitting, performance-metric, cross-validation, and diagnostic-plot options as applicable, then select \textbf{Analyze}. The app processes the uploaded data, performs the selected analyses, and opens the results page, where results are organized by processing, fitting, model comparison, and prediction outputs as applicable.
 
-\textbf{Optional measurement uncertainty.} To use supplied SD or SEM, select Approach 2 on its own and expand \textbf{Measurement uncertainty}. See Section~\ref{sec:measurement-uncertainty} for the input choices and assumptions.
+\textbf{Optional measurement uncertainty.} To use supplied SD, SEM, or coefficient of variation (CV), select Approach 2 on its own and expand \textbf{Measurement uncertainty}. See Section~\ref{sec:measurement-uncertainty} for the input choices and assumptions.
 
 \textbf{Current software defaults.} No analysis approaches or candidate models are selected initially. Measurement uncertainty starts as \textbf{Not supplied} for all datasets. No normalization or scaling is selected. Shared-grid interpolation is selected for approaches that use matched quantities. The default displayed metrics are $R^2$, RMSE, and AIC\textsubscript{c}. Shuffle-split cross-validation is selected by default. The available CV-fit-variability, raw-residual, and Q--Q diagnostic plots are not enabled by default. These defaults provide a starting configuration and can be changed to match the dataset and analysis purpose.
 
@@ -97,22 +97,26 @@ Supplied calibration errors affect fitting and fitted uncertainty; smaller error
 \midrule
 \endhead
 Not supplied & No error values. A calibration fit estimates its error scale from scatter around the fitted curve; prediction responses without supplied errors are treated as fixed. \\
-Constant SD or SEM & One positive error value that applies to every response used in the analysis of that dataset. \\
-SD or SEM column & The header of a column containing one positive error value for each response used in the analysis. \\
+Constant value & One positive SD, SEM, or CV value, with the interpretation selected below. A constant CV produces response-dependent absolute errors. \\
+Column & The header of a column containing a positive SD, SEM, or CV for each response used in the analysis. \\
 \bottomrule
 \end{longtable}
 
-Choose \textbf{Individual observations} when supplying a standard deviation (SD), which describes variation among individual measurements at a given time. Choose \textbf{Reported means} when supplying a standard error of the mean (SEM), which describes uncertainty in a reported mean. The column name does not determine which interpretation the app uses.
+Choose the response and uncertainty interpretation explicitly; the column name does not determine it:
+\begin{itemize}
+\item \textbf{Individual observations (SD)} uses absolute SD directly. \textbf{Individual observations (CV)} converts relative SD to absolute SD at each original response.
+\item \textbf{Means (SD and count)} or \textbf{Means (CV and count)} requires an independent replicate count $n$, as a constant or column. The app calculates $\mathrm{SEM}=\mathrm{SD}/\sqrt{n}$ once.
+\item \textbf{Reported means (SEM)} uses supplied SEM directly. Counts are optional metadata and do not divide SEM again.
+\end{itemize}
+Count the independent units relevant to the mean, such as animals or specimens. A mean remains one fitted observation; its count does not increase the fitted sample size. See Appendix~\ref{app:measurement-uncertainty} for examples of independent units and historical SD estimates.
 
-If means are accompanied by replicate SD and count $n$, convert SD to SEM before entry: $\mathrm{SEM}=\mathrm{SD}/\sqrt{n}$ for $n$ independent replicates. Count the independent units relevant to the mean, such as animals or specimens. The app does not calculate this conversion. A replicate-count column is optional for reported means; its positive integer counts are recorded as metadata. They are not used to divide SEM again or to increase the number of fitted observations.
+Coefficient of variation is replicate SD divided by the mean at a given time and condition. Enter CV as a fraction: 0.1 means 10\%, not 0.1\%. The app uses $\mathrm{SD}_i=\mathrm{CV}_i|y_i|$, where $y_i$ is the original uploaded response before preprocessing. Thus CV 0.1 gives SD 10 at response 100 and SD 1 at response 10. For means, these replicate SDs are then divided by $\sqrt{n_i}$. This CV input means \emph{coefficient of variation}; the model-evaluation sections use CV for \emph{cross-validation}.
 
-See Appendix~\ref{app:measurement-uncertainty} for examples of choosing independent units and using historical SD estimates.
-
-Enter absolute SD/SEM in the same units as the original response values, before any preprocessing selected in the app. Convert relative errors, such as a percentage of the response, to absolute values first. Every observation used in the analysis needs a finite, strictly positive error when uncertainty is supplied for that dataset. Missing or invalid errors on those rows cause an input error; they do not cause those observations to be silently removed. Error cells may be blank on unused padding rows.
+Absolute SD/SEM must use the same units as the original response. Every retained observation needs a finite, strictly positive resulting SD/SEM. CV cannot provide this at a zero response: supply absolute errors instead. No minimum SD is added automatically. CV estimates near zero are unstable; use them only when a proportional-error description is appropriate. Missing or invalid retained errors cause an input error rather than silently removing observations. Error cells may be blank on unused padding rows. Entered CV, counts, resolved original-scale SD/SEM, and analyzed errors are recorded separately. Supplied or converted errors are treated as given; their estimation uncertainty is not propagated.
 
 Confirm that errors in the original measurements are independent across entered rows, including measurements at the same time, and that prediction measurements are independent of calibration measurements. Prediction-input uncertainty also requires a prediction dataset. See Section~\ref{sec:preprocessing} for error rescaling and supported preprocessing choices.
 
-\textbf{Future in vivo measurements.} With a prediction dataset, optionally select future measurement variability separately: none (the default), a constant SD/SEM, the prediction inputs' uncertainty, or the in vivo calibration uncertainty at the nearest predicted in vivo time. Reuse requires the corresponding source uncertainty and inherits its individual/mean interpretation. For a future mean, supply SEM appropriate to its intended number of independent units. Reusing a source SEM does not adjust it for a different future count. For a constant, choose individual future measurements (SD) or future means (SEM), and enter the error in the original in vivo calibration response units. The app applies the fixed in vivo normalization references once. Future errors are assumed independent of the entered measurements. These options change prediction-response intervals, not fitting; their interpretation is described in Section~\ref{sec:prediction-outputs}.
+\textbf{Future in vivo measurements.} With a prediction dataset, optionally select future measurement variability separately: none (the default), a constant SD/SEM, the prediction inputs' resolved absolute uncertainty, or the in vivo calibration uncertainty at the nearest predicted in vivo time. Reuse requires the corresponding source uncertainty and inherits its individual/mean interpretation. For a future mean, supply SEM appropriate to its intended number of independent units. Reusing a source SEM does not adjust it for a different future count. For a constant, choose individual future measurements (SD) or future means (SEM), and enter the error in the original in vivo calibration response units. The app applies the fixed in vivo normalization references once. Future errors are assumed independent of the entered measurements. This control does not apply CV to an unknown future response: direct future input remains absolute SD/SEM, and reuse takes already resolved source errors. These options change prediction-response intervals, not fitting; their interpretation is described in Section~\ref{sec:prediction-outputs}.
 
 \subsection{Analysis approaches and models}
 
@@ -458,10 +462,12 @@ Quote the whole token so the shell does not interpret its separator as a pipe. A
 \midrule
 \endhead
 \texttt{--PREFIX-uncertainty-mode} & \texttt{none} (default), \texttt{constant}, or \texttt{column}. \\
-\texttt{--PREFIX-uncertainty-value} & Positive absolute SD/SEM for \texttt{constant} mode. \\
+\texttt{--PREFIX-uncertainty-value} & Positive SD, SEM, or CV fraction for \texttt{constant} mode. \\
 \texttt{--PREFIX-uncertainty-column} & Error-column header for \texttt{column} mode. \\
-\texttt{--PREFIX-response-kind} & \texttt{individual} (default) uses SD; \texttt{mean} uses SEM directly. \\
-\texttt{--PREFIX-replicate-column} & Optional positive-integer count column for means; metadata only. \\
+\texttt{--PREFIX-response-kind} & \texttt{individual} (default) uses SD; \texttt{individual\_cv} uses CV; \texttt{mean} uses SEM directly; \texttt{mean\_sd} and \texttt{mean\_cv} convert to SEM with a count. \\
+\texttt{--PREFIX-replicate-column} & Positive-integer count column for means; required for replicate SD/CV unless a constant count is supplied. \\
+\texttt{--PREFIX-replicate-source} & \texttt{none}, \texttt{constant}, or \texttt{column}. If omitted, an entered count column is used; otherwise no count is supplied. \\
+\texttt{--PREFIX-replicate-value} & Positive independent count for \texttt{--PREFIX-replicate-source constant}. \\
 \bottomrule
 \end{longtable}
 

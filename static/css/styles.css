@@ -2357,3 +2357,32 @@ main:focus {
     #uncertainty-group .uncertainty-fields :is(input, select) { grid-row: 2; }
     #uncertainty-group .uncertainty-fields .evidence-note { grid-row: 3; }
 }
+
+/* Keep each uncertainty source beside its value/column as the row wraps. */
+#uncertainty-group [data-uncertainty-prefix] .uncertainty-fields {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+#uncertainty-group .uncertainty-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 .5rem;
+    min-width: 0;
+}
+#uncertainty-group .uncertainty-pair > .form-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+    margin: 0 0 .6rem;
+}
+@supports (grid-template-rows: subgrid) {
+    #uncertainty-group .uncertainty-pair {
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+    }
+    #uncertainty-group .uncertainty-pair > .form-group {
+        display: grid;
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+    }
+}

@@ -37,6 +37,7 @@ Confidence interval (parameter) & Approximate interval for one fitted coefficien
 
 Covariance matrix & Matrix summarizing approximate parameter variances and how parameter estimates vary together. With supplied errors, it uses the absolute SD/SEM scale; otherwise the error scale is estimated from residual variation. It supports parameter standard errors, intervals, and coupling diagnostics. \\
 
+Coefficient of variation (CV) & Replicate SD divided by the mean at a given time and condition. Entered as a fraction for measurement uncertainty; converted to absolute SD using the original response. Distinct from cross-validation. \\
 Cross-validation (CV) & Prediction-error and sensitivity diagnostic in which part of the fitting data is set aside, the model is fit to the remaining observations, and predictions are compared with the omitted observations. CV does not estimate parameter uncertainty. \\
 
 %CV comparison badge & Informational label that summarizes whether CV performance is similar to or worse than full-fit performance for eligible metrics. It is a screening aid, not an acceptance criterion. \\

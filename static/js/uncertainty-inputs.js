@@ -11,23 +11,40 @@
             var mode = document.getElementById(prefix + '_uncertainty_mode');
             var kind = document.getElementById(prefix + '_response_kind');
             var supplied = mode.value !== 'none';
+            var mean = ['mean', 'mean_sd', 'mean_cv'].includes(kind.value);
+            var needsCount = ['mean_sd', 'mean_cv'].includes(kind.value);
+            var countSource = document.getElementById(prefix + '_replicate_source');
+            if (countSource && needsCount && countSource.value === 'none') countSource.value = 'constant';
+            var counts = countSource ? countSource.value : 'column';
+            var countLabel = document.getElementById(prefix + '_replicate_source-label');
+            if (countLabel) countLabel.textContent = needsCount ? 'Count source' : 'Count source (optional)';
+            var label = kind.value.endsWith('_cv') ? 'CV (fraction)' :
+                kind.value === 'mean' ? 'SEM' : kind.value === 'mean_sd' ? 'Replicate SD' : 'Individual SD';
+            ['value', 'column'].forEach(function (part) {
+                var element = document.getElementById(prefix + '_uncertainty_' + part + '-label');
+                if (element) element.textContent = label + (part === 'column' ? ' column header' : '');
+            });
             mode.setCustomValidity('');
             if (supplied) active.push(mode);
             group.querySelectorAll('[data-uncertainty-field]').forEach(function (row) {
                 var field = row.getAttribute('data-uncertainty-field');
                 var show = supplied && (field === 'kind' || field === mode.value ||
-                    (field === 'counts' && kind.value === 'mean'));
+                    (field === 'count_source' && mean) || (field === 'count_value' && mean && counts === 'constant') ||
+                    (field === 'counts' && mean && counts === 'column'));
                 row.hidden = !show;
                 row.querySelectorAll('input, select').forEach(function (control) {
                     control.disabled = !show;
-                    control.required = show && (field === 'constant' || field === 'column');
+                    control.required = show && (field === 'constant' || field === 'column' ||
+                        ['counts', 'count_value'].includes(field));
                     control.setCustomValidity('');
                 });
             });
+            var countGroup = group.querySelector('[data-uncertainty-counts]');
+            if (countGroup) countGroup.hidden = !supplied || !mean;
             var value = document.getElementById(prefix + '_uncertainty_value');
             if (mode.value === 'constant' && value.value !== '' &&
                     (!Number.isFinite(Number(value.value)) || Number(value.value) <= 0)) {
-                value.setCustomValidity('Enter a finite SD or SEM greater than zero.');
+                value.setCustomValidity('Enter a finite SD, SEM, or CV fraction greater than zero.');
             }
         });
         var future = document.getElementById('future_uncertainty_mode');

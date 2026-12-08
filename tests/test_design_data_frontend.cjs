@@ -299,6 +299,20 @@ test("uncertainty controls distinguish means with SD from means with SEM", async
     assert.equal(page.requests.length, 1);
 });
 
+test("CV interpretations retain entered errors and require counts only for means", async () => {
+    const page = fixture(); await page.readColumns();
+    const mode = page.control("uncertainty");
+    const value = page.control("error_value");
+    value.value = ".1";
+    mode.value = "mean_cv"; await page.emit(mode, "change");
+    assert.equal(page.control("count_source").value, "constant");
+    assert.equal(page.control("count_value").disabled, false);
+    mode.value = "individual_cv"; await page.emit(mode, "change");
+    assert.equal(page.control("count_value").disabled, true);
+    assert.equal(value.disabled, false);
+    assert.equal(value.value, ".1");
+});
+
 test("preview submits mapped controls and preserves the earlier preview on failure", async () => {
     const page = fixture(); await page.readColumns();
     void page.emit(page.dataset.previewButton, "click");
