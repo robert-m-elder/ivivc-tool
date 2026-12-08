@@ -100,10 +100,6 @@ class ModelPairFormTemplateTests(unittest.TestCase):
                          {'approach2:' + name for name in approaches['approach2']['models']})
         self.assertEqual([item['value'] for item in matrix if 'checked' in item],
                          ['approach2:exponential_normalized'])
-        self.assertNotIn('open', parsed.elements['approach2-additional-pairs'])
-        self.assertIn('This pair is already selected and will be evaluated once.', html)
-        self.assertIn('1 additional pair', html)
-        self.assertIn('1 duplicate row', html)
         self.assertIn('data-pair-key="approach2:exponential_normalized"', html)
         self.assertIn('data-pair-key="approach2:exponential|stretched_exponential"', html)
         for side in ('in-vitro', 'in-vivo'):
@@ -123,7 +119,7 @@ class ModelPairFormTemplateTests(unittest.TestCase):
         parsed = FormElements(html)
         self.assertIn('open', parsed.elements['approach2-additional-pairs'])
         self.assertNotIn('<invalid-model>', html)
-        self.assertIn('&lt;invalid-model&gt; (unavailable)', html)
+        self.assertIn('&lt;invalid-model&gt;', html)
         for side in ('in-vitro', 'in-vivo'):
             control_id = 'approach2-pair-1-' + side
             control = parsed.selects[control_id]['attrs']

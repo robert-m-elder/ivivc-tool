@@ -1,6 +1,7 @@
 {% from 'design/_data_upload.html' import data_upload %}
 {% from 'design/_timing_inputs.html' import timing_inputs %}
 {% from 'design/_measurement_variability.html' import future_variability %}
+{% from 'design/_preprocessing_inputs.html' import preprocessing_inputs %}
 
 {% macro field_error(id) -%}
 <p id="{{ id }}-error" class="design-field-error" data-error-for="{{ id }}" hidden></p>
@@ -17,31 +18,15 @@
 
 {% macro reference_inputs(planning_models, reference_options) -%}
 <div data-planning-controls>
-    <div class="design-field-grid">
-        <div class="design-field">
-            <label for="model_name">Study analysis model</label>
-            <select id="model_name" name="model_name" aria-describedby="model-name-help">
-                {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
-            </select>
-            <p id="model-name-help" class="design-help">Refit each simulated in vivo study using this model. With measured reference data, it also fits the reference. With another source, it is independent of the IVIVC calibration models or the in vitro source model.</p>
-            {{ field_error('model_name') }}
-        </div>
-        <div class="design-field">
-            <label for="normalization">Response normalization</label>
-            <select id="normalization" name="normalization" aria-describedby="normalization-help">
-                <option value="none" selected>None</option>
-                <option value="initial_value">Divide by initial value</option>
-                <option value="min_max">Min–max normalization</option>
-            </select>
-            <p id="normalization-help" class="design-help">Apply shared IVIVC preprocessing once to each source dataset and its supplied uncertainty. For IVIVC prediction, calibration and target data use their own normalization constants, as in the IVIVC app. Initial-value normalization uses the first retained row; place the intended baseline first. Constants are treated as fixed.</p>
-            {{ field_error('normalization') }}
-        </div>
-    </div>
     <div class="design-field">
-        <label class="design-checkbox-label" for="one_minus"><input id="one_minus" name="one_minus" type="checkbox" value="on"> Apply one minus response after normalization</label>
-        <p class="design-help">For example, convert fraction degraded to fraction remaining. Logarithmic axis scaling is unavailable in study planning.</p>
-        {{ field_error('one_minus') }}
+        <label for="model_name">Study analysis model</label>
+        <select id="model_name" name="model_name" aria-describedby="model-name-help">
+            {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
+        </select>
+        <p id="model-name-help" class="design-help">Refit each simulated in vivo study using this model. With measured reference data, it also fits the reference. With another source, it is independent of the IVIVC calibration models or the in vitro source model.</p>
+        {{ field_error('model_name') }}
     </div>
+    {% call preprocessing_inputs() %}Apply preprocessing once to each source dataset and its supplied uncertainty, using fixed constants. Calibration and target data use their own constants. Initial-value normalization uses the first retained row; place the intended baseline first. One minus can convert fraction degraded to fraction remaining. Logarithmic axis scaling is unavailable in study planning.{% endcall %}
     <p class="design-help">The calculation will show the fitted reference and its uncertainty alongside expected recovery from the proposed studies. Prior reference observations are not counted as measurements in a new study.</p>
     <div data-reference-options="ivivc" hidden>
         <h4>IVIVC reference</h4>

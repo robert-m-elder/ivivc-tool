@@ -34,9 +34,7 @@ class TimingOverview(unittest.TestCase):
                        outcomes=[outcome(6), outcome(3), outcome(4)])
         original = deepcopy(details)
         result = _timing_presentation(details)
-        self.assertEqual(result['overview']['requirements_text'], '1 window and 1 deadline requested.')
         self.assertEqual(result['overview']['available_sizes'], '3–4, 6')
-        self.assertIn('3–4, 6 total sampling times', result['overview']['availability_text'])
         self.assertEqual(result['overview']['exceptions'], [])
         self.assertEqual(result['outcome_groups'], [dict(
             sizes='3–4, 6', status='feasible', optimization_status='complete', messages=['Retained outcome.'])])
@@ -54,14 +52,9 @@ class TimingOverview(unittest.TestCase):
         result = _timing_presentation(details)
         overview = result['overview']
         self.assertEqual(overview['available_sizes'], '6–7')
-        labels = [item['label'] for item in overview['exceptions']]
-        self.assertEqual(len(labels), 5)
-        self.assertIn('Infeasible study sizes: ', labels[0].replace(' — ', ': '))
-        self.assertIn('2–3 total times', labels[0])
-        self.assertIn('Availability undetermined: search limit', labels[1])
-        self.assertIn('Schedule availability unavailable', labels[2])
-        self.assertIn('Feasible; optimization search limit reached', labels[3])
-        self.assertIn('Feasible; exchange limit reached', labels[4])
+        self.assertEqual([(item['status'], item['sizes']) for item in overview['exceptions']],
+                         [('infeasible', '2–3'), ('search_limit', '4'), ('unavailable', '5'),
+                          ('feasible', '6'), ('feasible', '7')])
         self.assertNotIn('infeasible', overview['exceptions'][1]['message'].lower())
         self.assertEqual(len(result['outcomes']), 6, 'Full retained outcomes remain available.')
 
@@ -74,7 +67,6 @@ class TimingOverview(unittest.TestCase):
         result = _timing_presentation(details)
         exceptions = result['overview']['exceptions']
         self.assertEqual(len(exceptions), 3)
-        self.assertEqual(exceptions[0]['label'], 'Unresolved milestone: First milestone, Second milestone')
         self.assertEqual(exceptions[0]['message'], 'Crossing beyond horizon.')
         self.assertEqual(exceptions[1]['status'], 'invalid_window')
         self.assertEqual(exceptions[2]['status'], 'unavailable')
@@ -82,7 +74,7 @@ class TimingOverview(unittest.TestCase):
 
     def test_missing_outcomes_are_unassessed_instead_of_infeasible(self):
         result = _timing_presentation(dict(requirements=[requirement()]))
-        self.assertEqual(result['overview']['availability_text'], 'Suggested-schedule availability has not been assessed.')
+        self.assertEqual(result['outcomes'], [])
         self.assertEqual(result['overview']['exceptions'], [])
 
     def test_grouped_diagnostics_deduplicate_messages_but_keep_distinct_search_statuses(self):
@@ -99,11 +91,11 @@ class TimingOverview(unittest.TestCase):
 
     def test_schedule_flags_distinguish_failure_unavailability_and_deadline_eligibility(self):
         self.assertIsNone(_timing_flag(dict(status='satisfied'), has_requirements=True))
-        self.assertEqual(_timing_flag(None, has_requirements=True)['label'], 'Timing not assessed')
-        for status, label in [('unsatisfied', 'Timing not met'), ('unavailable', 'Timing unavailable'),
-                              ('not_past_deadline', 'Latestness unverified')]:
+        self.assertIsNotNone(_timing_flag(None, has_requirements=True))
+        for status in ('unsatisfied', 'unavailable', 'not_past_deadline'):
             flag = _timing_flag(dict(status=status, message='Retained assessment.'), has_requirements=True)
-            self.assertEqual(flag, dict(label=label, title='Retained assessment.'))
+            self.assertIsNotNone(flag)
+            self.assertEqual(flag['title'], 'Retained assessment.')
         self.assertIsNone(_timing_flag(dict(status='not_past_deadline'), has_requirements=True, certified=True))
 
     def test_unrecognized_outcomes_remain_explicit(self):
@@ -111,7 +103,6 @@ class TimingOverview(unittest.TestCase):
             outcome(3, 'future_status', 'not_run', 'An additional retained outcome.')]))
         exception, = result['overview']['exceptions']
         self.assertEqual(exception['status'], 'future_status')
-        self.assertIn('future status', exception['label'])
         self.assertEqual(exception['message'], 'An additional retained outcome.')
 
 

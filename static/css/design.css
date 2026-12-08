@@ -534,6 +534,30 @@
         grid-template-rows: subgrid;
     }
 }
+/* Preprocessing stays together; place reversal beside the normalization control. */
+.design-page .design-preprocessing-grid > .design-preprocessing-reversal {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+}
+.design-page .design-preprocessing-grid > .design-preprocessing-reversal > label {
+    align-items: center;
+    min-block-size: var(--design-control-height);
+    margin-bottom: 0;
+}
+.design-page .design-preprocessing-reversal input[type="checkbox"] { margin-top: 0; }
+@supports (grid-template-rows: subgrid) {
+    .design-page .design-preprocessing-grid > .design-preprocessing-reversal {
+        display: grid;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+    }
+    .design-page .design-preprocessing-grid > .design-preprocessing-reversal > label {
+        grid-row: 2;
+        align-self: stretch;
+    }
+}
+
 @media (max-width: 699px) {
     .design-page .design-dataset .design-field-grid { grid-template-columns: minmax(0, 1fr); }
     .design-page .design-import-precision-grid > .design-field-grid {

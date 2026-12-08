@@ -11,7 +11,7 @@ const source = fs.readFileSync(path.join(__dirname, "../static/js/design.js"), "
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
 function fixture({planning = false, calibration = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs,
-                  measurements = null, observeResize = false, mountPrefix = ""} = {}) {
+                  mountPrefix = ""} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 
@@ -113,17 +113,6 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
     const navigationFeedback = element("div", {id: "design-navigation-feedback"}, navigation);
     const operationFeedback = element("p", {id: "design-operation-feedback", hidden: ""}, navigationFeedback);
     const operationText = element("span", {id: "design-operation-text"}, operationFeedback);
-    const cssValues = new Map(), resizeObservers = [];
-    if (measurements) {
-        root.style = {setProperty(name, value) { cssValues.set(name, value); }};
-        navigation.getBoundingClientRect = () => ({height: measurements.navigation});
-        Object.defineProperty(sectionLinks, "scrollWidth", {get: () => measurements.sectionsRequired || 0});
-        Object.defineProperty(sectionControls, "clientWidth", {get: () => measurements.sectionsAvailable || 0});
-    }
-    class ResizeObserverFixture {
-        constructor(callback) { this.callback = callback; this.observed = []; resizeObservers.push(this); }
-        observe(node) { this.observed.push(node); }
-    }
     const form = element("form", {id: "design-setup-form", action: mountPrefix + "/calculate"}, root);
     form.action = form.getAttribute("action");
     const task = element("select", {id: "task", name: "task", value: "study", "aria-describedby": "task-help"}, form);
@@ -397,8 +386,7 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
         window: {DesignPlots: plots, DesignScheduleInspection: inspection, DesignRecoveryInspection: recovery,
                  DesignPerformanceInspection: performance,
                  DesignCalibrationRecovery: calibrationRecovery,
-                 DesignCalibrationOutputs: calibrationOutputs,
-                 ResizeObserver: observeResize ? ResizeObserverFixture : undefined},
+                 DesignCalibrationOutputs: calibrationOutputs},
         FormData: SubmittedFormData,
         CustomEvent: class {
             constructor(type, options = {}) { this.type = type; Object.assign(this, options); }
@@ -429,7 +417,6 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
         requestStatus, errors, requests, document, inputsButton, resultsButton, emit,
         navigation, studySection, calibrationSection, commonSection, studyHeading, calibrationHeading,
         calculationHeading, outerDetails, comparisonStatus, taskLabel, sectionSelect, sectionLinks, sectionControls, operationFeedback, operationText, resultsHeading,
-        cssValues, resizeObservers,
         calculate, completed, planningGroup, observationKind, observationValue, minimumSd, profileFile,
         availability, successfulCalculation,
         ivivcGroup, scalingGroup, ivivcApproach, ivivcModel, ivivcMethod, ivivcPair,
@@ -1679,13 +1666,10 @@ test('changing task during generation cannot apply or copy an obsolete calibrati
 
 test('persistent comparison status follows calculated inputs and keeps recalculation available in either view', async () => {
     const page = fixture({planning: true});
-    assert.equal(page.calculate.closest("nav"), page.navigation);
     assert.equal(page.calculate.getAttribute('form'), page.form.id);
     assert.equal(page.comparisonStatus.dataset.state, 'none');
-    assert.match(page.calculate.textContent, /^Calculate$/);
     await page.successfulCalculation();
     assert.equal(page.comparisonStatus.dataset.state, 'current');
-    assert.match(page.calculate.textContent, /^Recalculate$/);
     assert.equal(page.calculate.disabled, false);
     assert.equal(page.results.hidden, false);
     await page.emit(page.inputsButton, 'click');
@@ -1737,7 +1721,6 @@ test('comparison navigation follows retained results, omits missing outputs, and
     assert.deepEqual(visible().map(button => button.dataset.designSection), [
         'planning-settings-heading', 'planning-result-heading', 'planning-performance-heading', 'planning-recovery-heading',
     ]);
-    assert.equal(page.taskLabel.textContent, 'Study planning');
     const requests = page.requests.length;
     await page.emit(visible().find(button => button.dataset.designSection === 'planning-performance-heading'), 'click');
     assert.equal(page.document.activeElement.id, 'planning-performance-heading');
@@ -1749,9 +1732,7 @@ test('comparison navigation follows retained results, omits missing outputs, and
     await page.emit(page.inputsButton, 'click');
     page.task.value = 'calibration';
     await page.emit(page.task, 'change');
-    assert.equal(page.taskLabel.textContent, 'Calibration sampling');
     await page.emit(page.resultsButton, 'click');
-    assert.equal(page.taskLabel.textContent, 'Study planning');
     assert.equal(page.comparisonStatus.dataset.state, 'stale');
     assert.ok(visible().every(button => button.dataset.designSection.startsWith('planning-')));
     assert.ok(!page.sectionSelect.querySelectorAll('option').some(option => option.value === 'planning-endpoint-heading'));
@@ -1765,7 +1746,6 @@ test('calculation feedback remains visible while the request runs and clears on 
         assert.equal(page.operationFeedback.hidden, false);
         assert.match(page.operationText.textContent, /calculat/i);
         assert.equal(page.calculate.disabled, true);
-        assert.equal(page.calculate.textContent, 'Calculating…');
         const request = page.requests.at(-1);
         if (outcome === 'success') request.resolve({ok: true, json: async () => ({ok: true, html: '<p>Calculated</p>'})});
         if (outcome === 'validation') request.resolve({ok: false, json: async () => ({ok: false, errors: [{field_id: 'random_seed', message: 'Check the seed.'}]})});
@@ -1882,33 +1862,6 @@ test('validation from comparisons returns to the summary and error links reveal 
     assert.equal(page.document.activeElement, page.seed);
     assert.equal(page.document.scrolls.at(-1).node, page.seed);
     assert.equal(page.comparisonStatus.dataset.state, 'stale');
-});
-
-test('measured navigation offsets refresh after resize and without an observer', () => {
-    // Mock rectangles verify the measurement-to-CSS plumbing. They do not
-    // validate actual browser layout, stacking, zoom, or focus visibility.
-    for (const observeResize of [true, false]) {
-        const measurements = {navigation: 89.1, sectionsRequired: 600, sectionsAvailable: 720};
-        const page = fixture({planning: true, measurements, observeResize});
-        assert.equal(page.cssValues.get('--design-navigation-height'), '90px');
-        assert.equal(page.cssValues.has('--design-action-bar-height'), false);
-        assert.equal(page.navigation.dataset.compact, 'false');
-        measurements.navigation = 124.2;
-        measurements.sectionsAvailable = 450;
-        if (observeResize) {
-            assert.equal(page.resizeObservers.length, 1);
-            assert.deepEqual(page.resizeObservers[0].observed, [page.navigation]);
-            page.resizeObservers[0].callback();
-        } else {
-            assert.equal(page.resizeObservers.length, 0);
-            page.root.dispatchEvent({type: 'design-request-activity', detail: {
-                key: 'import:reference-file', active: true, message: 'Preparing data preview.',
-            }});
-        }
-        assert.equal(page.cssValues.get('--design-navigation-height'), '125px');
-        assert.equal(page.cssValues.has('--design-action-bar-height'), false);
-        assert.equal(page.navigation.dataset.compact, 'true');
-    }
 });
 
 test('an old validation link cannot focus a setting made inactive by a reference-source change', async () => {

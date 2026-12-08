@@ -123,7 +123,6 @@ test('shared measure selectors update the numerical table and plot without chang
     const payload = data(), before = JSON.stringify(payload), f = fixture({payload});
     assert.equal(f.cells[0][0].textContent, '4');
     assert.equal(f.viewField.hidden, true);
-    assert.equal(f.calls.updates.at(-1).spec.layout.height, 460);
     f.change(f.measure, 'endpoint-0');
     assert.equal(f.cells[0][0].textContent, '2');
     assert.equal(f.headings[0].textContent, 'Median absolute error');

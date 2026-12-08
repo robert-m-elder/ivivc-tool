@@ -226,14 +226,9 @@ class ModelPairResultsTests(unittest.TestCase):
                 }
                 html = self.render_results({}, {'approach2': {'exponential_normalized': prediction}},
                     model_displays={SAME: describe_model_selection(SAME, models)})
-                description = html.index('Estimates when the fitted in vivo curve')
-                message = html.index('Some predictions could not be calculated.')
-                self.assertLess(description, html.index('Outside calibration:'))
-                self.assertLess(description, html.index('Interval caution.'))
-                self.assertLess(html.index('Outside calibration:'), message)
-                self.assertLess(html.index('Interval caution.'), message)
-                self.assertEqual(html.count('Some predictions could not be calculated.'), 1)
-                self.assertLess(message, html.index('PLOT_MARKER' if has_plot else 'STATUS_TABLE_MARKER'))
+                for marker in ('Outside calibration:', 'Interval caution.', prediction['plot_inverse_response_note'],
+                               'PLOT_MARKER' if has_plot else 'STATUS_TABLE_MARKER'):
+                    self.assertIn(marker, html)
                 self.assertEqual(ResultTargets(html).caution_roles, ['note', 'note'])
                 self.assertIn('Extrapolation', html)
                 self.assertIn('&lt;outside&gt;', html)

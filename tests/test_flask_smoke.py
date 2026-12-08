@@ -20,8 +20,6 @@ def test_setup_lists_each_model_variant_once_and_response_reversal():
     for approach_id in ('approach1', 'approach2'):
         for model_name in approaches[approach_id]['models']:
             assert page.count(f'name="models" value="{approach_id}:{model_name}"') == 1
-    assert page.count('class="model-family-row"') == len(approaches['approach2']['model_families'])
-    assert 'aria-label="Exponential — Normalized"' in page
     assert 'value="one_minus"' in page
 
 

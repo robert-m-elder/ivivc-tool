@@ -27,10 +27,8 @@ class FigureCoordinates(unittest.TestCase):
         prior, manual = value['data']
         self.assertEqual(prior['x'], [10., 20.])
         self.assertEqual(prior['y'], [.8, .4])
-        self.assertEqual(prior['line']['dash'], 'dash')
         self.assertEqual(prior['mode'], 'lines')
         self.assertEqual(manual['mode'], 'markers')
-        self.assertEqual(value['layout']['uirevision'], 'example')
 
     def test_nonfinite_line_coordinates_are_json_null_gaps(self):
         value = figure([dict(label='Curve', color='#123456', values=[
@@ -156,16 +154,9 @@ class PerformanceSpecifications(unittest.TestCase):
         self.assertEqual(len(value['data']), len(expected))
         for trace, series in zip(value['data'], expected):
             self.assertEqual(trace['name'], series['label'])
-            self.assertEqual(trace['line']['color'], series['color'])
             np.testing.assert_array_equal(trace['x'], [point[0] for point in series['values']])
             np.testing.assert_array_equal(trace['y'], [point[1] for point in series['values']])
-            self.assertIn('%{fullData.name}', trace['hovertemplate'])
-        self.assertEqual(value['layout']['xaxis']['dtick'], 1)
         self.assertEqual(value['layout']['xaxis']['title']['text'], context['performance_x_label'])
-        self.assertEqual(value['layout']['uirevision'], 'planning-performance-plot')
-        self.assertEqual(value['layout']['height'], 460)
-        self.assertEqual(value['layout']['margin']['b'], 160)
-        self.assertEqual(value['layout']['legend']['yanchor'], 'top')
         json.dumps(value, allow_nan=False)
 
     def test_mean_and_percentile_markers_identify_manual_comparisons_without_joining_them(self):

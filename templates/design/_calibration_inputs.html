@@ -1,6 +1,7 @@
 {% from 'design/_data_upload.html' import data_upload %}
 {% from 'design/_planning_inputs.html' import field_error, number_field %}
 {% from 'design/_measurement_variability.html' import future_variability %}
+{% from 'design/_preprocessing_inputs.html' import preprocessing_inputs %}
 
 {% macro calibration_data(datasets) -%}
 <p class="design-help">Keep existing calibration observations fixed, or compare new calibration studies. Expected trajectories and future measurement variability are specified separately below.</p>
@@ -24,22 +25,7 @@
 {%- endmacro %}
 
 {% macro calibration_references(planning_models, datasets) -%}
-<div class="design-field-grid">
-    <div class="design-field">
-        <label for="cal_normalization">Common response normalization</label>
-        <select id="cal_normalization" name="cal_normalization" aria-describedby="cal-normalization-help">
-            <option value="none" selected>None</option>
-            <option value="initial_value">Divide by initial value</option>
-            <option value="min_max">Min–max normalization</option>
-        </select>
-        {{ field_error('cal_normalization') }}
-    </div>
-    <div class="design-field">
-        <label class="design-checkbox-label" for="cal_one_minus"><input id="cal_one_minus" name="cal_one_minus" type="checkbox" value="on"> Apply one minus response after normalization</label>
-        {{ field_error('cal_one_minus') }}
-    </div>
-</div>
-<p id="cal-normalization-help" class="design-help">Each environment uses fixed constants from its selected source or existing data. The same constants transform its calibration values and SD/SEM before simulation; they are not estimated again from each simulated study. Target prediction data use their own constants once. Initial-value normalization uses the first retained source row. Logarithmic axis scaling is unavailable here.</p>
+{% call preprocessing_inputs('cal_', 'cal-normalization-help') %}Apply the selected preprocessing to both environments. Each environment uses fixed constants from its selected source or existing data to transform calibration values and SD/SEM; constants are not estimated again for each simulated study. Target prediction data use their own constants once. Initial-value normalization uses the first retained source row. Logarithmic axis scaling is unavailable here.{% endcall %}
 {% for side, title, source_id, profile_id in [('in_vitro', 'In vitro', 'cal-in-vitro-source-file', 'calibration-in-vitro-sd-profile-file'), ('in_vivo', 'In vivo', 'cal-in-vivo-source-file', 'calibration-in-vivo-sd-profile-file')] %}
 <fieldset class="design-comparison-options" data-calibration-side="{{ side }}">
     <legend>{{ title }} expected behavior</legend>

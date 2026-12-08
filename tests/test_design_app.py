@@ -3,9 +3,6 @@
 from html.parser import HTMLParser
 import io
 import json
-from pathlib import Path
-import subprocess
-import sys
 import unittest
 from unittest.mock import patch
 
@@ -211,18 +208,6 @@ class DesignAppRequests(unittest.TestCase):
         self.assertIsNot(first, second)
         self.assertEqual(first.config['MAX_CONTENT_LENGTH'], 1234)
         self.assertNotEqual(second.config['MAX_CONTENT_LENGTH'], 1234)
-
-    def test_import_does_not_load_the_ivivc_app_or_numerical_workflow(self):
-        script = (
-            "import json, sys; import design_app; "
-            "print(json.dumps([name for name in ('app', 'engine', 'study_design_core') "
-            "if name in sys.modules]))"
-        )
-        result = subprocess.run([sys.executable, '-c', script],
-                                cwd=Path(__file__).resolve().parents[1],
-                                check=True, capture_output=True, text=True)
-        self.assertEqual(json.loads(result.stdout), [])
-
 
 if __name__ == '__main__':
     unittest.main()

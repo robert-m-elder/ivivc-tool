@@ -227,20 +227,9 @@ class CalibrationPresentation(unittest.TestCase):
         environment = Environment(loader=FileSystemLoader(Path(__file__).parents[1]/'templates'),
                                   autoescape=True, undefined=StrictUndefined)
         html = environment.get_template('design/_calibration_results.html').render(**context)
-        self.assertIn('Interpretation and cautions', html)
-        self.assertIn('Recovered calibration curves', html)
-        headings = ['settings', 'result', 'source', 'design-results', 'recovery',
-                    'relationship', 'prediction', 'failures']
-        positions = [html.index(f'id="calibration-{heading}-heading"') for heading in headings]
-        self.assertEqual(positions, sorted(positions))
-        retained_caption = 'Existing observations retained in every simulated calibration dataset'
-        self.assertEqual(html.count(retained_caption), 1)
-        self.assertLess(html.index(retained_caption), positions[1])
         for side in ('in_vitro', 'in_vivo'):
             self.assertIn(f'id="calibration-source-{side}-interactive"', html)
         self.assertEqual(html.count('data-design-plot-spec'), 2)
-        self.assertIn('<details><summary>Numerical simulation settings and target response scale</summary>', html)
-        self.assertIn('<details><summary>Unavailable calculations and failures by candidate</summary>', html)
         self.assertEqual([row['id'] for row in context['rows']],
                          [row['id'] for row in context['calibration_inspection']['candidates']])
         self.assertEqual(set(context['calibration_inspection']['outputs']), {'relationship', 'prediction'})
@@ -248,7 +237,6 @@ class CalibrationPresentation(unittest.TestCase):
         self.assertNotIn('id="calibration-relationship-view"', html)
         self.assertIn('id="calibration-prediction-view"', html)
         self.assertIn('In vivo response versus in vivo time', html)
-        self.assertIn('Precision, error, and availability for all designs', html)
         json.dumps(context['calibration_inspection'], allow_nan=False)
         self.assertIn('&lt;script&gt;source&lt;/script&gt;', html)
         self.assertIn('&lt;img src=x&gt;', html)

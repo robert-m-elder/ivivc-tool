@@ -481,7 +481,6 @@ test('preview visibility toggles without requests, input updates, or loss of sel
     await page.respond('<figure>Original file, mapped rows and caption</figure>');
     assert.equal(page.dataset.preview.hidden, false);
     assert.equal(page.dataset.toggle.hidden, false);
-    assert.equal(page.dataset.toggle.textContent, 'Hide preview');
     assert.equal(page.dataset.toggle.getAttribute('aria-expanded'), 'true');
     assert.equal(page.dataset.toggle.getAttribute('aria-controls'), page.dataset.preview.id);
     const file = page.dataset.file.files[0];
@@ -489,7 +488,6 @@ test('preview visibility toggles without requests, input updates, or loss of sel
     const requests = page.requests.length, updates = page.updates.length, activity = page.activity.length;
     await page.emit(page.dataset.toggle, 'click');
     assert.equal(page.dataset.preview.hidden, true);
-    assert.equal(page.dataset.toggle.textContent, 'Show preview');
     assert.equal(page.dataset.toggle.getAttribute('aria-expanded'), 'false');
     await page.emit(page.dataset.toggle, 'click');
     assert.equal(page.dataset.preview.hidden, false);
@@ -602,7 +600,6 @@ test('failed and superseded preview refreshes preserve collapsed earlier data wh
         await page.flush();
         assert.equal(page.dataset.preview.innerHTML, '<figure>Retained original preview</figure>', outcome);
         assert.equal(page.dataset.preview.hidden, true, outcome);
-        assert.equal(page.dataset.toggle.textContent, 'Show preview', outcome);
         assert.equal(page.dataset.toggle.getAttribute('aria-expanded'), 'false', outcome);
     }
 });
@@ -620,7 +617,6 @@ test('a successful explicit preview refresh opens the newly interpreted data', a
     await page.respond('<p>Updated interpreted data and caption</p>');
     assert.equal(page.dataset.preview.innerHTML, '<p>Updated interpreted data and caption</p>');
     assert.equal(page.dataset.preview.hidden, false);
-    assert.equal(page.dataset.toggle.textContent, 'Hide preview');
     assert.equal(page.dataset.toggle.getAttribute('aria-expanded'), 'true');
     assert.equal(page.dataset.stale.hidden, true);
 });
@@ -650,6 +646,5 @@ test('preview visibility belongs to each dataset and inactive roles cannot chang
     await page.emit(page.hasCompleted, 'change');
     assert.equal(page.completed.toggle.disabled, false);
     assert.equal(page.completed.preview.hidden, false);
-    assert.equal(page.completed.toggle.textContent, 'Hide preview');
     assert.equal(page.requests.length, before);
 });

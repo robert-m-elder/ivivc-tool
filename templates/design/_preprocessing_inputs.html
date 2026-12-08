@@ -1,0 +1,18 @@
+{% macro preprocessing_inputs(prefix='', help_id='normalization-help') -%}
+<div class="design-field-grid design-preprocessing-grid">
+    <div class="design-field">
+        <label for="{{ prefix }}normalization">Response normalization</label>
+        <select id="{{ prefix }}normalization" name="{{ prefix }}normalization" aria-describedby="{{ help_id }}">
+            <option value="none" selected>None</option>
+            <option value="initial_value">Divide by initial value</option>
+            <option value="min_max">Min–max normalization</option>
+        </select>
+        <p id="{{ prefix }}normalization-error" class="design-field-error" data-error-for="{{ prefix }}normalization" hidden></p>
+    </div>
+    <div class="design-field design-preprocessing-reversal">
+        <label class="design-checkbox-label" for="{{ prefix }}one_minus"><input id="{{ prefix }}one_minus" name="{{ prefix }}one_minus" type="checkbox" value="on" aria-describedby="{{ help_id }}"> Apply one minus response after normalization</label>
+        <p id="{{ prefix }}one_minus-error" class="design-field-error" data-error-for="{{ prefix }}one_minus" hidden></p>
+    </div>
+</div>
+<p id="{{ help_id }}" class="design-help">{{ caller() }}</p>
+{%- endmacro %}
