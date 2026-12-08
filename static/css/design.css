@@ -9,6 +9,7 @@
     --design-primary: var(--app-primary);
     --design-primary-text: var(--app-on-primary);
     --design-soft: var(--app-surface-muted);
+    --design-control-height: 2.8rem;
     --design-error: var(--app-error);
     margin: 0;
     background: var(--design-background);
@@ -66,7 +67,8 @@
 .design-page main { padding-bottom: 2rem; }
 .design-page .design-muted,
 .design-page .design-help { color: var(--design-muted); }
-.design-page .design-help { font-size: .875rem; margin-top: .4rem; }
+.design-page .design-help { font-size: .875rem; margin-top: .4rem; overflow-wrap: anywhere; }
+.design-page summary { overflow-wrap: anywhere; }
 
 .design-page .design-toolbar,
 .design-page .design-action-row {
@@ -131,6 +133,7 @@
     padding: .4rem .5rem;
     font-size: .8125rem;
     line-height: 1.3;
+    --design-control-height: auto;
 }
 .design-page .design-section-navigation button { white-space: nowrap; }
 .design-page .design-section-navigation-controls {
@@ -268,7 +271,7 @@
 .design-page .design-field { min-width: 0; margin-bottom: 1rem; }
 .design-page .design-field:last-child { margin-bottom: 0; }
 .design-page .design-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.design-page label { display: block; margin-bottom: .3rem; font-weight: 600; }
+.design-page label { display: block; margin-bottom: .3rem; font-weight: 600; overflow-wrap: anywhere; }
 
 .design-page input,
 .design-page select,
@@ -287,15 +290,29 @@
     background: var(--design-panel);
     color: var(--design-text);
     padding: .6rem;
+    line-height: 1.5;
 }
 
-.design-page input[type="file"] { overflow-wrap: anywhere; }
+.design-page input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.design-page select:not([multiple]):not([size]) {
+    block-size: var(--design-control-height);
+}
+/* The outer file control and its native button share one height, rather than
+   adding the button's padding to the text-control padding. */
+.design-page input[type="file"] {
+    padding-block: 0;
+    line-height: calc(var(--design-control-height) - 2px);
+    overflow-wrap: anywhere;
+}
 .design-page input[type="file"]::file-selector-button {
     border: 1px solid var(--design-primary);
     border-radius: var(--app-radius-small);
     margin-inline-end: .75rem;
-    padding: .4rem .65rem;
+    padding: 0 .65rem;
+    block-size: 100%;
+    vertical-align: top;
     font: inherit;
+    line-height: 1.5;
 }
 .design-page input[type="file"]:not(:disabled)::file-selector-button { cursor: pointer; }
 .design-page input[type="checkbox"],
@@ -304,6 +321,7 @@
 .design-page select[aria-invalid="true"] { border-color: var(--design-error); }
 
 .design-page button {
+    overflow-wrap: anywhere;
     border: 1px solid var(--design-border);
     border-radius: var(--app-radius-small);
     padding: .6rem .85rem;
@@ -410,12 +428,16 @@
 .design-page .design-dataset [data-import-status],
 .design-page .design-dataset [data-import-stale],
 .design-page .design-dataset [data-import-preview] { grid-column: 1 / -1; }
+.design-page .design-dataset {
+    --design-control-height: 2.3rem;
+    --design-field-gap: .65rem;
+}
 .design-page .design-dataset .design-field { margin-bottom: 0; }
 .design-page .design-dataset label { font-size: .875rem; margin-bottom: .2rem; }
 .design-page .design-dataset input,
 .design-page .design-dataset select { padding: .45rem .55rem; font-size: .875rem; }
-.design-page .design-dataset input[type="file"] { padding: .3rem; }
-.design-page .design-dataset input[type="file"]::file-selector-button { padding: .3rem .5rem; }
+.design-page .design-dataset input[type="file"] { padding: 0 .3rem; }
+.design-page .design-dataset input[type="file"]::file-selector-button { padding: 0 .5rem; }
 .design-page .design-dataset .design-field-grid { gap: .65rem .8rem; }
 .design-page .design-dataset .design-course-options { margin: .65rem 0; padding: .65rem; }
 .design-page .design-dataset .design-course-options:last-child { margin-bottom: 0; }
@@ -444,8 +466,50 @@
     .design-page .design-dataset [data-import-config] > [data-import-worksheet] { grid-column: 2; }
     .design-page .design-dataset .design-import-ratio-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.design-page .design-timing-bound { grid-template-columns: minmax(0, 1fr); }
+
+/* Four shared rows keep a row's labels, controls, help, and errors independent.
+   Auto-sized label tracks follow wrapping/zoom; one-column grids naturally
+   allocate a separate set of tracks to each field. No text is truncated. */
+@supports (grid-template-rows: subgrid) {
+    .design-page .design-field-grid,
+    .design-page .design-dataset .design-field-grid { row-gap: 0; }
+    .design-page .design-field-grid > * { grid-row: span 4; }
+    .design-page :is(.design-field-grid, .design-field-slot) > .design-field {
+        margin-bottom: var(--design-field-gap, 1rem);
+    }
+    .design-page :is(.design-field-grid, .design-field-slot) > .design-field:has(> :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea)) {
+        display: grid;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+    }
+    .design-page :is(.design-field-grid, .design-field-slot) > .design-field > label { grid-row: 1; align-self: end; }
+    .design-page :is(.design-field-grid, .design-field-slot) > .design-field > :is(input, select, textarea) { grid-row: 2; align-self: start; }
+    .design-page :is(.design-field-grid, .design-field-slot) > .design-field > .design-help { grid-row: 3; }
+    .design-page :is(.design-field-grid, .design-field-slot) > .design-field > .design-field-error { grid-row: 4; }
+    /* These existing show/hide wrappers hold exactly one field. Preserve the
+       wrapper and its events/hidden state while sharing the parent's tracks. */
+    .design-page .design-field-slot { display: contents; }
+    .design-page .design-field-slot > .design-field { grid-row: span 4; }
+    /* Align the After/By modes AND their numeric or milestone subfields. */
+    .design-page .design-field-grid > .design-timing-bound {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: span 8;
+        row-gap: 0;
+    }
+    .design-page .design-import-precision-grid > .design-field-grid,
+    .design-page .design-timing-bound > .design-field-grid {
+        grid-template-rows: subgrid;
+    }
+}
 @media (max-width: 699px) {
     .design-page .design-dataset .design-field-grid { grid-template-columns: minmax(0, 1fr); }
+    .design-page .design-import-precision-grid > .design-field-grid {
+        grid-row: auto;
+        grid-template-rows: none;
+    }
 }
 .design-page .design-data-preview { margin-top: 1rem; border-top: 1px solid var(--design-border); padding-top: 1rem; }
 .design-page .design-data-preview h4 { font-size: 1rem; margin: 0 0 .7rem; overflow-wrap: anywhere; }
@@ -502,19 +566,28 @@
     .design-page .design-app-title { font-size: clamp(.95rem, 4.5vw, 1.2rem); }
 }
 
+.design-page .design-three-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
 @media (max-width: 640px) {
     .design-page .design-page-width { width: min(100% - 1.25rem, 1120px); }
     .design-page .design-field-grid { grid-template-columns: 1fr; }
     .design-page .design-section { padding: .9rem; }
     .design-page .design-task-field { max-width: 100%; }
+    .design-page .design-dataset { --design-control-height: 2.75rem; }
     .design-page input,
     .design-page select,
     .design-page button { min-height: 44px; }
     .design-page .design-settings-table th { width: 42%; }
+    /* Milestone fraction/quantile fields stack here, so the two bounds no
+       longer share tracks. Each bound can grow independently. */
+    .design-page .design-field-grid > .design-timing-bound,
+    .design-page .design-timing-bound > .design-field-grid {
+        grid-row: auto;
+        grid-template-rows: none;
+    }
 }
 
 /* Planning inputs share the existing form layout and error treatment. */
-.design-page .design-three-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .design-page .design-comparison-options {
     min-width: 0;
     margin: 1.2rem 0 0;

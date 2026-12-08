@@ -19,7 +19,7 @@
     </select>
     {{ error(prefix ~ side ~ '_mode') }}
 </div>
-<div data-timing-bound="{{ side }}" data-timing-mode="numeric">
+<div class="design-field-slot" data-timing-bound="{{ side }}" data-timing-mode="numeric">
     {{ number(prefix ~ side ~ '_time', label ~ ' time', time) }}
 </div>
 <div class="design-field-grid" data-timing-bound="{{ side }}" data-timing-mode="milestone" hidden>
@@ -54,8 +54,8 @@
             </div>
         </div>
         <div class="design-field-grid">
-            <div>{{ bound(prefix, 'lower', 'After', 0, '.5') }}</div>
-            <div>{{ bound(prefix, 'upper', 'By / at deadline', 12, '.9') }}</div>
+            <div class="design-field-grid design-timing-bound">{{ bound(prefix, 'lower', 'After', 0, '.5') }}</div>
+            <div class="design-field-grid design-timing-bound">{{ bound(prefix, 'upper', 'By / at deadline', 12, '.9') }}</div>
         </div>
         <div class="design-field-grid" data-timing-window-fields>
             {{ number(prefix ~ 'minimum_count', 'Minimum distinct times in this window', 1, '1') }}

@@ -417,19 +417,27 @@ to F3, while preserving reproducibility within this version.
 
 ## Adaptive planning with completed observations
 
-Select **This target study already has completed observations**, then import the
-current cumulative target-study data. Repeated rows are retained. Each row's
-supplied SD or SEM is used directly; reported counts do not divide SEM again.
-Completed responses are held fixed in every simulated study and are never
+In **1 · Data**, first select **This target study already has completed
+observations** if applicable, then choose the source of expected in vivo
+behavior. For measured data, choose how completed observations inform the
+reference before uploading files. The default fits completed observations alone
+and needs no separate prior. The alternative shows **Separate prior in vivo
+data** as well as the completed-observations upload. Switching choices retains
+selected files; only the active data roles enter a calculation.
+
+Import the current cumulative target-study data. Repeated rows are retained.
+Each row's supplied SD or SEM is used directly; reported counts do not divide
+SEM again. Completed responses are held fixed in every simulated study and are never
 generated again using the proposed future replicate count.
 
 With a measured reference, choose one of two roles:
 
-- **Refit completed data** uses the current study's completed observations alone
-  to fit the reference. Shared preprocessing is applied once to their values and
+- **Fit this study's completed observations** uses the current study's completed
+  observations alone to fit the reference. Shared preprocessing is applied once to their values and
   precision. These observations are not also used in a likelihood update.
-- **Update a separate prior** fits the separately supplied prior reference data,
-  then updates its complete trajectory weights using the completed target data.
+- **Update a separate prior reference with completed observations** fits the
+  separately supplied prior reference data, then updates its complete trajectory
+  weights using the completed target data.
   The two studies are not pooled into a common measured curve.
 
 IVIVC and empirical-scaling references also update trajectory weights using the

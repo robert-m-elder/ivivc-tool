@@ -94,6 +94,25 @@ class DesignNavigationMarkup(unittest.TestCase):
             for identifier in ('ivivc_model', 'cal_model'):
                 self.assertIn('disabled', by_id[identifier][1])
 
+    def test_study_status_and_reference_roles_precede_their_uploads(self):
+        for prefix, task, page in self.pages:
+            with self.subTest(prefix=prefix, task=task):
+                positions = {attrs['id']: index for index, (_, attrs, _) in enumerate(page.elements)
+                             if 'id' in attrs}
+                self.assertLess(positions['has_completed'], positions['reference_source'])
+                self.assertLess(positions['reference_source'], positions['measured_adaptive_mode'])
+                for identifier in ('reference-file', 'ivivc-calibration-file', 'prediction-file',
+                                   'scaling-source-file', 'time-scale-file', 'completed-target-file'):
+                    self.assertLess(positions['measured_adaptive_mode'], positions[identifier])
+                defaults = [attrs['value'] for tag, attrs, ancestors in page.elements
+                            if tag == 'option' and 'selected' in attrs
+                            and any(parent.get('id') == 'measured_adaptive_mode'
+                                    for _, parent in ancestors)]
+                self.assertEqual(defaults, ['refit_completed'])
+                prior = next(attrs for _, attrs, _ in page.elements if 'data-measured-prior' in attrs)
+                self.assertTrue(prior['data-separate-prior-label'])
+                self.assertTrue(any('data-separate-prior-help' in attrs for _, attrs, _ in page.elements))
+
     def test_calculate_has_one_form_owner_and_remains_outside_hidden_views(self):
         for prefix, task, page in self.pages:
             with self.subTest(prefix=prefix, task=task):

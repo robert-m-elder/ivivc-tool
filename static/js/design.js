@@ -300,6 +300,14 @@
             });
             root.querySelectorAll('[data-measured-prior]').forEach(group => {
                 setActive(group, available && source.value === 'measured' && !refit);
+                const legend = group.querySelector('legend');
+                if (legend) {
+                    if (!legend.dataset.referenceLabel) legend.dataset.referenceLabel = legend.textContent;
+                    legend.textContent = adaptive ? group.dataset.separatePriorLabel : legend.dataset.referenceLabel;
+                }
+                group.querySelectorAll('[data-separate-prior-help]').forEach(note => {
+                    note.hidden = !(adaptive && source.value === 'measured' && !refit);
+                });
             });
             root.querySelectorAll('[data-completed-dataset]').forEach(group => {
                 setActive(group, adaptive);

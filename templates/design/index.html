@@ -106,8 +106,22 @@
                             <p id="reference-source-help" class="design-help">The reference will describe expected behavior and its uncertainty, separately from future measurement variability.</p>
                             <p id="reference-source-error" class="design-field-error" data-error-for="reference_source" hidden></p>
                         </div>
+                        <div class="design-field">
+                            <label class="design-checkbox-label" for="has_completed"><input id="has_completed" name="has_completed" type="checkbox" value="on"> This target study already has completed observations</label>
+                            <p class="design-help">Upload the cumulative completed data for this target study. These measurements stay fixed during assessment; only proposed new measurements are simulated.</p>
+                        </div>
+                        <div class="design-field" data-measured-adaptive-options hidden>
+                            <label for="measured_adaptive_mode">How should completed observations inform the reference?</label>
+                            <select id="measured_adaptive_mode" name="measured_adaptive_mode" aria-describedby="measured-adaptive-help">
+                                <option value="refit_completed" selected>Fit this study's completed observations</option>
+                                <option value="reweight_prior">Update a separate prior reference with completed observations</option>
+                            </select>
+                            <p id="measured-adaptive-help" class="design-help">The default fits the completed observations alone; no separate prior file is needed. Updating a separate prior uses both datasets without pooling their observations.</p>
+                            <p id="measured_adaptive_mode-error" class="design-field-error" data-error-for="measured_adaptive_mode" hidden></p>
+                        </div>
                         <div data-reference-source="measured"{% if settings.reference_source != 'measured' %} hidden{% endif %}>
-                            <div data-measured-prior>
+                            <div data-measured-prior data-separate-prior-label="Separate prior in vivo data">
+                            <p class="design-help" data-separate-prior-help hidden>Supply prior in vivo data from a source distinct from this study's completed observations. Upload the completed observations separately below.</p>
                             {{ data_upload(datasets['reference-file']) }}
                             </div>
                         </div>
@@ -118,19 +132,6 @@
                         <div data-reference-source="scaling"{% if settings.reference_source != 'scaling' %} hidden{% endif %}>
                             {{ data_upload(datasets['scaling-source-file']) }}
                             {{ data_upload(datasets['time-scale-file']) }}
-                        </div>
-                        <div class="design-field">
-                            <label class="design-checkbox-label" for="has_completed"><input id="has_completed" name="has_completed" type="checkbox" value="on"> This target study already has completed observations</label>
-                            <p class="design-help">Upload the cumulative completed data for this target study. These measurements stay fixed during assessment; only proposed new measurements are simulated.</p>
-                        </div>
-                        <div class="design-field" data-measured-adaptive-options hidden>
-                            <label for="measured_adaptive_mode">How measured data inform this ongoing study</label>
-                            <select id="measured_adaptive_mode" name="measured_adaptive_mode" aria-describedby="measured-adaptive-help">
-                                <option value="refit_completed" selected>Fit this study's completed observations</option>
-                                <option value="reweight_prior">Update a separate prior in vivo reference</option>
-                            </select>
-                            <p id="measured-adaptive-help" class="design-help">Fit completed data directly when they are the source of expected behavior. Use a separate prior only when its source observations are distinct from this study's completed observations; datasets are not pooled.</p>
-                            <p id="measured_adaptive_mode-error" class="design-field-error" data-error-for="measured_adaptive_mode" hidden></p>
                         </div>
                         <div data-completed-dataset hidden>
                             {{ data_upload(datasets['completed-target-file']) }}

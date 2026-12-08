@@ -56,7 +56,7 @@
             {{ error_for(prefix ~ 'response_units') }}
         </div>
         </div>
-        <div class="design-import-precision-grid">
+        <div class="design-field-grid design-import-precision-grid">
         <div class="design-field-grid" data-error-fields hidden>
             <div class="design-field">
                 <label for="{{ prefix }}error_source">SD or SEM source</label>
@@ -71,7 +71,7 @@
                 <input id="{{ prefix }}error_value" name="{{ prefix }}error_value" type="number" min="0" step="any" placeholder="Enter the supplied positive SD or SEM">
                 {{ error_for(prefix ~ 'error_value') }}
             </div>
-            <div data-error-source="column" hidden>
+            <div class="design-field-slot" data-error-source="column" hidden>
                 {{ column_select(prefix ~ 'error_column', 'SD or SEM column') }}
             </div>
         </div>
@@ -90,7 +90,7 @@
                 <input id="{{ prefix }}count_value" name="{{ prefix }}count_value" type="number" min="1" step="1" placeholder="Actual independent replicate count">
                 {{ error_for(prefix ~ 'count_value') }}
             </div>
-            <div data-count-source="column" hidden>
+            <div class="design-field-slot" data-count-source="column" hidden>
                 {{ column_select(prefix ~ 'count_column', 'Independent replicate-count column') }}
             </div>
         </div>

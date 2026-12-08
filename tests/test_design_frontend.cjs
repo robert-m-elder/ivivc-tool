@@ -137,7 +137,13 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
     for (const mode of ["measured", "ivivc", "scaling"]) {
         sourceGroups[mode] = element("div", {"data-reference-source": mode}, studyGroup);
         const uploadGroup = planning && mode === "measured" ? element("div", {"data-measured-prior": ""}, sourceGroups[mode]) : sourceGroups[mode];
-        fileInputs[mode] = element("input", {id: mode + "-file", name: mode + "_file", type: "file"}, uploadGroup);
+        const dataset = planning && mode === "measured" ? element("fieldset", {}, uploadGroup) : uploadGroup;
+        if (planning && mode === "measured") {
+            uploadGroup.dataset.separatePriorLabel = "Separate prior fixture";
+            element("legend", {}, dataset).textContent = "Reference fixture";
+            element("p", {"data-separate-prior-help": "", hidden: ""}, uploadGroup);
+        }
+        fileInputs[mode] = element("input", {id: mode + "-file", name: mode + "_file", type: "file"}, dataset);
     }
     const calibrationGroup = element("div", {"data-design-task": "calibration"}, inputs);
     const calibrationHeading = element("h3", {id: "calibration-candidates-heading", tabindex: "-1"}, calibrationGroup);
@@ -1059,12 +1065,25 @@ test("adaptive measured modes retain files and submit the correct reference role
     const page = fixture({planning: true});
     const prior = {name: "prior.csv", size: 123, lastModified: 1};
     const completed = {name: "completed.csv", size: 90, lastModified: 2};
+    const priorGroup = page.root.querySelector("[data-measured-prior]");
+    const legend = priorGroup.querySelector("legend");
+    const originalLabel = legend.textContent;
+    const priorHelp = priorGroup.querySelector("[data-separate-prior-help]");
+    const completedGroup = page.root.querySelector("[data-completed-dataset]");
+    assert.equal(priorGroup.hidden, false);
+    assert.equal(priorHelp.hidden, true);
+    assert.equal(completedGroup.hidden, true);
     page.fileInputs.measured.files = [prior];
     page.completedFile.files = [completed];
     page.completed.checked = true;
     await page.emit(page.completed, "change");
     assert.equal(page.measuredMode.disabled, false);
     assert.equal(page.completedError.disabled, false);
+    assert.equal(page.measuredMode.value, "refit_completed");
+    assert.equal(priorGroup.hidden, true);
+    assert.equal(priorHelp.hidden, true);
+    assert.equal(page.fileInputs.measured.disabled, true);
+    assert.equal(completedGroup.hidden, false);
     assert.match(page.completedScaleHelp.textContent, /original scale/);
     let pending = page.emit(page.form, "submit", {submitter: page.calculate});
     let values = new Map(page.requests.at(-1).options.body.entries());
@@ -1078,6 +1097,11 @@ test("adaptive measured modes retain files and submit the correct reference role
     page.completedError.value = "future_model";
     await page.emit(page.measuredMode, "change");
     assert.match(page.completedScaleHelp.textContent, /already on the analyzed/);
+    assert.equal(priorGroup.hidden, false);
+    assert.equal(priorHelp.hidden, false);
+    assert.equal(legend.textContent, priorGroup.dataset.separatePriorLabel);
+    assert.equal(page.fileInputs.measured.disabled, false);
+    assert.equal(completedGroup.hidden, false);
     assert.equal(page.fileInputs.measured.files[0], prior);
     assert.equal(page.completedFile.files[0], completed);
     pending = page.emit(page.form, "submit", {submitter: page.calculate});
@@ -1087,8 +1111,28 @@ test("adaptive measured modes retain files and submit the correct reference role
     assert.equal(values.get("completed_error_mode"), "future_model");
     page.requests.at(-1).resolve({ok: true, json: async () => ({ok: true, html: "<p>Updated prior</p>"})});
     await pending;
+    for (const alternative of ["ivivc", "scaling"]) {
+        page.sourceField.value = alternative;
+        await page.emit(page.sourceField, "change");
+        assert.equal(priorGroup.hidden, true);
+        assert.equal(priorHelp.hidden, true);
+        assert.equal(page.fileInputs.measured.disabled, true);
+        assert.equal(page.measuredMode.disabled, true);
+        assert.equal(completedGroup.hidden, false);
+        page.sourceField.value = "measured";
+        await page.emit(page.sourceField, "change");
+        assert.equal(page.measuredMode.value, "reweight_prior");
+        assert.equal(legend.textContent, priorGroup.dataset.separatePriorLabel);
+        assert.equal(priorHelp.hidden, false);
+        assert.equal(page.fileInputs.measured.files[0], prior);
+        assert.equal(page.completedFile.files[0], completed);
+    }
     page.completed.checked = false;
     await page.emit(page.completed, "change");
+    assert.equal(priorGroup.hidden, false);
+    assert.equal(legend.textContent, originalLabel);
+    assert.equal(priorHelp.hidden, true);
+    assert.equal(completedGroup.hidden, true);
     assert.equal(page.fileInputs.measured.disabled, false);
     assert.equal(page.completedFile.disabled, true);
     assert.equal(page.measuredMode.disabled, true);
