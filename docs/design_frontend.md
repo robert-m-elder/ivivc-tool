@@ -154,6 +154,13 @@ files required by the selected reference source and future measurement model.
 
 ### Reported observation uncertainty
 
+Column mapping groups the time, response, and optional response units together.
+The adjacent **Measurement uncertainty** group contains **Response and
+uncertainty**, the SD/SEM source and value or column, and independent counts
+when applicable. Changing interpretation retains entered values but only active
+controls are submitted. Means with replicate SD still require a count; means
+with SEM may omit it.
+
 | Supplied information | Interpreted observation uncertainty |
 | --- | --- |
 | Individual observations with SD | Supplied SD |
@@ -181,6 +188,16 @@ include the header as row 1; they are table-record numbers, rather than physical
 line numbers in a CSV cell containing embedded newlines.
 
 ### Future variability profiles and empirical scaling
+
+Planning and calibration sampling share compact future-measurement controls:
+**Variability model**, the individual SD or **CV (fraction)**, and the minimum
+individual SD when CV is selected. Planning also specifies independent replicates
+per time; calibration candidates retain their own replicate allocation. Constant
+absolute SD uses the same spread at every response. CV uses
+`SD = max(CV * |expected response|, minimum SD)`; `0.05` means 5%. Absolute SD,
+the minimum SD, and profile SDs use the analyzed response scale. This does not
+add CV as an input format for existing observations or IVIVC future errors.
+The calculation and its existing defaults are unchanged.
 
 Future profiles map a time column and an **individual SD** column. Times must
 increase strictly; finite nonnegative SDs follow the shared observation-model

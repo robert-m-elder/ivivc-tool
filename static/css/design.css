@@ -69,6 +69,7 @@
 .design-page .design-help { color: var(--design-muted); }
 .design-page .design-help { font-size: .875rem; margin-top: .4rem; overflow-wrap: anywhere; }
 .design-page summary { overflow-wrap: anywhere; }
+.design-page legend { max-inline-size: 100%; overflow-wrap: anywhere; }
 
 .design-page .design-toolbar,
 .design-page .design-action-row {
@@ -468,6 +469,35 @@
 }
 
 .design-page .design-timing-bound { grid-template-columns: minmax(0, 1fr); }
+
+/* Measurement controls use the same compact grouping for historical inputs and
+   future assumptions. Conditional slots preserve their existing visibility hooks. */
+.design-page .design-variability-options,
+.design-page .design-uncertainty-options {
+    min-width: 0;
+    margin: .5rem 0;
+    padding: .65rem;
+    border: 1px solid var(--design-border);
+    border-radius: var(--app-radius-small);
+}
+.design-page .design-variability-options > legend,
+.design-page .design-uncertainty-options > legend {
+    padding-inline: .3rem;
+    font-weight: 600;
+    font-size: .95rem;
+}
+.design-page .design-variability-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.design-page .design-dataset .design-uncertainty-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    margin-top: 0;
+}
+.design-page .design-dataset .design-import-course-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.design-page .design-variability-options { --design-field-gap: .5rem; }
+.design-page .design-variability-help > summary { font-size: .875rem; }
 
 /* Four shared rows keep a row's labels, controls, help, and errors independent.
    Auto-sized label tracks follow wrapping/zoom; one-column grids naturally

@@ -2312,3 +2312,48 @@ main:focus {
     background: #fff0cd;
     color: #493000;
 }
+
+/* Supplied and future measurement errors share one compact, responsive group.
+   Keep these rules scoped: other form sections retain their existing layout. */
+#uncertainty-group .uncertainty-datasets { display: grid; gap: .75rem; margin-bottom: .75rem; }
+#uncertainty-group .uncertainty-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0 .8rem;
+}
+#uncertainty-group .uncertainty-fields > .form-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+    margin: 0 0 .6rem;
+}
+#uncertainty-group .uncertainty-fields label {
+    width: auto;
+    margin: 0 0 .3rem;
+    overflow-wrap: anywhere;
+}
+#uncertainty-group .uncertainty-fields :is(input, select) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 2.8rem;
+    flex: none;
+    margin: 0;
+    padding: .5rem;
+    font: inherit;
+    border: 1px solid var(--app-border-strong);
+    border-radius: var(--app-radius-small);
+}
+#uncertainty-group .uncertainty-fields .evidence-note { margin: .3rem 0 0; }
+#uncertainty-group .uncertainty-help { margin-top: .4rem; font-size: .9rem; }
+@supports (grid-template-rows: subgrid) {
+    #uncertainty-group .uncertainty-fields > .form-group {
+        display: grid;
+        grid-row: span 3;
+        grid-template-rows: subgrid;
+    }
+    #uncertainty-group .uncertainty-fields label { grid-row: 1; align-self: end; }
+    #uncertainty-group .uncertainty-fields :is(input, select) { grid-row: 2; }
+    #uncertainty-group .uncertainty-fields .evidence-note { grid-row: 3; }
+}

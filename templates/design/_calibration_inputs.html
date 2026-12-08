@@ -1,5 +1,6 @@
 {% from 'design/_data_upload.html' import data_upload %}
 {% from 'design/_planning_inputs.html' import field_error, number_field %}
+{% from 'design/_measurement_variability.html' import future_variability %}
 
 {% macro calibration_data(datasets) -%}
 <p class="design-help">Keep existing calibration observations fixed, or compare new calibration studies. Expected trajectories and future measurement variability are specified separately below.</p>
@@ -80,26 +81,7 @@
         </details>
     </div>
     <div data-calibration-future="{{ side }}">
-        <h4>Future {{ title|lower }} measurements</h4>
-        <div class="design-field">
-            <label for="cal_{{ side }}_observation_kind">Individual measurement variability</label>
-            <select id="cal_{{ side }}_observation_kind" name="cal_{{ side }}_observation_kind">
-                <option value="constant_sd" selected>Constant SD</option>
-                <option value="constant_cv">Constant coefficient of variation</option>
-                <option value="time_profile_sd">SD profile over time</option>
-            </select>
-            {{ field_error('cal_' ~ side ~ '_observation_kind') }}
-        </div>
-        <div data-calibration-observation-side="{{ side }}" data-calibration-observation-kinds="constant_sd constant_cv">
-            {{ number_field('cal_' ~ side ~ '_observation_value', 'Individual SD or coefficient of variation', '.05', 0, 'any', 'SD uses the analyzed response scale after preprocessing. CV is a fraction: 0.05 means 5%.') }}
-        </div>
-        <div data-calibration-observation-side="{{ side }}" data-calibration-observation-kinds="constant_cv" hidden>
-            {{ number_field('cal_' ~ side ~ '_minimum_sd', 'Minimum individual SD for CV', '.001', 0, 'any', 'An absolute SD floor on the analyzed response scale.') }}
-        </div>
-        <div data-calibration-observation-side="{{ side }}" data-calibration-observation-kinds="time_profile_sd" hidden>
-            {{ data_upload(datasets[profile_id]) }}
-            <p class="design-help">Use individual SD on the analyzed response scale. Nearest-time lookup and endpoint extension apply; each candidate supplies its replicate count.</p>
-        </div>
+        {{ future_variability('cal_' ~ side ~ '_', datasets[profile_id], side) }}
         <div class="design-field" data-calibration-historical="{{ side }}" hidden>
             <label for="cal_{{ side }}_historical_error">Precision for existing {{ title|lower }} observations</label>
             <select id="cal_{{ side }}_historical_error" name="cal_{{ side }}_historical_error">

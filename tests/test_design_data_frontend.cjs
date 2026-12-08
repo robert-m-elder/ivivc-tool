@@ -144,8 +144,10 @@ function fixture() {
         field("response_column", "select", "response");
         field("uncertainty", "select", "none");
         const errorFields = element("div", {"data-error-fields": ""}, options);
+        element("label", {id: key + "error_source-label", for: key + "error_source"}, errorFields);
         field("error_source", "select", "constant", errorFields);
         const errorConstant = element("div", {"data-error-source": "constant"}, errorFields);
+        element("label", {id: key + "error_value-label", for: key + "error_value"}, errorConstant);
         field("error_value", "input", ".05", errorConstant);
         const errorColumn = element("div", {"data-error-source": "column"}, errorFields);
         field("error_column", "select", "sd", errorColumn);
@@ -278,11 +280,16 @@ test("uncertainty controls distinguish means with SD from means with SEM", async
     const page = fixture(); await page.readColumns();
     const mode = page.control("uncertainty");
     assert.equal(page.control("error_value").disabled, true);
+    const label = () => page.document.getElementById(page.dataset.id + "__profile__error_value-label").textContent;
+    page.control("error_value").value = ".07";
     mode.value = "mean_sd"; await page.emit(mode, "change");
+    assert.match(label(), /SD/);
     assert.equal(page.control("count_source").value, "constant");
     assert.equal(page.control("count_value").disabled, false);
     assert.equal(page.control("error_value").disabled, false);
     mode.value = "mean_sem"; await page.emit(mode, "change");
+    assert.match(label(), /SEM/);
+    assert.equal(page.control("error_value").value, ".07");
     const counts = page.control("count_source"); counts.value = "none"; await page.emit(counts, "change");
     assert.equal(counts.value, "none");
     assert.equal(page.control("count_value").disabled, true);

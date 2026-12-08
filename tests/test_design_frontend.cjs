@@ -250,6 +250,8 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
         ratioFile = element("input", {name: "time_scale_file", type: "file"}, sourceGroups.scaling);
         observationKind = element("select", {id: "observation_kind", name: "observation_kind", value: "constant_sd"}, planningGroup);
         const constant = element("div", {"data-observation-kind": "constant_sd constant_cv"}, planningGroup);
+        element("label", {id: "observation_value-label", for: "observation_value"}, constant);
+        element("p", {id: "observation_value-help"}, constant);
         observationValue = element("input", {id: "observation_value", name: "observation_value", value: ".05"}, constant);
         const cv = element("div", {"data-observation-kind": "constant_cv"}, planningGroup);
         minimumSd = element("input", {id: "minimum_sd", name: "minimum_sd", value: ".001"}, cv);
@@ -280,6 +282,8 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
             const observation = field("cal_" + side + "_observation_kind", "constant_sd", future, "select");
             const constant = element("div", {"data-calibration-observation-side": side,
                 "data-calibration-observation-kinds": "constant_sd constant_cv"}, future);
+            element("label", {id: "cal_" + side + "_observation_value-label", for: "cal_" + side + "_observation_value"}, constant);
+            element("p", {id: "cal_" + side + "_observation_value-help"}, constant);
             const value = field("cal_" + side + "_observation_value", ".05", constant);
             const cv = element("div", {"data-calibration-observation-side": side,
                 "data-calibration-observation-kinds": "constant_cv"}, future);
@@ -854,8 +858,13 @@ test("only the selected future-error controls are submitted after repeated visib
     assert.equal(page.observationValue.disabled, false);
     assert.equal(page.minimumSd.disabled, true);
     assert.equal(page.profileFile.disabled, true);
+    const label = page.document.getElementById("observation_value-label");
+    assert.match(label.textContent, /SD/);
+    page.observationValue.value = ".08";
     page.observationKind.value = "constant_cv";
     await page.emit(page.observationKind, "change");
+    assert.match(label.textContent, /CV/);
+    assert.equal(page.observationValue.value, ".08");
     assert.equal(page.observationValue.disabled, false);
     assert.equal(page.minimumSd.disabled, false);
     page.observationKind.value = "time_profile_sd";
@@ -1308,6 +1317,8 @@ test("calibration measurement models exclude inactive fields and preserve select
     assert.equal(vivo.value.disabled, true);
     assert.equal(vivo.minimum.disabled, true);
     assert.equal(vitro.minimum.disabled, false);
+    assert.match(page.document.getElementById("cal_in_vitro_observation_value-label").textContent, /CV/);
+    assert.match(page.document.getElementById("cal_in_vivo_observation_value-label").textContent, /SD/);
     let pending = page.emit(page.form, "submit", {submitter: page.calculate});
     let values = new Map(page.requests.at(-1).options.body.entries());
     assert.equal(values.get(vivo.existing.name), historical);

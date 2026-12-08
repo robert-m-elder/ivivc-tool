@@ -37,6 +37,12 @@
             const mode = field('uncertainty').value;
             const supplied = mode !== 'none';
             const mean = mode === 'mean_sd' || mode === 'mean_sem';
+            const errorKind = mode === 'mean_sem' ? 'SEM' : mode === 'mean_sd' ? 'Replicate SD' : 'Individual SD';
+            const labels = {error_source: errorKind + ' source', error_value: errorKind};
+            for (const [key, text] of Object.entries(labels)) {
+                const label = document.getElementById(prefix + key + '-label');
+                if (label) label.textContent = text;
+            }
             showGroup(course.querySelector('[data-error-fields]'), supplied, enabled);
             course.querySelectorAll('[data-error-source]').forEach(group => {
                 showGroup(group, supplied && group.dataset.errorSource === field('error_source').value, enabled);

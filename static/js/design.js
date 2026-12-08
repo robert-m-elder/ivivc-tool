@@ -349,12 +349,22 @@
                 (calibrationEnvironment.value === 'both' || calibrationEnvironment.value === side);
         }
 
+        function syncVariabilityLabels(prefix) {
+            const kind = document.getElementById(prefix + 'observation_kind');
+            const label = document.getElementById(prefix + 'observation_value-label');
+            const help = document.getElementById(prefix + 'observation_value-help');
+            const cv = kind && kind.value === 'constant_cv';
+            if (label) label.textContent = cv ? 'CV (fraction)' : 'Individual SD';
+            if (help) help.textContent = cv ? '0.05 means 5%.' : 'On the analyzed response scale.';
+        }
+
         function syncCalibration(available) {
             for (const side of ['in_vitro', 'in_vivo']) {
                 const varied = calibrationVaries(side);
                 const mode = document.getElementById('cal_' + side + '_mode');
                 const sourceMode = document.getElementById('cal_' + side + '_source');
                 const observation = document.getElementById('cal_' + side + '_observation_kind');
+                syncVariabilityLabels('cal_' + side + '_');
                 const existing = !varied || Boolean(mode && mode.value === 'additions');
                 if (sourceMode) {
                     filterOptions(sourceMode, option => option.value === 'file' ||
@@ -457,6 +467,7 @@
             syncIVIVC(available);
             syncAdaptive(available);
             syncCalibration(calibrationAvailable());
+            syncVariabilityLabels('');
             root.querySelectorAll('[data-observation-kind]').forEach(group => {
                 const kinds = group.dataset.observationKind.split(/\s+/);
                 setActive(group, available && observationKind && kinds.includes(observationKind.value));
