@@ -1,0 +1,56 @@
+{% from 'design/_data_upload.html' import data_upload %}
+{# Prefixes and side-specific visibility hooks preserve the existing form API. #}
+
+{% macro error_for(id) -%}
+<p id="{{ id }}-error" class="design-field-error" data-error-for="{{ id }}" hidden></p>
+{%- endmacro %}
+
+{% macro active_for(kinds, side) -%}
+{% if side %}data-calibration-observation-side="{{ side }}" data-calibration-observation-kinds="{{ kinds }}"{% else %}data-observation-kind="{{ kinds }}"{% endif %}
+{%- endmacro %}
+
+{% macro future_variability(prefix, profile, side=none) -%}
+<fieldset class="design-variability-options">
+    <legend>Future {{ side|replace('_', ' ') if side else 'in vivo' }} measurements</legend>
+    <div class="design-field-grid design-variability-grid">
+        <div class="design-field">
+            <label for="{{ prefix }}observation_kind">Variability model</label>
+            <select id="{{ prefix }}observation_kind" name="{{ prefix }}observation_kind" aria-describedby="{{ prefix }}variability-help">
+                <option value="constant_sd" selected>Constant absolute SD</option>
+                <option value="constant_cv">Constant relative SD (CV)</option>
+                <option value="time_profile_sd">SD profile over time</option>
+            </select>
+            {{ error_for(prefix ~ 'observation_kind') }}
+        </div>
+        <div class="design-field" {{ active_for('constant_sd constant_cv', side) }}>
+            <label id="{{ prefix }}observation_value-label" for="{{ prefix }}observation_value">Individual SD</label>
+            <input id="{{ prefix }}observation_value" name="{{ prefix }}observation_value" type="number" min="0" step="any" value="{{ '.05' if side else '0.05' }}" aria-describedby="{{ prefix }}observation_value-help">
+            <p id="{{ prefix }}observation_value-help" class="design-help">On the analyzed response scale.</p>
+            {{ error_for(prefix ~ 'observation_value') }}
+        </div>
+        <div class="design-field" {{ active_for('constant_cv', side) }} hidden>
+            <label for="{{ prefix }}minimum_sd">Minimum individual SD</label>
+            <input id="{{ prefix }}minimum_sd" name="{{ prefix }}minimum_sd" type="number" min="0" step="any" value="{{ '.001' if side else '0.001' }}" aria-describedby="{{ prefix }}minimum_sd-help">
+            <p id="{{ prefix }}minimum_sd-help" class="design-help">Absolute floor on the analyzed response scale.</p>
+            {{ error_for(prefix ~ 'minimum_sd') }}
+        </div>
+        {% if not side %}
+        <div class="design-field">
+            <label for="replicates_per_time">Independent replicates per time</label>
+            <input id="replicates_per_time" name="replicates_per_time" type="number" min="1" step="1" value="3" aria-describedby="variability-help">
+            {{ error_for('replicates_per_time') }}
+        </div>
+        {% endif %}
+    </div>
+    <div {{ active_for('time_profile_sd', side) }} hidden>
+        {{ data_upload(profile) }}
+    </div>
+    <details class="design-variability-help">
+        <summary>How future variability is specified</summary>
+        <p id="{{ prefix }}variability-help" class="design-help">Specify SD among independent future observations, not SEM or uncertainty in the expected curve. {% if side %}Each candidate supplies its replicate counts.{% else %}The same replicate count applies at every proposed time and is used in simulation and refitting.{% endif %}</p>
+        <p class="design-help">Constant absolute SD has the same spread at every response. CV is relative SD: 0.05 means 5%. The app uses SD = max(CV × |expected response|, minimum SD). Use SD and minimum SD on the analyzed response scale after preprocessing.</p>
+        <p class="design-help">For positive responses, estimate CV on the same response scale as replicate SD divided by the mean at one time and condition. Check several times for a reasonably stable CV; estimates near a zero mean are unstable.</p>
+        <p class="design-help">An SD profile supplies individual SD over time on that same scale. The nearest supplied time determines SD; endpoint values extend beyond the profile range.</p>
+    </details>
+</fieldset>
+{%- endmacro %}
