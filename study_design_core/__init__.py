@@ -24,6 +24,12 @@ from .combined import (
     SamplingCounts,
     count_candidate_sampling,
 )
+from .combined_simulation import (
+    CombinedSimulationComparison,
+    CombinedSimulationResult,
+    compare_combined_designs,
+)
+from .curve_recovery import CurveRecoveryResult, assess_curve_recovery, summarize_curve_recovery
 from .anchors import LatestBeforePoint, LatestBeforeSelectionResult, select_latest_before_times
 from .fitting import fit_model_once
 from .feasibility import ScheduleFeasibilityResult, check_schedule_feasibility
@@ -128,6 +134,12 @@ from .types import (
 )
 
 __all__ = [
+    'CombinedSimulationComparison',
+    'CombinedSimulationResult',
+    'compare_combined_designs',
+    'CurveRecoveryResult',
+    'assess_curve_recovery',
+    'summarize_curve_recovery',
     'SimulatedReplicates',
     'assemble_observation_batches',
     'generate_observation_replicates',

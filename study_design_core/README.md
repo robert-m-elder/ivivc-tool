@@ -473,8 +473,9 @@ is excluded from the relationship/prediction intervals.
 ## Combined study-design inputs
 
 `CombinedStudyRequest` defines the prepared inputs for a separate combined
-study-design task. At this stage it validates inputs and counts sampling;
-it does not run a simulation or add a browser task.
+study-design task. It validates inputs and counts sampling;
+`compare_combined_designs()` runs the selected assessments. The combined task
+is currently available through the Python API.
 
 Each candidate has an explicit string identity and reuses `CalibrationDesign`
 for its proposed times and future `ObservationModel` in each environment.
@@ -533,8 +534,8 @@ valid inputs so later assessments can retain their fitting failures.
 Environment datasets and references are retained without modification; the
 request copies its candidate mapping and validates/copies IVIVC options.
 Target/calibration identity is checked before copying the target. Common
-preprocessing, simulation, timing requirements, and candidate generation remain
-separate steps. The existing planning and calibration interfaces are unchanged.
+preprocessing, timing requirements, and candidate generation remain separate
+steps. The existing planning and calibration interfaces are unchanged.
 
 ## Reusable observation simulation
 
@@ -587,9 +588,113 @@ original batches retain it. The caller retains these source batches before
 assembly for provenance. This preserves the calibration comparator's existing
 Approach 1 behavior. Compatible precision is retained even with that flag.
 
-The calibration comparator now uses these helpers inside its existing
-experiment loop. Combined assessments will use the same helpers in a later
-patch, allowing independent assessments of each assembled experiment.
+The calibration and combined comparators use these helpers to supply their
+assessments with the same measurements within each experiment.
+
+## Combined curve-recovery and IVIVC assessment
+
+`compare_combined_designs()` assesses the explicit candidates in a
+`CombinedStudyRequest`. Either or both environments can request independent
+curve recovery. Optional IVIVC assessment uses the same generated measurement
+batches and supports the existing Approach 1 and Approach 2 methods, including
+mixed Approach 2 model pairs and independent target prediction inputs.
+
+For the prepared request above:
+
+```python
+from study_design_core import compare_combined_designs
+
+comparison = compare_combined_designs(
+    request, n_simulations=100, random_state=123,
+    recovery_options={
+        'in_vivo': {'confidence_level': .95, 'fallback_grid_search': True},
+    },
+)
+candidate = comparison.results['candidate-1']
+recovery = candidate.recovery['in_vivo']
+summary = comparison.summaries['candidate-1']['recovery']['in_vivo']
+```
+
+To include IVIVC assessment, supply both environments' calibration observations
+or proposed measurements and `ivivc_options` when constructing the request.
+Those options use the existing calibration-assessor keywords. The assessed
+IVIVC model or pair and each environment's recovery model are independent
+choices. Generating reference trajectories keep their original role throughout
+the comparison; analysis fits do not replace those assumptions.
+
+### Observations and independent outcomes
+
+Each candidate generates additions once per environment. Historical rows stay
+fixed, and recovery and IVIVC assessments reuse the resulting measurements.
+Prospective datasets use means with SEM; added measurements for an existing
+dataset follow its individual/mean interpretation. For future CV, simulation
+noise follows the selected generating trajectory while fitting SD is evaluated
+at the central reference, as in calibration sampling. Replicate SD is converted
+to SEM once.
+
+`candidate.observations[environment]` retains the strictly assembled datasets,
+one entry per requested experiment. `candidate.observation_batches` retains the
+historical and added batches separately, including when assembly fails.
+`candidate.observation_errors` identifies generation and assembly failures.
+A failed addition makes that experiment's affected assessment unavailable;
+it is not replaced with a fit using historical observations alone. The other
+environment's recovery can still succeed.
+
+Curve recovery and Approach 2 require compatible precision across historical
+and added batches. Approach 1 retains its existing unweighted behavior: if
+exactly one batch lacks supplied uncertainty, it may assemble numerical copies
+without uncertainty. Its actual datasets are recorded in `candidate.ivivc`,
+and its assessment metadata retains the original batches. This exception does
+not change the independent recovery fit's weighting or availability.
+
+### Recovery outputs and evaluation domain
+
+`candidate.recovery[environment]` retains fitted models, fitted curves, optional
+reference truth, and stage-specific errors. It distinguishes fit, curve, and
+interval availability. An unavailable covariance interval does not discard a
+valid fitted curve. Results include integrated RMSE, normalized integrated
+RMSE, maximum absolute error, and approximate mean-curve interval width.
+Normalized error uses the existing reference-response-scale calculation.
+The interval width describes fitted-parameter uncertainty in a mean curve;
+it does not include additional future-observation variability. Error summaries
+describe recovery across the simulated studies under the supplied assumptions.
+
+Recovery is evaluated over the reference's supported grid by default. An
+explicit `evaluation_times` vector must remain within that supported domain.
+Optional `evaluation_weights` emphasize grid points before trapezoidal
+integration weights are applied. Each environment can supply its own grid,
+weights, confidence level, and existing grid-search settings through
+`recovery_options`.
+
+A fixed environment can be assessed without a generating reference. Its
+default evaluation coordinates are the distinct historical times; an explicit
+grid is also accepted. Fits and interval widths may be available, while
+truth-dependent errors remain unavailable. The runner does not infer reference
+truth from the fitted observations. A one-point evaluation reports pointwise
+error when truth is supplied; sparse fitting failures remain in the results.
+Numerical failure while evaluating reference truth is recorded separately;
+it does not discard otherwise usable recovery or IVIVC fits.
+
+Recovery summaries report the total requested experiments, separate availability
+counts, and a finite-value count for each metric. Metric means and percentiles
+are conditional on that metric being available. Read these counts alongside
+the estimates when comparing candidates. Optional IVIVC results and summaries
+are in `candidate.ivivc` and `comparison.summaries[candidate_id]['ivivc']`, using
+the calibration assessor's existing availability, truth, error, and coverage
+conventions. `truth=` supplies explicit IVIVC output truth when needed.
+
+`comparison.simulation_plans` exposes the shared draws for reuse. Reference
+selections are independent across environments unless
+`paired_reference_draws=True` explicitly identifies joint reference scenarios.
+Fixed seeds and fitting settings preserve generated measurements and recovery
+results when optional assessments are toggled. Supplied plans determine the
+actual experiment count. Results retain candidate identities and each
+environment's additional-time and new-measurement counts, without combining
+the assessment outcomes into an overall ranking.
+
+`assess_curve_recovery()` and `summarize_curve_recovery()` are also available
+independently for already assembled studies. They do not simulate measurements
+or require an IVIVC assessment.
 
 ## Empirical time-scale reference
 
