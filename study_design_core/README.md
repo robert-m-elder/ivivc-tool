@@ -536,6 +536,61 @@ Target/calibration identity is checked before copying the target. Common
 preprocessing, simulation, timing requirements, and candidate generation remain
 separate steps. The existing planning and calibration interfaces are unchanged.
 
+## Reusable observation simulation
+
+`generate_observation_replicates()` generates one environment's measurements
+from an existing `SimulationPlan`, without fitting an IVIVC or requiring a
+companion dataset. `create_calibration_simulation_plans()` supplies shared
+trajectory selections and noise draws for explicit candidate schedules.
+
+The returned `SimulatedReplicates` contains the proposed times, raw values with
+experiment/replicate/time axes, and the individual SD evaluated at the central
+reference for fitting. Measurement noise uses each selected reference trajectory.
+For CV, these noise SDs can differ between experiments while the fitting SD
+stays fixed. Smaller allocations use the first requested replicates from the
+same plan, and generation draws no additional random numbers.
+
+For the prepared request above, with compatible historical precision:
+
+```python
+from study_design_core import (
+    assemble_observation_batches, create_calibration_simulation_plans,
+    generate_observation_replicates,
+)
+
+plans = create_calibration_simulation_plans(
+    request.candidates, in_vivo_reference=request.in_vivo.reference,
+    n_simulations=100, random_state=123,
+)
+candidate = request.candidates['candidate-1']
+generated = generate_observation_replicates(
+    request.in_vivo.reference, candidate.in_vivo_times,
+    candidate.in_vivo_observation_model, plans['in_vivo'],
+)
+additions = generated.additions(0, existing=request.in_vivo.existing)
+observations = assemble_observation_batches(request.in_vivo.existing, additions)
+```
+
+`additions()` represents one experiment's new measurements as means with SEM
+for a prospective dataset, or using the existing observations' individual/mean
+interpretation. Existing data without supplied uncertainty use individual rows.
+The shared batch constructor converts replicate SD to SEM once. It neither
+appends historical rows nor changes their precision. Nonfinite generated
+measurements fail at the affected experiment's batch construction; callers keep
+that failure while continuing with other experiments.
+
+`assemble_observation_batches()` appends copied rows without pooling independent
+batches. Its default requires compatible supplied precision. An unweighted
+assessment can explicitly set `allow_incomplete_precision=True`: if exactly
+one batch lacks uncertainty, numerical copies omit uncertainty while the
+original batches retain it. The caller retains these source batches before
+assembly for provenance. This preserves the calibration comparator's existing
+Approach 1 behavior. Compatible precision is retained even with that flag.
+
+The calibration comparator now uses these helpers inside its existing
+experiment loop. Combined assessments will use the same helpers in a later
+patch, allowing independent assessments of each assembled experiment.
+
 ## Empirical time-scale reference
 
 `EmpiricalTimeScaleDistribution` and `reference_from_time_scaling()` provide

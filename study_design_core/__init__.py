@@ -50,6 +50,11 @@ from .observation import (
     existing_observations_from_time_course,
     observation_model_from_residuals,
 )
+from .observation_simulation import (
+    SimulatedReplicates,
+    assemble_observation_batches,
+    generate_observation_replicates,
+)
 from .optimize import (
     coordinate_exchange_local_i_optimal_design,
     coordinate_exchange_i_optimal_design,
@@ -123,6 +128,9 @@ from .types import (
 )
 
 __all__ = [
+    'SimulatedReplicates',
+    'assemble_observation_batches',
+    'generate_observation_replicates',
     'CombinedEnvironment',
     'CombinedStudyRequest',
     'SamplingCounts',

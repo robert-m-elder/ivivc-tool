@@ -12,11 +12,12 @@ import numpy as np
 from ivivc_core import AnalysisError, TimeCourse
 
 from .calibration_assessment import IVIVCCalibrationAssessment, assess_ivivc_calibration
-from .calibration_data import append_calibration_observations, _new_calibration_batch
+from .calibration_data import append_calibration_observations
 from .calibration_performance import (
     CalibrationSimulationResult, _finish_calibration_simulation,
     _validate_assessment_options, _validate_output_truth, summarize_calibration_simulation,
 )
+from .observation_simulation import assemble_observation_batches, generate_observation_replicates
 from .types import ObservationModel, ReferenceTrajectoryEnsemble, SimulationPlan
 
 
@@ -274,47 +275,31 @@ def compare_calibration_designs(
     results, summaries = {}, {}
     for label, design in named.items():
         generated = {}
-        fit_errors = {}
         for side in _ENVIRONMENTS:
             times = getattr(design, side + '_times')
             if not len(times):
                 continue
-            reference, plan = references[side], plans[side]
             model = getattr(design, side + '_observation_model')
-            expected = reference.evaluate(times, draw_indices=plan.trajectory_draw_indices)
-            noise_sd = model.standard_deviation(expected, times=times)
-            columns = plan.indices_for_times(times)
-            normals = plan.standard_normal_errors[:, :int(model.replicates_per_time), :][:, :, columns]
-            with np.errstate(over='ignore', invalid='ignore'):
-                generated[side] = expected[:, None, :] + noise_sd[:, None, :] * normals
-            fit_errors[side] = model.standard_deviation(reference.evaluate_central(times), times=times)
+            generated[side] = generate_observation_replicates(
+                references[side], times, model, plans[side],
+            )
         assessments, datasets = [], {side: [] for side in _ENVIRONMENTS}
         for experiment in range(count):
             assembled = {side: None for side in _ENVIRONMENTS}
             batches = {}
             try:
                 for side in _ENVIRONMENTS:
+                    old = existing[side]
                     additions = None
                     if side in generated:
-                        old = existing[side]
-                        kind = ('mean' if old is None else 'individual' if old.observation_uncertainty is None
-                                else old.observation_uncertainty.response_kind)
-                        additions = _new_calibration_batch(
-                            getattr(design, side + '_times'), generated[side][experiment],
-                            fit_errors[side], response_kind=kind, source='simulated_' + side + '_calibration',
+                        additions = generated[side].additions(
+                            experiment, existing=old, source='simulated_' + side + '_calibration',
                         )
-                    old = existing[side]
                     if approach1:
                         batches[side] = {'existing': old, 'additions': additions}
-                    if (approach1 and old is not None and additions is not None
-                            and ((old.observation_uncertainty is None)
-                                 != (additions.observation_uncertainty is None))):
-                        # Precision is not used by this fit. Retain the full
-                        # source batches below instead of fabricating missing SD.
-                        old = TimeCourse(old.time, old.value, label=old.label)
-                        additions = TimeCourse(additions.time, additions.value,
-                                               label=additions.label)
-                    assembled[side] = append_calibration_observations(old, additions)
+                    assembled[side] = assemble_observation_batches(
+                        old, additions, allow_incomplete_precision=approach1,
+                    )
             except (ValueError, TypeError, FloatingPointError) as exception:
                 assessment = IVIVCCalibrationAssessment(errors={'generation': AnalysisError.from_exception(exception)})
             else:
