@@ -1,0 +1,39 @@
+<h4>Schedule generation and timing requirements</h4>
+{% for section in schedule_sections %}
+<details class="design-timing-details"{% if section.status != 'available' %} open{% endif %}>
+    <summary>{{ section.name }} · {{ section.side }} · {{ section.kind }} · {{ section.status|replace('_', ' ') }}{% if section.timing_flag %} <span class="design-option-summary" title="{{ section.timing_flag.title }}">{{ section.timing_flag.label }}</span>{% endif %}</summary>
+    {% if section.message %}<p>{{ section.message }}</p>{% endif %}
+    {% if not section.complete %}<p class="design-help">This candidate has an unavailable generated environment. The complete candidate is excluded from assessment; any available times below are retained for inspection.</p>{% endif %}
+    <p>Proposed times: {{ section.times }}. {% if section.kind == 'generated' %}Requested additional distinct times: {{ section.requested }}. {% endif %}Existing distinct times: {{ section.existing }}; additional distinct times: {{ section.additional }}; total distinct times: {{ section.total }}.</p>
+    <p class="design-help">Retained times: {{ section.fixed_times }}. Mandatory new times: {{ section.required_times }}. Mandatory new times count toward the requested additions; retained times do not.</p>
+    <p class="design-help">Opportunity range: {{ section.first }}–{{ section.last }}, step {{ section.step }}. Excluded times: {{ section.excluded }}. Addition policy: {{ section.policy|replace('_', ' ') }}. Milestone response baseline: {{ section.baseline }}; this setting does not add a sampling time.</p>
+    {% if section.kind == 'generated' %}<p class="design-help">Generation model: {{ section.model }}. Local I-optimality criterion: {{ section.criterion }}. Improvement search: {{ section.optimization_status|replace('_', ' ') }}.</p>{% endif %}
+    {% if section.timing.requirements %}
+    <div class="design-preview-table"><table>
+        <caption>{{ section.side }} timing requirements resolved using its generating reference</caption>
+        <thead><tr><th scope="col">Requirement</th><th scope="col">Rule and bounds</th><th scope="col">Required coverage</th><th scope="col">Resolution</th></tr></thead>
+        <tbody>{% for requirement in section.timing.requirements %}<tr>
+            <th scope="row">{{ requirement.label }}</th>
+            <td>{{ 'Latest feasible time before deadline' if requirement.kind == 'latest_before' else 'Times in window' }}<br>{{ requirement.lower_description }} → {{ requirement.upper_description }}<br>Resolved: ({{ requirement.lower }}, {{ requirement.upper }}]</td>
+            <td>{{ requirement.minimum_count }}; {{ 'retained and new nonbaseline times' if requirement.count_scope == 'all' else 'new nonbaseline times' }}</td>
+            <td>{{ requirement.status|replace('_', ' ') }}: {{ requirement.message }}</td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+    {% for evaluation in section.timing.evaluations.values() %}
+    <p class="design-help">Schedule inspection: {{ evaluation.status|replace('_', ' ') }}. {{ evaluation.message }}</p>
+    <div class="design-preview-table"><table>
+        <caption>Coverage in the unchanged selected schedule</caption>
+        <thead><tr><th scope="col">Requirement</th><th scope="col">Achieved / required</th><th scope="col">Inspection</th><th scope="col">Deadline slack</th></tr></thead>
+        <tbody>{% for row in evaluation.requirements %}<tr><th scope="row">{{ row.label }}</th><td>{{ row.achieved_count }} / {{ row.minimum_count }}</td><td>{{ row.status|replace('_', ' ') }}: {{ row.message }}</td><td>{{ row.deadline_slack }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endfor %}
+    {% if section.anchors %}<div class="design-preview-table"><table>
+        <caption>Distinct latest-before times selected during generation</caption>
+        <thead><tr><th scope="col">Requirement</th><th scope="col">Priority</th><th scope="col">Selected time</th><th scope="col">Deadline</th><th scope="col">Slack</th><th scope="col">Outcome</th></tr></thead>
+        <tbody>{% for point in section.anchors %}<tr><th scope="row">{{ point.label }}</th><td>{{ point.priority }}</td><td>{{ point.selected_time }}</td><td>{{ point.deadline }}</td><td>{{ point.deadline_slack }}</td><td>{{ point.status|replace('_', ' ') }}: {{ point.message }}</td></tr>{% endfor %}</tbody>
+    </table></div>{% endif %}
+    {% endif %}
+</details>
+{% endfor %}
+<p class="design-help">Generation uses a curve-recovery information heuristic. It does not guarantee global optimality or optimize IVIVC performance. A search limit leaves feasibility undetermined unless a feasible schedule has already been found; an improvement-search limit does not invalidate that schedule.</p>
+<p class="design-help">Timing windows exclude their lower bound and include their upper bound. Fixed observations at the milestone baseline are excluded from coverage counts. Unresolved milestone bounds remain unavailable. Inspecting a manual schedule before a deadline establishes eligibility, not latestness or distinct assignment; unmet timing requirements do not suppress its requested assessments.</p>
