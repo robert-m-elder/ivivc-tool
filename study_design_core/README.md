@@ -477,9 +477,29 @@ study-design task. It validates inputs and counts sampling;
 `compare_combined_designs()` runs the selected assessments. The study-design
 frontend also exposes these assessments as **Combined study design**, with
 measured generating sources, IVIVC-derived or empirically time-scaled in vivo
-references, and explicit manual candidate schedules. Separate priors can be
+references, and explicit candidate schedules entered manually or generated
+using the shared curve-recovery information APIs. Separate priors can be
 updated once from cumulative retained observations before comparing candidates.
 Fitting retained observations directly does not also apply a likelihood update.
+
+The Combined frontend requests **additional distinct times** per environment.
+Its schedule adapter adds the retained unique-time count before calling the
+shared optimizer and removes only retained coordinates from the proposed
+additions afterward. Mandatory new times, including a new baseline, consume
+the requested additional count. Retained SD/SEM is used directly, independently
+of the future replicate allocation. Generation requires supplied historical
+precision or an explicit missing-precision assumption.
+
+Each environment can define its own opportunity grid and timing requirements.
+Timing bounds resolve against the actual prepared reference; a separately
+chosen generation model supplies the local information approximation. The
+adapter uses `optimize_timing_constrained_designs()` when timing is requested,
+and `optimize_local_i_optimal_designs()` otherwise. Available generated schedules
+become explicit `CalibrationDesign` inputs for the unchanged simulation API.
+An unavailable generated side excludes its named candidate before simulation
+while retaining the generation diagnostics. Manual timing inspection does not
+certify latestness or suppress assessment of a candidate that misses a timing
+requirement. Generation and IVIVC assessment remain separate calculations.
 
 Each candidate has an explicit string identity and reuses `CalibrationDesign`
 for its proposed times and future `ObservationModel` in each environment.

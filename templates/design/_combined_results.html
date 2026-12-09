@@ -9,7 +9,7 @@
 <div data-combined-result>
     <section class="design-section" aria-labelledby="combined-summary-heading">
         <h3 id="combined-summary-heading" tabindex="-1">Combined comparison</h3>
-        <p>Each candidate uses the same simulated measurements for its selected curve-recovery and IVIVC assessments. Historical observations remain fixed.</p>
+        {% if has_comparison %}<p>Each assessed candidate uses the same simulated measurements for its selected curve-recovery and IVIVC assessments. Historical observations remain fixed.</p>{% else %}<p>No complete candidate schedule was available for simulation. Review the generation outcomes and timing requirements below.</p>{% endif %}
         <div class="design-preview-table"><table class="design-settings-table">
             <caption>Inputs used for this comparison</caption>
             <tbody>{% for label, value in settings_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
@@ -19,6 +19,7 @@
 
     <section class="design-section" aria-labelledby="combined-schedules-heading">
         <h3 id="combined-schedules-heading" tabindex="-1">Candidate schedules</h3>
+        {% if schedules %}
         <div class="design-preview-table"><table>
             <caption>Sampling counts for each candidate and environment</caption>
             <thead><tr><th scope="col">Candidate</th><th scope="col">Environment</th><th scope="col">Additional measurement times</th><th scope="col">Replicates at each</th><th scope="col">Existing distinct times</th><th scope="col">Additional distinct times</th><th scope="col">Repeated existing times</th><th scope="col">Total distinct times</th><th scope="col">New measurements</th></tr></thead>
@@ -29,11 +30,13 @@
             {% for row in schedules %}<h4>{{ row.name }} · {{ row.side }}</h4><p>{{ row.variability }}</p>{{ failures(row.failures) }}{% endfor %}
             <p class="design-help">Future SD and its minimum use the analyzed response scale. CV is a fraction of absolute response. A failed addition remains an unavailable study; it is not replaced with a fit using only historical observations.</p>
         </details>
+        {% endif %}
+        {% if schedule_sections %}{% include 'design/_combined_schedule_details.html' %}{% endif %}
     </section>
 
     <section class="design-section" aria-labelledby="combined-recovery-heading">
         <h3 id="combined-recovery-heading" tabindex="-1">Independent curve recovery</h3>
-        {% if not recovery_sections %}<p>Independent curve recovery was not selected.</p>{% endif %}
+        {% if not has_comparison %}<p>No candidate was simulated.</p>{% elif not recovery_sections %}<p>Independent curve recovery was not selected.</p>{% endif %}
         {% for section in recovery_sections %}
         <h4>{{ section.label }} · {{ section.model }}</h4>
         {{ interactive_chart(section.figure, section.plot, section.title, section.x_label, section.y_label, section.identifier) }}
@@ -56,7 +59,7 @@
 
     <section class="design-section" aria-labelledby="combined-ivivc-heading">
         <h3 id="combined-ivivc-heading" tabindex="-1">IVIVC assessment</h3>
-        {% if not assess_ivivc %}<p>IVIVC assessment was not selected.</p>{% else %}
+        {% if not assess_ivivc %}<p>IVIVC assessment was not selected.</p>{% elif not has_comparison %}<p>No candidate was simulated.</p>{% else %}
         <div class="design-preview-table"><table>
             <caption>IVIVC fitting availability</caption>
             <thead><tr><th scope="col">Candidate</th><th scope="col">Available fits / requested studies</th></tr></thead>
@@ -141,6 +144,6 @@
         <p>These results assess the specified candidates under the supplied trajectories, models, and measurement assumptions. Curve recovery and IVIVC outcomes answer separate questions; the comparison does not assign an overall ranking.</p>
         <p class="design-help">Candidates share reference selections and measurement-error draws at common times. Generating references are independent between environments. Small differences may reflect simulation noise. Source models, recovery models, and IVIVC model choices remain separate assumptions.</p>
         <p class="design-help">New measurement variability is simulated before fitting. Mean-curve and IVIVC intervals propagate their supported fitted-parameter and target-input uncertainty; they exclude scatter of additional future individual target measurements. Across-study errors and empirical ranges describe variation across the simulated studies. Missing truth is not zero error, and these model-based comparisons do not establish IVIVC transferability.</p>
-        <p class="design-help">Failure stages can overlap within a study. An unavailable assessment does not discard usable outcomes from another assessment or environment.</p>
+        <p class="design-help">Failure stages can overlap within a study. An unavailable assessment does not discard usable outcomes from another assessment or environment. Candidates with an unavailable generated schedule are excluded before simulation and listed separately from failures within simulated studies.</p>
     </section>
 </div>

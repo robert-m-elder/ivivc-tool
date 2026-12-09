@@ -67,16 +67,16 @@ and settings are submitted each time.
   explicit `action` attribute to retain hosting prefixes. Calculate/Recalculate
   is the single submission action; Enter in a single-line input follows the
   same calculation path. File previews remain separate requests.
-- `POST /generate-candidates` imports the varied calibration environments and
-  returns proposed curve-recovery schedules with a review preview. It uses the
-  same generation path as calibration comparison, without calibration
-  simulations or target assessment.
+- `POST /generate-candidates` returns proposed curve-recovery schedules with a
+  review preview for calibration or Combined comparison. Combined imports only
+  environments with generated schedules and uses the same preparation path as
+  its full comparison. Generation does not run study simulations or assessments.
 - **Calculate comparison** supports new studies and additions to completed
   observations, using measured reference data, an IVIVC prediction, or empirical
   time scaling. Timing windows and deadlines can constrain proposed future times.
   The separate **Compare calibration sampling** task compares candidate in vitro
   and in vivo calibration studies through the shared IVIVC workflow.
-  **Combined study design** assesses manual candidates for independent curve
+  **Combined study design** assesses specified or generated candidates for independent curve
   recovery in either environment and optional IVIVC effects. Report generation
   remains unavailable.
 
@@ -563,13 +563,13 @@ new points as occurring after the latest completed time.
 
 ## Combined study design
 
-Choose **Combined study design** to compare manual in vitro and/or in vivo
+Choose **Combined study design** to compare in vitro and/or in vivo
 sampling schedules for selected outcomes. It is a separate third task; the
 planning and calibration tasks retain their existing controls and calculations.
 
 1. **Assessments:** select in vitro curve recovery, in vivo curve recovery, and/or
-   IVIVC assessment. In vivo recovery is selected initially. Each recovery model
-   is independent of its generating-source model and any IVIVC model. Optional
+   IVIVC assessment. In vivo recovery is selected initially. Each generation and
+   recovery model is independent of its generating-source model and any IVIVC model. Optional
    IVIVC assessment supports Approach 1 and Approach 2, including different
    Approach 2 models by environment and independent target predictions.
 2. **Data and expected behavior:** each required environment can be a new study,
@@ -587,13 +587,15 @@ planning and calibration tasks retain their existing controls and calculations.
    as calibration sampling. Future variability is separate from generating-source
    uncertainty. Historical SD/SEM remains fixed; any use of the future model for
    missing historical precision must be explicitly selected.
-4. **Candidate designs:** enter up to six named manual candidates. Each candidate
-   has proposed times and one constant independent replicate count per time in
-   each environment receiving additions. Counts can differ between candidates
-   and environments. Blank times retain existing data without additions; a new
-   study requires proposed times. Sampling again at an existing time adds
-   measurements without adding a distinct time. A new baseline consumes a new
-   distinct time.
+4. **Candidate designs:** enter up to six named candidates. Specify times or
+   request a generated schedule independently in each varied environment. Each
+   candidate has one constant independent replicate count per time in each
+   environment receiving additions. Counts can differ between candidates and
+   environments. Blank manual times retain existing data without additions; a
+   new study requires proposed times. Sampling again at an existing time adds
+   measurements without adding a distinct time. Generated schedules request
+   additional distinct times; retained times are excluded, and a mandatory new
+   baseline consumes one of the requested additions.
 5. **Calculation:** shared settings control reference draws, simulated studies,
    and the seed. Optional IVIVC propagation has its own draw count. The same
    existing workload bounds apply before fitting generating sources.
@@ -624,7 +626,8 @@ ratio uncertainty are assumed independent. Fitted-source extrapolation requires
 explicit permission; unsupported ratios are not silently discarded.
 
 Both derived choices use an explicit in vivo reference range, initially 0 to
-52. It must include all retained and proposed in vivo times. The complete range
+52. It must include all retained and proposed in vivo times and any active
+opportunity range, required times, and milestone baseline. The complete range
 must also be supported by the chosen IVIVC or scaling method. The app does not
 move observations, shorten the range, or invent a baseline to satisfy support.
 This range supplies the independent recovery evaluation grid.
@@ -642,8 +645,8 @@ metadata never divides SEM again. If precision is missing, explicitly select
 the future-model assumption: its SD is evaluated once at the retained response
 values and times. For a fixed environment, those controls appear only when this
 fallback is requested for an update; they do not add future measurements.
-Unspecified precision remains permitted when no update requires it, with
-independent assessment availability reported as before.
+Unspecified precision remains permitted when neither an update nor schedule
+generation requires it, with independent assessment availability reported as before.
 
 For a measured source, retained responses and SD/SEM receive the same fixed
 transformation as that source. For an IVIVC or time-scaled reference, enter
@@ -652,12 +655,84 @@ does not apply an in vitro source's transformation to them or normalize a partia
 completed dataset by its own baseline or extrema. Source, calibration, and target
 preprocessing occurs once, before constructing the reference.
 
+### Generated schedules and environment-specific timing
+
+For each generated environment, choose the first opportunity, last bound, and
+step between opportunities. The grid has at most 500 points. The last bound may
+fall between grid points; it still contributes to the measured reference range.
+For additions, the first opportunity can instead be the latest retained time.
+Choose future-only additions or gap filling, and optionally specify mandatory
+new times and exclusions. Mandatory times may be between grid points but must
+lie within the opportunity range. Exclusions affect proposed measurements,
+not observations already retained.
+
+The requested count is **additional distinct times**. History remains fixed and
+is counted separately. All mandatory new times, including a new baseline, consume
+that count. The milestone baseline defines the response decrease for timing
+bounds; it does not add a measurement automatically. Generated schedules never
+repeat a retained time. Use manual times to request independent replicates there.
+
+Add up to eight timing requirements independently in each environment. Windows
+require a minimum number of distinct nonbaseline times in `(lower, upper]`,
+counting either new times or retained and new times. Latest-before requests
+reserve distinct times as late as jointly feasible before their deadlines, in
+the entered priority order. Numeric bounds use that environment's time scale.
+Milestone bounds use the selected quantile of crossing times calculated on the
+actual prepared reference trajectories, including any updated weights. Each
+trajectory uses its own response at the milestone baseline. Unresolved bounds
+are reported as unavailable; they are not moved to the end of the study.
+Timing requirements with retained data currently require future-only additions;
+gap filling remains available without timing requirements.
+
+The selected generation and recovery model approximates the generating
+reference for the local information calculation. Selecting generation makes
+this model available even if independent recovery is not assessed. It does not
+change the source model or request another assessment. Generation uses the
+shared local I-optimal curve-recovery heuristic, with joint timing feasibility
+when requirements are present. It does not guarantee global optimality or
+optimize IVIVC performance. Historical SD/SEM is used directly; generation
+requires supplied historical precision or an explicit future-model assumption.
+
+Select **Generate and preview candidate times** to inspect schedules before
+running studies. Preview and comparison use the same source and generation
+path. The preview needs sources, retained observations, future variability, and
+generation settings only for environments that contain generated requests. It
+does not require a fixed or manual-only companion environment, an independent
+assessment target, or simulation and IVIVC-assessment settings. Preview resource
+totals cover only its displayed environments. Each named candidate explicitly
+combines its selected in vitro and in vivo schedules; no Cartesian product is
+created.
+
+Copying an available candidate changes its generated sides to editable manual
+times and activates manual constraints for those environments. Other inputs and
+manual companion schedules remain intact. Leaving a side in generated mode
+makes comparison generate it again from the current inputs. Input changes mark
+the preview out of date and disable copying until it is regenerated.
+
+Manual schedules are unconstrained unless **Apply sampling constraints to
+manually specified schedules** is selected. With this option, proposed
+measurements must follow the opportunity grid, mandatory times, exclusions, and
+addition policy, including new replicates at retained coordinates. Timing
+requirements are inspected without moving the entered times. An unmet timing
+requirement does not suppress a manual candidate's selected assessments.
+Deadline eligibility alone does not establish latestness or a distinct
+assignment across multiple latest-before requests.
+
 ### Reading combined results
 
 The schedule table distinguishes retained distinct times, additional distinct
 times, repeated existing times, total distinct times, and new measurements for
 each environment. It does not infer historical sample counts from reported
 means without count metadata.
+
+Generation details retain requested and achieved counts, mandatory new times,
+timing resolution, selected deadline times, and search outcomes. If a generated
+environment is unavailable, its complete named candidate is excluded before
+simulation; other complete candidates can still be assessed. These exclusions
+are separate from failed calculations within simulated studies. An all-failed
+generation request still returns diagnostics and source details. A search limit
+does not prove infeasibility. A feasible schedule remains available when its
+subsequent improvement search reaches a search or exchange limit.
 
 Independent recovery sections use the actual selected recovery fits. They show
 integrated RMSE, normalized integrated RMSE, maximum absolute error, and fitted
@@ -689,9 +764,9 @@ records. Input curves are shown on their own environment's time axis. Reference
 ranges exclude future measurement scatter and retain each source's uncertainty
 scope; a deterministic reference cannot learn a new shape through reweighting.
 
-Combined currently uses manual schedules. Timing constraints, generated
-schedules, and replicate sweeps remain subsequent development steps. The
-planning and calibration tasks retain their existing controls throughout.
+Replicate sweeps remain a subsequent development step; compare explicit named
+candidates to vary their replicate counts. The planning and calibration tasks
+retain their existing controls throughout.
 
 ## Calibration-sampling comparison
 

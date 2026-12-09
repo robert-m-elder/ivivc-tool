@@ -48,7 +48,7 @@ def _combined_reference_field(field, side, form):
     return field
 
 
-def _reference_grid(form, candidates, old):
+def _reference_grid(form, candidates, old, sampling=None):
     first = _number(form, 'combined_reference_first_time', 0., minimum=0.)
     last = _number(form, 'combined_reference_last_time', 52., minimum=0.)
     if last <= first:
@@ -61,19 +61,33 @@ def _reference_grid(form, candidates, old):
             'combined-existing-in-vivo-file')
     for row in candidates:
         request = row['sides'].get('in_vivo')
-        if request is None:
+        if request is None or request['kind'] != 'manual':
             continue
         times = request['times']
         if np.any(times < first) or np.any(times > last):
             raise PlanningInputError(
                 'Proposed in vivo times must lie within the selected reference range. '
                 'No requested time or reference boundary was moved.', request['field'] + 'times')
+    if sampling is not None:
+        for field, values in (
+            ('first_time', [sampling['first_time']]),
+            ('last_time', [sampling['last_time']]),
+            ('baseline_time', [sampling['baseline_time']]),
+            ('fixed_times', sampling['fixed_times']),
+        ):
+            if np.any(np.asarray(values) < first) or np.any(np.asarray(values) > last):
+                if field == 'first_time' and sampling['first_time_mode'] == 'latest_completed':
+                    field = 'first_time_mode'
+                raise PlanningInputError(
+                    'Sampling opportunities, the milestone baseline, and required times must '
+                    'lie within the explicit in vivo reference range.', 'combined_in_vivo_' + field)
     return np.linspace(first, last, 101)
 
 
 def _derived_environment(form, canonical, settings, candidates, *, existing=None,
                          profile=None, reference_in_vitro=None, reference_in_vivo=None,
-                         reference_prediction=None, scaling_source=None, distribution=None):
+                         reference_prediction=None, scaling_source=None, distribution=None,
+                         sampling=None):
     side = 'in_vivo'
     mode, source_kind = settings['modes'][side], settings['sources'][side]
     old = None if mode == 'prospective' else _course(existing, 'combined-existing-in-vivo-file')
@@ -81,7 +95,7 @@ def _derived_environment(form, canonical, settings, candidates, *, existing=None
         # No source-derived normalization belongs on these analyzed responses.
         old = TimeCourse(old.time, old.value, label=old.label,
                          observation_uncertainty=old.observation_uncertainty)
-    grid = _reference_grid(form, candidates, old)
+    grid = _reference_grid(form, candidates, old, sampling)
     controls = {key[len('combined_reference_'):]: value
                 for key, value in form.items() if key.startswith('combined_reference_')}
     source_settings = {key: settings[key]
@@ -142,7 +156,8 @@ def _completed_precision(course, canonical, settings, candidates, side, future, 
         completed_settings = dict(has_completed=True, completed_error_mode=historical)
         course, _, warnings = _prepare_completed(course, completed_settings, future, normalize=False)
         return course, [side + ': ' + warning for warning in warnings]
-    added = any(len(row['sides'].get(side, {}).get('times', ())) for row in candidates)
+    added = any(row['sides'].get(side, {}).get('kind') == 'generated' or
+                len(row['sides'].get(side, {}).get('times', ())) for row in candidates)
     if added:
         return course, [f'{side}: historical precision is unspecified. Assessments requiring a '
                         'common SD/SEM interpretation may be unavailable when new observations '
@@ -159,13 +174,14 @@ def prepare_combined_environments(form, canonical, settings, candidates, *,
                                   in_vitro_profile=None, in_vivo_profile=None,
                                   reference_in_vitro=None, reference_in_vivo=None,
                                   reference_prediction=None, scaling_source=None,
-                                  distribution=None):
-    """Return prepared environments for manual candidates and optional prior updates."""
+                                  distribution=None, sampling=None):
+    """Prepare references for candidate schedules and optional prior updates."""
     existing = dict(in_vitro=existing_in_vitro, in_vivo=existing_in_vivo)
     sources = dict(in_vitro=in_vitro_source, in_vivo=in_vivo_source)
     profiles = dict(in_vitro=in_vitro_profile, in_vivo=in_vivo_profile)
     prepared = {}
     for side in settings['active_sides']:
+        spec = (sampling or {}).get(side)
         source_kind = settings['sources'][side]
         update = (settings['reference_updates'][side] == 'reweight_prior'
                   and settings['modes'][side] != 'prospective'
@@ -183,13 +199,15 @@ def prepare_combined_environments(form, canonical, settings, candidates, *,
             if source_kind in ('file', 'existing', 'none'):
                 environment = _prepare_calibration_environment(
                     canonical, settings, candidates, side, existing=existing[side],
-                    source=sources[side], profile=profiles[side], permit_incomplete_precision=True)
+                    source=sources[side], profile=profiles[side], permit_incomplete_precision=True,
+                    grid=None if spec is None else spec['grid'],
+                    required_reference_times=None if spec is None else spec['required_reference_times'])
             else:
                 environment = _derived_environment(
                     form, canonical, settings, candidates, existing=existing[side],
                     profile=profiles[side], reference_in_vitro=reference_in_vitro,
                     reference_in_vivo=reference_in_vivo, reference_prediction=reference_prediction,
-                    scaling_source=scaling_source, distribution=distribution)
+                    scaling_source=scaling_source, distribution=distribution, sampling=spec)
             future = environment.future_model
             if future is None and side in settings['future_required_sides']:
                 future = _future_model(canonical, side, profiles[side])

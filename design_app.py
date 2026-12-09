@@ -209,12 +209,16 @@ def create_app(config=None):
         if generating:
             # Generation needs source curves and sampling choices, not target
             # uploads or Monte Carlo assessment settings.
-            if request.form.get('task') != 'calibration':
-                return import_error('Choose calibration comparison to generate candidates.', 'task')
-            environment = request.form.get('varied_environment', 'in_vivo')
-            if environment not in ENVIRONMENT_LABELS:
-                return import_error('Select which calibration environment will vary.', 'varied_environment')
-            settings, errors = dict(task='calibration', varied_environment=environment), []
+            task = request.form.get('task')
+            if task == 'combined':
+                settings, errors = dict(task='combined'), []
+            elif task == 'calibration':
+                environment = request.form.get('varied_environment', 'in_vivo')
+                if environment not in ENVIRONMENT_LABELS:
+                    return import_error('Select which calibration environment will vary.', 'varied_environment')
+                settings, errors = dict(task='calibration', varied_environment=environment), []
+            else:
+                return import_error('Choose calibration or combined comparison to generate candidates.', 'task')
         else:
             settings, errors = _calculation_settings(request.form)
         if errors:
@@ -282,12 +286,16 @@ def create_app(config=None):
             return value, summaries
 
         if settings['task'] == 'combined':
-            from utilities.design_combined import combined_input_settings, run_combined_comparison
-            from utilities.design_combined_results import present_combined_result
+            from utilities.design_combined import (
+                combined_input_settings, run_combined_comparison, run_combined_generation,
+            )
+            from utilities.design_combined_results import (
+                present_combined_result, present_combined_generation_result,
+            )
 
             arguments, source_summaries, profile_summaries = {}, [], []
             try:
-                selected = combined_input_settings(request.form)
+                selected = combined_input_settings(request.form, generation_only=generating)
                 for side in selected['active_sides']:
                     role_side = side.replace('_', '-')
                     if selected['modes'][side] in ('fixed', 'additions'):
@@ -320,9 +328,20 @@ def create_app(config=None):
                 ):
                     arguments['prediction'], summaries = planning_input('combined-target-file')
                     source_summaries.extend(summaries)
-                result = run_combined_comparison(request.form, **arguments)
+                calculate = run_combined_generation if generating else run_combined_comparison
+                result = calculate(request.form, **arguments)
             except PlanningInputError as error:
                 return import_error(str(error), error.field_id)
+            if generating:
+                context = present_combined_generation_result(result, source_summaries=source_summaries,
+                                                             profile_summaries=profile_summaries)
+                html = render_template('design/_candidate_generation.html', **context)
+                schedules = [dict(candidate_index=row['candidate_index'], side=row['side'],
+                                  times=[float(time) for time in row['times']])
+                             for row in result.generation_outcomes
+                             if row['kind'] == 'generated' and row['status'] == 'available'
+                             and row['candidate'] in result.designs]
+                return jsonify(ok=True, html=html, schedules=schedules)
             context = present_combined_result(result, source_summaries=source_summaries,
                                                profile_summaries=profile_summaries)
             html = render_template('design/_combined_results.html', **context)

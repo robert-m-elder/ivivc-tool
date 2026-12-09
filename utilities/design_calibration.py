@@ -254,7 +254,8 @@ def _grid(form, side):
 
 def _prepare_calibration_environment(form, settings, candidates, side, *, existing=None,
                                     source=None, profile=None, grid=None,
-                                    permit_incomplete_precision=False):
+                                    permit_incomplete_precision=False,
+                                    required_reference_times=None):
     """Prepare one measured source without creating or simulating candidates."""
     side_index = SIDES.index(side)
     warnings = []
@@ -319,6 +320,8 @@ def _prepare_calibration_environment(form, settings, candidates, side, *, existi
     if len(source.time) <= len(specs[model].parameter_names) or len(np.unique(source.time)) < 2:
         raise PlanningInputError('The source model requires more observations than fitted parameters and at least two distinct times.', prefix + 'model')
     ranges = [source.time] + ([] if old is None else [old.time])
+    if required_reference_times is not None and len(required_reference_times):
+        ranges.append(np.asarray(required_reference_times, dtype=float))
     for row in candidates:
         request = row['sides'].get(side)
         if request is not None and request['kind'] == 'manual' and len(request['times']):

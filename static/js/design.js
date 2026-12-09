@@ -28,15 +28,15 @@
         const completed = document.getElementById('has_completed');
         const measuredMode = document.getElementById('measured_adaptive_mode');
         const firstMode = document.getElementById('first_time_mode');
-        const timingRows = Array.from(root.querySelectorAll('[data-timing-row]'));
+        const timingEditors = Array.from(root.querySelectorAll('[data-timing-editor]')).map(editor => ({
+            element: editor, prefix: editor.dataset.timingPrefix || 'timing_',
+            task: editor.dataset.timingTask || 'study', side: editor.dataset.timingSide,
+            rows: Array.from(editor.querySelectorAll('[data-timing-row]')),
+        }));
         const observationKind = document.getElementById('observation_kind');
         const ivivcChoices = new Map();
         const calibrationEnvironment = document.getElementById('varied_environment');
         const calibrationCandidates = Array.from(root.querySelectorAll('[data-calibration-candidate]'));
-        const generateCandidates = document.getElementById('generate-calibration-candidates');
-        const generationStatus = document.getElementById('calibration-generation-status');
-        const generationContent = document.getElementById('calibration-generation-content');
-        const generationPreviewToggle = document.getElementById('toggle-calibration-generation-preview');
         const assessmentChoices = new Map();
         const combinedRecovery = {
             in_vitro: document.getElementById('combined_recover_in_vitro'),
@@ -51,10 +51,18 @@
         let calculatedSignature = null;
         let calculatedTask = null;
         let generating = false;
-        let generatedSignature = null;
-        let generatedSchedules = [];
-        let generationPreviewVisible = false;
-        let generationNotice = '';
+        const generationPreviews = [
+            {task: 'calibration', prefix: 'cal_candidate_', hooks: 'calibration',
+                candidates: calibrationCandidates, available: calibrationAvailable, varies: calibrationVaries},
+            {task: 'combined', prefix: 'combined_candidate_', hooks: 'combined',
+                candidates: combinedCandidates, available: combinedAvailable, varies: combinedSideVaries},
+        ].map(preview => ({...preview,
+            button: document.getElementById('generate-' + preview.task + '-candidates'),
+            status: document.getElementById(preview.task + '-generation-status'),
+            content: document.getElementById(preview.task + '-generation-content'),
+            toggle: document.getElementById('toggle-' + preview.task + '-generation-preview'),
+            signature: null, schedules: [], visible: false, notice: '', busy: false,
+        })).filter(preview => preview.button && preview.content);
         let activeView = 'inputs';
         let activeSection = null;
         // Explicit edits and navigation should keep their focus even if the
@@ -211,6 +219,23 @@
             return planningAvailable() || calibrationAvailable() || combinedAvailable();
         }
 
+        function generatedSides(preview, index) {
+            const candidate = preview.candidates.find(row =>
+                row.getAttribute('data-' + preview.hooks + '-candidate') === String(index));
+            if (!candidate || candidate.getAttribute('data-' + preview.hooks + '-active') !== 'true') return [];
+            return ['in_vitro', 'in_vivo'].filter(side => {
+                const kind = document.getElementById(preview.prefix + index + '_' + side + '_kind');
+                return preview.varies(side) && kind && !kind.disabled && kind.value === 'generated';
+            });
+        }
+
+        function copyableSchedules(preview, index) {
+            const requested = generatedSides(preview, index);
+            const schedules = preview.schedules.filter(row => String(row.candidate_index) === String(index));
+            return requested.length && schedules.length === requested.length &&
+                requested.every(side => schedules.some(row => row.side === side)) ? schedules : [];
+        }
+
         function syncButtons() {
             if (calculate) {
                 calculate.disabled = pending || generating || !calculationAvailable();
@@ -218,38 +243,41 @@
                 calculate.title = (calculatedSignature === null ? 'Calculate' : 'Recalculate') +
                     ' using the current ' + (taskLabels[task.value] || task.value).toLowerCase() + ' inputs.';
             }
-            if (generateCandidates) {
-                const requested = calibrationCandidates.some(row =>
-                    row.dataset.calibrationActive === 'true' && ['in_vitro', 'in_vivo'].some(side => {
-                        const kind = document.getElementById('cal_candidate_' + row.dataset.calibrationCandidate + '_' + side + '_kind');
-                        return calibrationVaries(side) && kind && !kind.disabled && kind.value === 'generated';
-                    }));
-                generateCandidates.disabled = pending || generating || !calibrationAvailable() || !requested;
-            }
-            if (generationContent) generationContent.querySelectorAll('[data-copy-generated-candidate]').forEach(button => {
-                button.disabled = pending || generating || generatedSignature === null || signature() !== generatedSignature;
+            generationPreviews.forEach(preview => {
+                const requested = preview.candidates.some(row =>
+                    generatedSides(preview, row.getAttribute('data-' + preview.hooks + '-candidate')).length);
+                preview.button.disabled = pending || generating || !preview.available() || !requested;
+                preview.content.querySelectorAll('[data-copy-generated-candidate]').forEach(button => {
+                    button.disabled = pending || generating || !preview.available() || preview.signature === null ||
+                        signature() !== preview.signature || !copyableSchedules(preview, button.dataset.copyGeneratedCandidate).length;
+                });
+                preview.content.hidden = preview.signature === null || !preview.visible;
+                if (preview.toggle) {
+                    preview.toggle.hidden = preview.signature === null;
+                    preview.toggle.disabled = pending || generating || !preview.available();
+                    preview.toggle.textContent = preview.visible ? 'Hide preview' : 'Show preview';
+                    preview.toggle.setAttribute('aria-expanded', String(preview.visible));
+                }
             });
-            if (generationContent) generationContent.hidden = generatedSignature === null || !generationPreviewVisible;
-            if (generationPreviewToggle) {
-                generationPreviewToggle.hidden = generatedSignature === null;
-                generationPreviewToggle.disabled = pending || generating || !calibrationAvailable();
-                generationPreviewToggle.textContent = generationPreviewVisible ? 'Hide preview' : 'Show preview';
-                generationPreviewToggle.setAttribute('aria-expanded', String(generationPreviewVisible));
-            }
         }
 
         function updateGenerationStatus() {
-            if (!generationStatus) return;
-            if (generating) {
-                generationStatus.textContent = 'Generating curve-recovery schedules. This request runs to completion without calibration simulations.';
-            } else if (generatedSignature !== null) {
-                generationStatus.textContent = signature() === generatedSignature ?
-                    'Generated schedules match these inputs. Review the times, then copy a candidate to edit it or calculate the comparison.' :
-                    'Inputs changed. The preview retains its original settings; generate again before copying a candidate.';
-                if (generationNotice) generationStatus.textContent += ' ' + generationNotice;
-            } else {
-                generationStatus.textContent = generationNotice || 'Choose “Generate a curve-recovery schedule” for at least one environment to preview its times before comparison.';
-            }
+            generationPreviews.forEach(preview => {
+                if (!preview.status) return;
+                if (preview.busy) {
+                    preview.status.textContent = 'Generating curve-recovery schedules. This request runs to completion without ' +
+                        (preview.task === 'combined' ? 'study simulations or recovery and IVIVC assessments.' : 'calibration simulations.');
+                } else if (preview.signature !== null) {
+                    preview.status.textContent = signature() === preview.signature ?
+                        (preview.schedules.length ?
+                            'Generated schedules match these inputs. Review the times, then copy a candidate to edit it or calculate the comparison.' :
+                            'Generation diagnostics match these inputs. No complete generated candidate is available to copy; review the reported constraints.') :
+                        'Inputs changed. The preview retains its original settings; generate again before copying a candidate.';
+                    if (preview.notice) preview.status.textContent += ' ' + preview.notice;
+                } else {
+                    preview.status.textContent = preview.notice || 'Choose “Generate a curve-recovery schedule” for at least one environment to preview its times before comparison.';
+                }
+            });
             syncButtons();
         }
 
@@ -336,25 +364,33 @@
             });
         }
 
-        function syncTiming(available) {
-            timingRows.forEach(row => {
-                const enabled = available && row.dataset.timingActive === 'true';
-                setActive(row, enabled);
-                const prefix = 'timing_' + row.dataset.timingRow + '_';
-                row.querySelectorAll('[data-timing-mode]').forEach(group => {
-                    const mode = document.getElementById(prefix + group.dataset.timingBound + '_mode');
-                    setActive(group, enabled && mode && mode.value === group.dataset.timingMode);
+        function timingAvailable(editor) {
+            return editor.task === 'combined' ?
+                combinedAvailable() && combinedConstraintsEnabled(editor.side) : planningAvailable();
+        }
+
+        function syncTiming() {
+            timingEditors.forEach(editor => {
+                const available = timingAvailable(editor);
+                editor.rows.forEach(row => {
+                    const enabled = available && row.dataset.timingActive === 'true';
+                    setActive(row, enabled);
+                    const prefix = editor.prefix + row.dataset.timingRow + '_';
+                    row.querySelectorAll('[data-timing-mode]').forEach(group => {
+                        const mode = document.getElementById(prefix + group.dataset.timingBound + '_mode');
+                        setActive(group, enabled && mode && mode.value === group.dataset.timingMode);
+                    });
+                    const kind = document.getElementById(prefix + 'kind');
+                    row.querySelectorAll('[data-timing-window-fields]').forEach(group => {
+                        setActive(group, enabled && kind && kind.value === 'window');
+                    });
+                    row.querySelectorAll('[data-remove-timing]').forEach(button => {
+                        button.disabled = !enabled;
+                    });
                 });
-                const kind = document.getElementById(prefix + 'kind');
-                row.querySelectorAll('[data-timing-window-fields]').forEach(group => {
-                    setActive(group, enabled && kind && kind.value === 'window');
+                editor.element.querySelectorAll('[data-add-timing]').forEach(button => {
+                    button.disabled = !available || !editor.rows.some(row => row.dataset.timingActive !== 'true');
                 });
-                row.querySelectorAll('[data-remove-timing]').forEach(button => {
-                    button.disabled = !enabled;
-                });
-            });
-            root.querySelectorAll('[data-add-timing]').forEach(button => {
-                button.disabled = !available || !timingRows.some(row => row.dataset.timingActive !== 'true');
             });
         }
 
@@ -439,26 +475,31 @@
                 });
             }
             syncAssessment(available, 'cal', 'calibration');
-            const activeCount = calibrationCandidates.filter(row => row.dataset.calibrationActive === 'true').length;
-            calibrationCandidates.forEach(row => {
-                const enabled = available && row.dataset.calibrationActive === 'true';
+            syncCandidateRows(calibrationCandidates, available, 'calibration', 'cal_candidate_', calibrationVaries);
+        }
+
+        function syncCandidateRows(candidates, available, hooks, prefix, varies) {
+            const active = row => row.getAttribute('data-' + hooks + '-active') === 'true';
+            const activeCount = candidates.filter(active).length;
+            candidates.forEach(row => {
+                const enabled = available && active(row);
                 setActive(row, enabled);
                 for (const side of ['in_vitro', 'in_vivo']) {
-                    const sideEnabled = enabled && calibrationVaries(side);
-                    row.querySelectorAll('[data-calibration-candidate-side="' + side + '"]').forEach(group => {
+                    const sideEnabled = enabled && varies(side);
+                    row.querySelectorAll('[data-' + hooks + '-candidate-side="' + side + '"]').forEach(group => {
                         setActive(group, sideEnabled);
                     });
-                    const kind = document.getElementById('cal_candidate_' + row.dataset.calibrationCandidate + '_' + side + '_kind');
-                    row.querySelectorAll('[data-calibration-schedule-side="' + side + '"]').forEach(group => {
-                        setActive(group, sideEnabled && kind && kind.value === group.dataset.calibrationScheduleKind);
+                    const kind = document.getElementById(prefix + row.getAttribute('data-' + hooks + '-candidate') + '_' + side + '_kind');
+                    row.querySelectorAll('[data-' + hooks + '-schedule-side="' + side + '"]').forEach(group => {
+                        setActive(group, sideEnabled && kind && kind.value === group.getAttribute('data-' + hooks + '-schedule-kind'));
                     });
                 }
-                row.querySelectorAll('[data-remove-calibration-candidate]').forEach(button => {
+                row.querySelectorAll('[data-remove-' + hooks + '-candidate]').forEach(button => {
                     button.disabled = !enabled || activeCount === 1;
                 });
             });
-            root.querySelectorAll('[data-add-calibration-candidate]').forEach(button => {
-                button.disabled = !available || activeCount >= calibrationCandidates.length;
+            root.querySelectorAll('[data-add-' + hooks + '-candidate]').forEach(button => {
+                button.disabled = !available || activeCount >= candidates.length;
             });
         }
 
@@ -470,6 +511,18 @@
         function combinedSideVaries(side) {
             const mode = document.getElementById('combined_' + side + '_mode');
             return combinedSideActive(side) && mode && ['prospective', 'additions'].includes(mode.value);
+        }
+
+        function combinedHasGenerated(side) {
+            return combinedSideVaries(side) && combinedCandidates.some(row => {
+                const kind = document.getElementById('combined_candidate_' + row.dataset.combinedCandidate + '_' + side + '_kind');
+                return row.dataset.combinedActive === 'true' && kind && kind.value === 'generated';
+            });
+        }
+
+        function combinedConstraintsEnabled(side) {
+            const constraints = document.getElementById('combined_' + side + '_constraints');
+            return combinedSideVaries(side) && (combinedHasGenerated(side) || Boolean(constraints && constraints.checked));
         }
 
         function syncCombined(available) {
@@ -484,6 +537,8 @@
                 const retained = mode && ['additions', 'fixed'].includes(mode.value);
                 const fixed = mode && mode.value === 'fixed';
                 const varied = available && combinedSideVaries(side);
+                const generated = available && combinedHasGenerated(side);
+                const constrained = available && combinedConstraintsEnabled(side);
                 syncVariabilityLabels(prefix);
                 if (sourceMode && mode) {
                     if (!combinedSourceChoices.has(side)) combinedSourceChoices.set(side, {previous: null, choices: new Map()});
@@ -505,7 +560,7 @@
                 // each descendant's final visibility and submission state.
                 for (const [attribute, shown] of [
                     ['data-combined-side', selected],
-                    ['data-combined-recovery', available && combinedRecovery[side] && combinedRecovery[side].checked],
+                    ['data-combined-recovery', available && ((combinedRecovery[side] && combinedRecovery[side].checked) || generated)],
                     ['data-combined-existing', selected && retained],
                     ['data-combined-source-file', selected && sourceMode && sourceMode.value === 'file'],
                     ['data-combined-source-controls', selected && sourceMode && ['file', 'existing'].includes(sourceMode.value)],
@@ -514,9 +569,18 @@
                     ['data-combined-historical', selected && retained && (!fixed || updating)],
                     ['data-combined-fallback-only', fallbackOnly],
                     ['data-combined-fixed', selected && fixed],
+                    ['data-combined-sampling-side', varied],
+                    ['data-combined-sampling-controls', constrained],
+                    ['data-combined-retained-sampling', constrained && retained],
                 ]) {
                     root.querySelectorAll('[' + attribute + '="' + side + '"]').forEach(group => setActive(group, shown));
                 }
+                const constraints = document.getElementById(prefix + 'constraints');
+                if (constraints) constraints.disabled = !varied;
+                const firstMode = document.getElementById(prefix + 'first_time_mode');
+                root.querySelectorAll('[data-combined-first-specified="' + side + '"]').forEach(group => {
+                    setActive(group, constrained && !(retained && firstMode && firstMode.value === 'latest_completed'));
+                });
                 root.querySelectorAll('[data-combined-observation-side="' + side + '"]').forEach(group => {
                     const kinds = (group.dataset.combinedObservationKinds || '').split(/\s+/);
                     setActive(group, needsVariability && observation && kinds.includes(observation.value));
@@ -550,22 +614,7 @@
             root.querySelectorAll('[data-combined-ivivc-controls], [data-combined-ivivc-advanced]').forEach(group => setActive(group, ivivc));
             syncAssessment(ivivc, 'combined', 'combined');
             root.querySelectorAll('[data-combined-candidates]').forEach(group => setActive(group, available));
-            const activeCount = combinedCandidates.filter(row => row.dataset.combinedActive === 'true').length;
-            combinedCandidates.forEach(row => {
-                const enabled = available && row.dataset.combinedActive === 'true';
-                setActive(row, enabled);
-                for (const side of ['in_vitro', 'in_vivo']) {
-                    row.querySelectorAll('[data-combined-candidate-side="' + side + '"]').forEach(group => {
-                        setActive(group, enabled && combinedSideVaries(side));
-                    });
-                }
-                row.querySelectorAll('[data-remove-combined-candidate]').forEach(button => {
-                    button.disabled = !enabled || activeCount === 1;
-                });
-            });
-            root.querySelectorAll('[data-add-combined-candidate]').forEach(button => {
-                button.disabled = !available || activeCount >= combinedCandidates.length;
-            });
+            syncCandidateRows(combinedCandidates, available, 'combined', 'combined_candidate_', combinedSideVaries);
         }
 
         function syncInputs() {
@@ -596,7 +645,7 @@
             root.querySelectorAll('[data-planning-availability]').forEach(note => {
                 note.textContent = task.value === 'combined' ?
                     (combinedAvailable() ?
-                        'Ready to assess manual candidate designs with the selected recovery and IVIVC outcomes reported separately.' :
+                        'Ready to assess candidate designs with the selected recovery and IVIVC outcomes reported separately.' :
                         'Select curve recovery for an environment or an IVIVC assessment to calculate a combined comparison.') : calibrationAvailable() ?
                     'Ready to compare calibration sampling candidates through the selected IVIVC workflow.' : available ?
                     (completed && completed.checked ?
@@ -604,7 +653,7 @@
                         'Ready to calculate a prospective study using the selected reference source.') :
                     'Select a supported analysis task.';
             });
-            syncTiming(available);
+            syncTiming();
             syncButtons();
             syncNavigation();
             root.dispatchEvent(new CustomEvent('design-visibility-updated'));
@@ -691,7 +740,8 @@
             const short = text => text.length > 45 ? text.slice(0, 42) + '…' : text;
             const even = document.getElementById('include_even');
             const manual = value('manual_schedules').split(/\r?\n/).filter(line => line.trim()).length;
-            const count = timingRows.filter(row => row.dataset.timingActive === 'true').length;
+            const studyTiming = timingEditors.find(editor => editor.task === 'study');
+            const count = studyTiming ? studyTiming.rows.filter(row => row.dataset.timingActive === 'true').length : 0;
             const summaries = {
                 alternatives: 'Evenly spaced: ' + (even && even.checked ? 'on' : 'off') + ' · Manual schedules: ' + manual,
                 timing: count + ' requirement' + (count === 1 ? '' : 's'),
@@ -703,6 +753,12 @@
             };
             root.querySelectorAll('[data-sampling-summary]').forEach(summary => {
                 summary.textContent = summaries[summary.dataset.samplingSummary] || '';
+            });
+            timingEditors.forEach(editor => {
+                const count = editor.rows.filter(row => row.dataset.timingActive === 'true').length;
+                editor.element.querySelectorAll('[data-timing-summary]').forEach(summary => {
+                    summary.textContent = count + ' requirement' + (count === 1 ? '' : 's');
+                });
             });
         }
 
@@ -839,15 +895,17 @@
         root.addEventListener('click', event => {
             const add = event.target.closest('[data-add-timing]');
             const remove = event.target.closest('[data-remove-timing]');
-            if ((!add && !remove) || !planningAvailable()) return;
+            if ((!add && !remove) || (add && add.disabled) || (remove && remove.disabled)) return;
+            const editor = timingEditors.find(item => item.element === (add || remove).closest('[data-timing-editor]'));
+            if (!editor || !timingAvailable(editor)) return;
             event.preventDefault();
-            const row = add ? timingRows.find(item => item.dataset.timingActive !== 'true') :
-                timingRows.find(item => item.dataset.timingRow === remove.dataset.removeTiming);
+            const row = add ? editor.rows.find(item => item.dataset.timingActive !== 'true') :
+                editor.rows.find(item => item.dataset.timingRow === remove.dataset.removeTiming);
             if (!row) return;
             row.dataset.timingActive = add ? 'true' : 'false';
             syncInputs();
             noteInputChange();
-            if (add) focusTarget(document.getElementById('timing_' + row.dataset.timingRow + '_kind'));
+            if (add) focusTarget(document.getElementById(editor.prefix + row.dataset.timingRow + '_kind'));
         });
         root.addEventListener('click', event => {
             const add = event.target.closest('[data-add-calibration-candidate]');
@@ -877,98 +935,126 @@
         });
         root.addEventListener('click', event => {
             const button = event.target.closest('[data-copy-generated-candidate]');
-            if (!button || button.disabled || pending || generating || !calibrationAvailable() ||
-                    generatedSignature === null || signature() !== generatedSignature) return;
+            const preview = button && generationPreviews.find(item => item.content.contains(button));
+            if (!preview || button.disabled || pending || generating || !preview.available() ||
+                    preview.signature === null || signature() !== preview.signature) return;
             event.preventDefault();
             const index = button.dataset.copyGeneratedCandidate;
-            const schedules = generatedSchedules.filter(row => String(row.candidate_index) === index);
+            const schedules = copyableSchedules(preview, index);
             if (!schedules.length) return;
             for (const schedule of schedules) {
-                const prefix = 'cal_candidate_' + index + '_' + schedule.side + '_';
+                const prefix = preview.prefix + index + '_' + schedule.side + '_';
                 document.getElementById(prefix + 'times').value = schedule.times.join(', ');
                 document.getElementById(prefix + 'kind').value = 'manual';
+                if (preview.task === 'combined') {
+                    const constraints = document.getElementById('combined_' + schedule.side + '_constraints');
+                    if (constraints) constraints.checked = true;
+                }
             }
             syncInputs();
-            generationNotice = 'Copied times are now explicitly specified and can be edited. Calculate to assess them.';
+            preview.notice = 'Copied times are now explicitly specified and can be edited. ' +
+                (preview.task === 'combined' ? 'Their sampling constraints remain active. ' : '') + 'Calculate to assess them.';
             noteInputChange();
-            focusTarget(document.getElementById('cal_candidate_' + index + '_' + schedules[0].side + '_times'));
+            focusTarget(document.getElementById(preview.prefix + index + '_' + schedules[0].side + '_times'));
         });
-        if (generationPreviewToggle) generationPreviewToggle.addEventListener('click', event => {
-            event.preventDefault();
-            if (generationPreviewToggle.disabled || generatedSignature === null) return;
-            navigationRevision++;
-            generationPreviewVisible = !generationPreviewVisible;
-            syncButtons();
-        });
-        if (generateCandidates) generateCandidates.addEventListener('click', async event => {
-            event.preventDefault();
-            if (generateCandidates.disabled || pending || generating || !calibrationAvailable()) return;
-            const data = new FormData(form);
-            const submittedSignature = signature(data);
-            const submittedRevision = draftRevision;
-            const submittedNavigation = navigationRevision;
-            generating = true;
-            generationNotice = '';
-            clearErrors();
-            form.setAttribute('aria-busy', 'true');
-            requestStatus.textContent = '';
-            requestStatus.dataset.state = 'busy';
-            setOperation('generation', true, 'Generating candidate times…');
-            updateGenerationStatus();
-            try {
-                const response = await fetch(generateCandidates.dataset.generationUrl, {
-                    method: 'POST', body: data, headers: {'Accept': 'application/json'},
-                });
-                const payload = await response.json();
-                if (signature() !== submittedSignature) {
-                    generationNotice = 'Inputs changed during generation; the submitted preview was not applied. Generate again for the current choices.';
-                    requestStatus.textContent = generationNotice;
-                    requestStatus.dataset.state = 'notice';
-                    return;
-                }
-                if (!response.ok || payload.ok !== true) {
-                    generationNotice = 'Generation failed. Earlier generated schedules and comparison results remain available.';
-                    showErrors(Array.isArray(payload.errors) && payload.errors.length ? payload.errors :
-                        [{message: 'Schedule generation could not be completed. Check the inputs and try again.'}], {
-                            heading: 'Candidate schedules could not be generated', status: generationNotice,
-                        });
-                    return;
-                }
-                if (typeof payload.html !== 'string' || !Array.isArray(payload.schedules) ||
-                        payload.schedules.some(row => !['in_vitro', 'in_vivo'].includes(row.side) ||
-                            !Array.isArray(row.times) || !row.times.length ||
-                            row.times.some(time => typeof time !== 'number' || !Number.isFinite(time)) ||
-                            !calibrationCandidates.some(candidate => candidate.dataset.calibrationCandidate === String(row.candidate_index) &&
-                                candidate.dataset.calibrationActive === 'true'))) throw new Error('Invalid generation response.');
-                // Server-rendered escaped markup stays separate from saved comparison results.
-                generationContent.innerHTML = payload.html;
-                generatedSchedules = payload.schedules;
-                generatedSignature = submittedSignature;
-                generationPreviewVisible = true;
+        generationPreviews.forEach(preview => {
+            if (preview.toggle) preview.toggle.addEventListener('click', event => {
+                event.preventDefault();
+                if (preview.toggle.disabled || preview.signature === null) return;
+                navigationRevision++;
+                preview.visible = !preview.visible;
                 syncButtons();
-                requestStatus.textContent = 'Candidate schedules generated. Review the times before calculating a comparison.';
-                requestStatus.dataset.state = 'success';
-                if (draftRevision === submittedRevision && navigationRevision === submittedNavigation) {
-                    showView('inputs');
-                    focusTarget(generationContent);
-                }
-            } catch (error) {
-                generationNotice = signature() !== submittedSignature ?
-                    'Inputs changed during generation; generate again for the current choices.' :
-                    'Generation could not be completed. Check the connection and try again. Earlier previews and comparisons remain available.';
-                if (signature() === submittedSignature) showErrors([{message: generationNotice}], {
-                    heading: 'Candidate schedules could not be generated', status: generationNotice,
-                });
-                else {
-                    requestStatus.textContent = generationNotice;
-                    requestStatus.dataset.state = 'notice';
-                }
-            } finally {
-                generating = false;
-                setOperation('generation', false);
-                form.setAttribute('aria-busy', 'false');
+            });
+            preview.button.addEventListener('click', async event => {
+                event.preventDefault();
+                if (preview.button.disabled || pending || generating || !preview.available()) return;
+                const data = new FormData(form);
+                const submittedSignature = signature(data);
+                const submittedRevision = draftRevision;
+                const submittedNavigation = navigationRevision;
+                generating = true;
+                preview.busy = true;
+                preview.notice = '';
+                clearErrors();
+                form.setAttribute('aria-busy', 'true');
+                requestStatus.textContent = '';
+                requestStatus.dataset.state = 'busy';
+                setOperation('generation', true, 'Generating candidate times…');
                 updateGenerationStatus();
-            }
+                try {
+                    const response = await fetch(preview.button.dataset.generationUrl, {
+                        method: 'POST', body: data, headers: {'Accept': 'application/json'},
+                    });
+                    const payload = await response.json();
+                    if (signature() !== submittedSignature) {
+                        preview.notice = 'Inputs changed during generation; the submitted preview was not applied. Generate again for the current choices.';
+                        requestStatus.textContent = preview.notice;
+                        requestStatus.dataset.state = 'notice';
+                        return;
+                    }
+                    if (!response.ok || payload.ok !== true) {
+                        preview.notice = 'Generation failed. Earlier generated schedules and comparison results remain available.';
+                        showErrors(Array.isArray(payload.errors) && payload.errors.length ? payload.errors :
+                            [{message: 'Schedule generation could not be completed. Check the inputs and try again.'}], {
+                                heading: 'Candidate schedules could not be generated', status: preview.notice,
+                            });
+                        return;
+                    }
+                    if (typeof payload.html !== 'string' || !Array.isArray(payload.schedules)) {
+                        throw new Error('Invalid generation response.');
+                    }
+                    const returned = new Map();
+                    for (const row of payload.schedules) {
+                        if (!row || !['in_vitro', 'in_vivo'].includes(row.side) ||
+                                !Array.isArray(row.times) || !row.times.length ||
+                                row.times.some(time => typeof time !== 'number' || !Number.isFinite(time)) ||
+                                !generatedSides(preview, row.candidate_index).includes(row.side)) {
+                            throw new Error('Invalid generation response.');
+                        }
+                        const index = String(row.candidate_index);
+                        if (!returned.has(index)) returned.set(index, new Set());
+                        if (returned.get(index).has(row.side)) throw new Error('Duplicate generated environment.');
+                        returned.get(index).add(row.side);
+                    }
+                    for (const [index, sides] of returned) {
+                        if (generatedSides(preview, index).some(side => !sides.has(side))) {
+                            throw new Error('Incomplete generated candidate.');
+                        }
+                    }
+                    // Server-rendered escaped markup stays separate from saved comparison results.
+                    // Empty schedules retain diagnostics when no complete candidate can be copied.
+                    preview.content.innerHTML = payload.html;
+                    preview.schedules = payload.schedules;
+                    preview.signature = submittedSignature;
+                    preview.visible = true;
+                    syncButtons();
+                    requestStatus.textContent = payload.schedules.length ?
+                        'Candidate schedules generated. Review the times before calculating a comparison.' :
+                        'Generation diagnostics available. Review the constraints; no complete generated candidate is available to copy.';
+                    requestStatus.dataset.state = 'success';
+                    if (draftRevision === submittedRevision && navigationRevision === submittedNavigation) {
+                        showView('inputs');
+                        focusTarget(preview.content);
+                    }
+                } catch (error) {
+                    preview.notice = signature() !== submittedSignature ?
+                        'Inputs changed during generation; generate again for the current choices.' :
+                        'Generation could not be completed. Check the connection and try again. Earlier previews and comparisons remain available.';
+                    if (signature() === submittedSignature) showErrors([{message: preview.notice}], {
+                        heading: 'Candidate schedules could not be generated', status: preview.notice,
+                    });
+                    else {
+                        requestStatus.textContent = preview.notice;
+                        requestStatus.dataset.state = 'notice';
+                    }
+                } finally {
+                    generating = false;
+                    preview.busy = false;
+                    setOperation('generation', false);
+                    form.setAttribute('aria-busy', 'false');
+                    updateGenerationStatus();
+                }
+            });
         });
         task.addEventListener('change', () => {
             syncInputs();

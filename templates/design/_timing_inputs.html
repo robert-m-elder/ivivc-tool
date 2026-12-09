@@ -28,44 +28,44 @@
 </div>
 {%- endmacro %}
 
-{% macro timing_inputs() -%}
-<details id="timing-requirements" class="design-advanced design-sampling-options" tabindex="-1" data-timing-editor>
-    <summary>Timing requirements <span class="design-option-summary" data-sampling-summary="timing">0 requirements</span></summary>
+{% macro timing_inputs(prefix='timing_', identifier='timing-requirements', task='study', environment='') -%}
+<details id="{{ identifier }}" class="design-advanced design-sampling-options" tabindex="-1" data-timing-editor data-timing-prefix="{{ prefix }}" data-timing-task="{{ task }}"{% if environment %} data-timing-side="{{ environment }}"{% endif %}>
+    <summary>Timing requirements <span class="design-option-summary" data-timing-summary{% if task == 'study' %} data-sampling-summary="timing"{% endif %}>0 requirements</span></summary>
     <div class="design-sampling-content">
     <p class="design-help">Optionally require sampling within a window, or choose the latest feasible time before a deadline. Add multiple requirements when needed. Windows include their upper bound and exclude their lower bound and baseline measurements.</p>
-    <p class="design-help">Milestones use the reference response at the milestone baseline, set under Advanced time inclusion/exclusion options (default 0). A degraded fraction of 0.5 means T50; 0.9 means T90. A reference quantile of 0.25 means the 25th percentile. Fractions and quantiles must be strictly between 0 and 1. These requirements currently apply to future-only sampling, rather than gap filling.</p>
-    {{ error('timing-requirements') }}
-    {% for index in range(8) %}{% set prefix = 'timing_' ~ index ~ '_' %}
+    <p class="design-help">Milestones use the reference response at the milestone baseline{% if task == 'study' %}, set under Advanced time inclusion/exclusion options{% else %} for this environment{% endif %} (default 0). A degraded fraction of 0.5 means T50; 0.9 means T90. A reference quantile of 0.25 means the 25th percentile. Fractions and quantiles must be strictly between 0 and 1. When retaining observations, these requirements currently apply to future-only sampling, rather than gap filling.</p>
+    {{ error(identifier) }}
+    {% for index in range(8) %}{% set row_prefix = prefix ~ index ~ '_' %}
     <fieldset class="design-comparison-options" data-timing-row="{{ index }}" data-timing-active="false" hidden>
         <legend>Timing requirement {{ index + 1 }}</legend>
         <div class="design-field-grid">
             <div class="design-field">
-                <label for="{{ prefix }}label">Label</label>
-                <input id="{{ prefix }}label" name="{{ prefix }}label" type="text" value="Requirement {{ index + 1 }}" disabled>
-                {{ error(prefix ~ 'label') }}
+                <label for="{{ row_prefix }}label">Label</label>
+                <input id="{{ row_prefix }}label" name="{{ row_prefix }}label" type="text" value="Requirement {{ index + 1 }}" disabled>
+                {{ error(row_prefix ~ 'label') }}
             </div>
             <div class="design-field">
-                <label for="{{ prefix }}kind">Selection rule</label>
-                <select id="{{ prefix }}kind" name="{{ prefix }}kind" disabled>
+                <label for="{{ row_prefix }}kind">Selection rule</label>
+                <select id="{{ row_prefix }}kind" name="{{ row_prefix }}kind" disabled>
                     <option value="window" selected>Choose informative times within a window</option>
                     <option value="latest_before">Choose the latest feasible time before a deadline</option>
                 </select>
-                {{ error(prefix ~ 'kind') }}
+                {{ error(row_prefix ~ 'kind') }}
             </div>
         </div>
         <div class="design-field-grid">
-            <div class="design-field-grid design-timing-bound">{{ bound(prefix, 'lower', 'After', 0, '.5') }}</div>
-            <div class="design-field-grid design-timing-bound">{{ bound(prefix, 'upper', 'By / at deadline', 12, '.9') }}</div>
+            <div class="design-field-grid design-timing-bound">{{ bound(row_prefix, 'lower', 'After', 0, '.5') }}</div>
+            <div class="design-field-grid design-timing-bound">{{ bound(row_prefix, 'upper', 'By / at deadline', 12, '.9') }}</div>
         </div>
         <div class="design-field-grid" data-timing-window-fields>
-            {{ number(prefix ~ 'minimum_count', 'Minimum distinct times in this window', 1, '1') }}
+            {{ number(row_prefix ~ 'minimum_count', 'Minimum distinct times in this window', 1, '1') }}
             <div class="design-field">
-                <label for="{{ prefix }}count_scope">Observations that may satisfy this window</label>
-                <select id="{{ prefix }}count_scope" name="{{ prefix }}count_scope" disabled>
+                <label for="{{ row_prefix }}count_scope">Observations that may satisfy this window</label>
+                <select id="{{ row_prefix }}count_scope" name="{{ row_prefix }}count_scope" disabled>
                     <option value="new" selected>Proposed new sampling times</option>
                     <option value="all">Completed and proposed sampling times</option>
                 </select>
-                {{ error(prefix ~ 'count_scope') }}
+                {{ error(row_prefix ~ 'count_scope') }}
             </div>
         </div>
         <p class="design-help">The latest-before rule reserves a feasible point as late as possible jointly with the other requirements; it does not simply select the most informative point before the deadline.</p>
@@ -73,7 +73,7 @@
     </fieldset>
     {% endfor %}
     <button type="button" data-add-timing>Add a timing requirement</button>
-    <p class="design-help">Up to eight requirements per comparison. Results distinguish unavailable milestones, infeasible requested study sizes, and search limits.</p>
+    <p class="design-help">Up to eight requirements per {% if environment %}environment{% else %}comparison{% endif %}. Results distinguish unavailable milestones, infeasible requested study sizes, and search limits.{% if task == 'combined' %} Manually specified times are assessed as entered; unmet timing requirements are reported without changing those times.{% endif %}</p>
     </div>
 </details>
 {%- endmacro %}

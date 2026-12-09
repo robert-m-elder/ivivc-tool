@@ -95,6 +95,39 @@ function fixture({planning = false, calibration = false, combined = false, plots
         if (parent) parent.append(node);
         return node;
     };
+    function timingEditor(parent, {prefix = "timing_", id = "timing-requirements", task = "study", side = ""} = {}) {
+        const panel = element("details", {id, tabindex: "-1", "data-timing-editor": "",
+            "data-timing-prefix": prefix, "data-timing-task": task, "data-timing-side": side}, parent);
+        const title = element("summary", {}, panel);
+        const summary = element("span", {"data-timing-summary": "",
+            ...(task === "study" ? {"data-sampling-summary": "timing"} : {})}, title);
+        element("p", {id: id + "-error", "data-error-for": id, hidden: ""}, panel);
+        const add = element("button", {type: "button", "data-add-timing": ""}, panel);
+        const rows = [];
+        for (let index = 0; index < 8; index++) {
+            const current = prefix + index + "_";
+            const row = element("fieldset", {"data-timing-row": String(index), "data-timing-active": "false", hidden: ""}, panel);
+            const kind = element("select", {id: current + "kind", name: current + "kind", value: "window"}, row);
+            const label = element("input", {id: current + "label", name: current + "label", value: "Requirement " + (index + 1)}, row);
+            const bounds = {};
+            for (const bound of ["lower", "upper"]) {
+                const mode = element("select", {id: current + bound + "_mode", name: current + bound + "_mode", value: "numeric"}, row);
+                const numeric = element("div", {"data-timing-bound": bound, "data-timing-mode": "numeric"}, row);
+                const time = element("input", {id: current + bound + "_time", name: current + bound + "_time", value: bound === "lower" ? "0" : "12"}, numeric);
+                const milestone = element("div", {"data-timing-bound": bound, "data-timing-mode": "milestone"}, row);
+                const fraction = element("input", {id: current + bound + "_fraction", name: current + bound + "_fraction", value: bound === "lower" ? ".5" : ".9"}, milestone);
+                const quantile = element("input", {id: current + bound + "_quantile", name: current + bound + "_quantile", value: ".25"}, milestone);
+                element("p", {id: quantile.id + "-error", "data-error-for": quantile.id, hidden: ""}, milestone);
+                bounds[bound] = {mode, time, fraction, quantile};
+            }
+            const windowFields = element("div", {"data-timing-window-fields": ""}, row);
+            const count = element("input", {id: current + "minimum_count", name: current + "minimum_count", value: "1"}, windowFields);
+            const scope = element("select", {id: current + "count_scope", name: current + "count_scope", value: "new"}, windowFields);
+            const remove = element("button", {type: "button", "data-remove-timing": String(index)}, row);
+            rows.push({row, kind, label, bounds, count, scope, remove});
+        }
+        return {panel, summary, add, rows};
+    }
     const root = element("main", {id: "design-workspace"});
     const navigation = element("nav", {id: "design-section-navigation"}, root);
     const taskLabel = element("span", {id: "design-navigation-task"}, navigation);
@@ -174,33 +207,11 @@ function fixture({planning = false, calibration = false, combined = false, plots
         includeEven = element("input", {id: "include_even", name: "include_even", type: "checkbox", value: "on"}, alternativesDetails);
         includeEven.checked = true;
         manualSchedules = element("textarea", {id: "manual_schedules", name: "manual_schedules"}, alternativesDetails);
-        timingDetails = element("details", {id: "timing-requirements", tabindex: "-1", "data-timing-editor": ""}, planningGroup);
-        const timingTitle = element("summary", {}, timingDetails);
-        timingSummary = element("span", {"data-sampling-summary": "timing"}, timingTitle);
-        element("p", {id: "timing-requirements-error", "data-error-for": "timing-requirements", hidden: ""}, timingDetails);
-        addTiming = element("button", {type: "button", "data-add-timing": ""}, timingDetails);
-        for (let index = 0; index < 8; index++) {
-            const prefix = "timing_" + index + "_";
-            const row = element("fieldset", {"data-timing-row": String(index), "data-timing-active": "false", hidden: ""}, timingDetails);
-            const kind = element("select", {id: prefix + "kind", name: prefix + "kind", value: "window"}, row);
-            const label = element("input", {id: prefix + "label", name: prefix + "label", value: "Requirement " + (index + 1)}, row);
-            const bounds = {};
-            for (const side of ["lower", "upper"]) {
-                const mode = element("select", {id: prefix + side + "_mode", name: prefix + side + "_mode", value: "numeric"}, row);
-                const numeric = element("div", {"data-timing-bound": side, "data-timing-mode": "numeric"}, row);
-                const time = element("input", {id: prefix + side + "_time", name: prefix + side + "_time", value: side === "lower" ? "0" : "12"}, numeric);
-                const milestone = element("div", {"data-timing-bound": side, "data-timing-mode": "milestone"}, row);
-                const fraction = element("input", {id: prefix + side + "_fraction", name: prefix + side + "_fraction", value: side === "lower" ? ".5" : ".9"}, milestone);
-                const quantile = element("input", {id: prefix + side + "_quantile", name: prefix + side + "_quantile", value: ".25"}, milestone);
-                element("p", {id: quantile.id + "-error", "data-error-for": quantile.id, hidden: ""}, milestone);
-                bounds[side] = {mode, time, fraction, quantile};
-            }
-            const windowFields = element("div", {"data-timing-window-fields": ""}, row);
-            const count = element("input", {id: prefix + "minimum_count", name: prefix + "minimum_count", value: "1"}, windowFields);
-            const scope = element("select", {id: prefix + "count_scope", name: prefix + "count_scope", value: "new"}, windowFields);
-            const remove = element("button", {type: "button", "data-remove-timing": String(index)}, row);
-            timingRows.push({row, kind, label, bounds, count, scope, remove});
-        }
+        const timing = timingEditor(planningGroup);
+        timingDetails = timing.panel;
+        timingSummary = timing.summary;
+        addTiming = timing.add;
+        timingRows.push(...timing.rows);
         advancedTimeDetails = element("details", {id: "sampling-time-options"}, planningGroup);
         const advancedTitle = element("summary", {}, advancedTimeDetails);
         advancedSummary = element("span", {"data-sampling-summary": "advanced"}, advancedTitle);
@@ -405,8 +416,26 @@ function fixture({planning = false, calibration = false, combined = false, plots
             const profile = field(role + "-sd-profile-file", "", profileGroup, "input", "file", prefix + "profile");
             const historyGroup = element("div", {"data-combined-historical": side}, group);
             const history = field(prefix + "historical_error", "supplied", historyGroup, "select");
+            const samplingPanel = element("fieldset", {"data-combined-sampling-side": side}, group);
+            const constraints = field(prefix + "constraints", "on", samplingPanel, "input", "checkbox");
+            constraints.checked = false;
+            const samplingControls = element("div", {"data-combined-sampling-controls": side}, samplingPanel);
+            const retainedSampling = element("div", {"data-combined-retained-sampling": side}, samplingControls);
+            const firstMode = field(prefix + "first_time_mode", "specified", retainedSampling, "select");
+            const futurePolicy = field(prefix + "future_policy", "future_only", retainedSampling, "select");
+            const specified = element("div", {"data-combined-first-specified": side}, samplingControls);
+            const first = field(prefix + "first_time", "0", specified);
+            const last = field(prefix + "last_time", "52", samplingControls);
+            const step = field(prefix + "time_step", "2", samplingControls);
+            const fixed = field(prefix + "fixed_times", "", samplingControls);
+            const excluded = field(prefix + "excluded_times", "", samplingControls);
+            const baseline = field(prefix + "baseline_time", "0", samplingControls);
+            const timing = timingEditor(samplingControls, {prefix: prefix + "timing_",
+                id: "combined-" + side + "-timing-requirements", task: "combined", side});
+            const sampling = {panel: samplingPanel, controls: samplingControls, constraints,
+                firstMode, first, last, step, fixed, excluded, baseline, futurePolicy, timing};
             controls.sides[side] = {container, mode, existing, source, sourceFile, model, scaleHelp, update,
-                extrapolation, recoveryModel, observation, value, minimum, profile, history};
+                extrapolation, recoveryModel, observation, value, minimum, profile, history, sampling};
         }
         const reference = controls.reference = {groups: {}, pair: {}};
         const vivoContainer = controls.sides.in_vivo.container;
@@ -490,13 +519,27 @@ function fixture({planning = false, calibration = false, combined = false, plots
             const sides = {};
             for (const side of ["in_vitro", "in_vivo"]) {
                 const container = element("div", {"data-combined-candidate-side": side}, row);
-                const times = field(prefix + side + "_times", "0,4,8", container);
+                const kind = field(prefix + side + "_kind", "manual", container, "select");
+                const manual = element("div", {"data-combined-schedule-side": side,
+                    "data-combined-schedule-kind": "manual"}, container);
+                const times = field(prefix + side + "_times", "0,4,8", manual);
+                const generated = element("div", {"data-combined-schedule-side": side,
+                    "data-combined-schedule-kind": "generated"}, container);
+                const count = field(prefix + side + "_number_of_times", "3", generated);
                 const replicates = field(prefix + side + "_replicates", "3", container);
-                sides[side] = {times, replicates};
+                sides[side] = {kind, times, count, replicates};
             }
             const remove = element("button", {type: "button", "data-remove-combined-candidate": String(index)}, row);
             controls.candidates.push({row, name, sides, remove});
         }
+        controls.generate = element("button", {id: "generate-combined-candidates", type: "button",
+            "data-generation-url": mountPrefix + "/generate-candidates"}, group);
+        controls.generationToggle = element("button", {id: "toggle-combined-generation-preview", type: "button",
+            "aria-controls": "combined-generation-content", "aria-expanded": "false", hidden: ""}, group);
+        controls.generationStatus = element("p", {id: "combined-generation-status"}, group);
+        controls.generationContent = element("div", {id: "combined-generation-content"}, group);
+        controls.copyButton = index => element("button", {type: "button",
+            "data-copy-generated-candidate": String(index)}, controls.generationContent);
     }
     const errors = {};
     for (const field of [task, sourceField, environment, simulations, seed]) {
@@ -2729,4 +2772,239 @@ test("combined source choices survive study modes while derived ranges and uploa
     assert.equal(vivo.source.value, "scaling");
     assert.equal(vivo.update.value, "reweight_prior");
     assert.equal(reference.ratioFile.disabled, false);
+});
+
+test("combined generated schedules activate only their environment rules and generation model across derived and fixed modes", async () => {
+    const page = fixture({planning: true, calibration: true, combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo, sampling = vivo.sampling;
+    const candidate = controls.candidates[0];
+    controls.ivivc.checked = true;
+    controls.recovery.in_vivo.checked = false;
+    vivo.mode.value = "additions";
+    vivo.source.value = "scaling";
+    vivo.recoveryModel.value = "linear";
+    controls.reference.scalingModel.value = "stretched_exponential";
+    controls.pair.in_vivo.value = "exponential_normalized";
+    candidate.sides.in_vivo.kind.value = "generated";
+    candidate.sides.in_vivo.count.value = "4";
+    sampling.firstMode.value = "latest_completed";
+    sampling.first.value = "1";
+    sampling.last.value = "60";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(vivo.model.disabled, true);
+    assert.equal(vivo.recoveryModel.disabled, false);
+    assert.equal(controls.sides.in_vitro.recoveryModel.disabled, true);
+    assert.equal(sampling.controls.hidden, false);
+    assert.equal(sampling.constraints.disabled, false);
+    assert.equal(sampling.first.disabled, true);
+    assert.equal(sampling.last.disabled, false);
+    assert.equal(controls.sides.in_vitro.sampling.controls.hidden, true);
+    assert.equal(candidate.sides.in_vivo.times.disabled, true);
+    assert.equal(candidate.sides.in_vivo.count.disabled, false);
+    await page.emit(sampling.timing.add, "click");
+    await page.successfulCalculation();
+    const submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_in_vivo_recovery_model"), "linear");
+    assert.equal(submitted.get("combined_reference_scaling_model"), "stretched_exponential");
+    assert.equal(submitted.get("combined_ivivc_in_vivo_model"), "exponential_normalized");
+    assert.equal(submitted.get("combined_candidate_0_in_vivo_number_of_times"), "4");
+    assert.equal(submitted.get("combined_in_vivo_first_time_mode"), "latest_completed");
+    assert.equal(submitted.get("combined_in_vivo_last_time"), "60");
+    assert.equal(submitted.get("combined_in_vivo_timing_0_kind"), "window");
+    for (const name of ["combined_candidate_0_in_vivo_times", "combined_in_vivo_first_time",
+        "combined_in_vitro_first_time", "combined_in_vitro_recovery_model", "cal_in_vivo_first_time", "timing_0_kind"]) {
+        assert(!submitted.has(name), name);
+    }
+    vivo.mode.value = "fixed";
+    await page.emit(vivo.mode, "change");
+    assert.equal(sampling.panel.hidden, true);
+    assert.equal(sampling.timing.rows[0].kind.disabled, true);
+    assert.equal(candidate.sides.in_vivo.kind.disabled, true);
+    assert.equal(vivo.recoveryModel.disabled, true);
+    assert.equal(controls.generate.disabled, true);
+    vivo.mode.value = "additions";
+    await page.emit(vivo.mode, "change");
+    assert.equal(vivo.source.value, "scaling");
+    assert.equal(candidate.sides.in_vivo.kind.value, "generated");
+    assert.equal(sampling.first.value, "1");
+    assert.equal(sampling.firstMode.value, "latest_completed");
+    assert.equal(sampling.timing.rows[0].kind.disabled, false);
+});
+
+test("combined manual timing editors retain independent bounds and rows alongside legacy study timing", async () => {
+    const page = fixture({planning: true, combined: true});
+    await page.emit(page.addTiming, "click");
+    page.timingRows[0].bounds.upper.time.value = "17";
+    page.combined.recovery.in_vitro.checked = true;
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    const vitro = page.combined.sides.in_vitro.sampling, vivo = page.combined.sides.in_vivo.sampling;
+    for (const sampling of [vitro, vivo]) {
+        assert.equal(sampling.last.disabled, true);
+        sampling.constraints.checked = true;
+        await page.emit(sampling.constraints, "change");
+        await page.emit(sampling.timing.add, "click");
+        assert.equal(page.document.activeElement, sampling.timing.rows[0].kind);
+    }
+    vitro.timing.rows[0].bounds.upper.time.value = "5";
+    const deadline = vivo.timing.rows[0];
+    deadline.kind.value = "latest_before";
+    deadline.bounds.upper.mode.value = "milestone";
+    deadline.bounds.upper.quantile.value = ".7";
+    await page.emit(deadline.kind, "change");
+    await page.emit(vivo.timing.add, "click");
+    assert.equal(vitro.timing.summary.textContent, "1 requirement");
+    assert.equal(vivo.timing.summary.textContent, "2 requirements");
+    assert.equal(page.timingSummary.textContent, "1 requirement");
+    await page.successfulCalculation();
+    const submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_in_vitro_constraints"), "on");
+    assert.equal(submitted.get("combined_in_vitro_timing_0_upper_time"), "5");
+    assert.equal(submitted.get("combined_in_vivo_timing_0_upper_quantile"), ".7");
+    for (const name of ["combined_in_vivo_timing_0_upper_time", "combined_in_vivo_timing_0_minimum_count",
+        "combined_in_vivo_timing_0_count_scope", "combined_in_vivo_future_policy", "timing_0_kind"]) assert(!submitted.has(name), name);
+    await page.emit(vitro.timing.rows[0].remove, "click");
+    assert.equal(vitro.timing.rows[0].kind.disabled, true);
+    assert.equal(deadline.kind.disabled, false);
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    assert.equal(page.timingRows[0].bounds.upper.time.value, "17");
+    assert.equal(page.timingRows[0].kind.disabled, false);
+    assert.equal(deadline.kind.disabled, true);
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(deadline.bounds.upper.quantile.value, ".7");
+    assert.equal(deadline.bounds.upper.time.disabled, true);
+    assert.equal(vitro.timing.rows[0].kind.disabled, true);
+    await page.emit(vitro.timing.add, "click");
+    assert.equal(vitro.timing.rows[0].bounds.upper.time.value, "5");
+    assert.equal(page.requests.length, 1);
+});
+
+test("combined preview copies complete generated candidates explicitly and keeps copied timing constraints active", async () => {
+    const page = fixture({combined: true, mountPrefix: "/tools/design"});
+    const controls = page.combined, candidate = controls.candidates[0];
+    controls.ivivc.checked = true;
+    for (const side of ["in_vitro", "in_vivo"]) candidate.sides[side].kind.value = "generated";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    await page.emit(controls.add, "click");
+    controls.candidates[1].sides.in_vivo.times.value = "2, 8, 10";
+    controls.candidates[1].sides.in_vivo.kind.value = "generated";
+    candidate.sides.in_vivo.replicates.value = "5";
+    await page.emit(controls.sides.in_vivo.sampling.timing.add, "click");
+    await page.successfulCalculation("<p>Previous combined comparison</p>");
+    const pending = page.emit(controls.generate, "click");
+    assert.equal(page.requests.at(-1).url, "/tools/design/generate-candidates");
+    assert.equal(new Map(page.requests.at(-1).options.body.entries()).get("task"), "combined");
+    assert.equal(page.calculate.disabled, true);
+    page.requests.at(-1).resolve({ok: true, json: async () => generationPayload([
+        {candidate_index: 0, side: "in_vitro", times: [0, 4, 10]},
+        {candidate_index: 0, side: "in_vivo", times: [0, 6, 12]},
+        {candidate_index: 1, side: "in_vivo", times: [0, 8, 12]},
+    ])});
+    await pending;
+    assert.equal(candidate.sides.in_vivo.kind.value, "generated");
+    assert.equal(candidate.sides.in_vivo.times.value, "0,4,8");
+    assert.equal(page.content.innerHTML, "<p>Previous combined comparison</p>");
+    const copy = controls.copyButton(0);
+    await page.emit(copy, "click");
+    assert.equal(candidate.sides.in_vitro.times.value, "0, 4, 10");
+    assert.equal(candidate.sides.in_vivo.times.value, "0, 6, 12");
+    assert.equal(candidate.sides.in_vivo.replicates.value, "5");
+    assert.equal(controls.candidates[1].sides.in_vivo.times.value, "2, 8, 10");
+    for (const side of ["in_vitro", "in_vivo"]) {
+        assert.equal(candidate.sides[side].kind.value, "manual");
+        assert.equal(candidate.sides[side].times.disabled, false);
+        assert.equal(candidate.sides[side].count.disabled, true);
+        assert.equal(controls.sides[side].sampling.constraints.checked, true);
+        assert.equal(controls.sides[side].sampling.constraints.disabled, false);
+        assert.equal(controls.sides[side].sampling.last.disabled, false);
+    }
+    assert.equal(controls.sides.in_vivo.sampling.timing.rows[0].kind.disabled, false);
+    assert.equal(copy.disabled, true);
+    assert.equal(page.comparisonStatus.dataset.state, "stale");
+    assert.equal(page.document.activeElement, candidate.sides.in_vitro.times);
+    assert.equal(controls.generate.disabled, false);
+    assert.equal(controls.candidates[1].sides.in_vivo.kind.value, "generated");
+    await page.successfulCalculation();
+    const submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_in_vivo_constraints"), "on");
+    assert.equal(submitted.get("combined_candidate_0_in_vivo_times"), "0, 6, 12");
+    assert.equal(submitted.get("combined_candidate_1_in_vivo_kind"), "generated");
+    assert.equal(submitted.get("combined_in_vivo_timing_0_kind"), "window");
+});
+
+test("generation diagnostics may have no copyable schedules and task previews retain independent content", async () => {
+    const page = fixture({planning: true, calibration: true, combined: true});
+    const cal = page.calibration, combined = page.combined;
+    page.task.value = "calibration";
+    cal.candidates[0].sides.in_vivo.kind.value = "generated";
+    await page.emit(page.task, "change");
+    await successfulGeneration(page, {...generationPayload(), html: "<p>Calibration preview</p>"});
+    await page.emit(cal.generationToggle, "click");
+    combined.candidates[0].sides.in_vivo.kind.value = "generated";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    let pending = page.emit(combined.generate, "click");
+    page.requests.at(-1).resolve({ok: true, json: async () => ({ok: true,
+        html: "<p>No feasible generated candidate</p>", schedules: []})});
+    await pending;
+    assert.equal(combined.generationContent.innerHTML, "<p>No feasible generated candidate</p>");
+    assert.equal(combined.generationContent.hidden, false);
+    assert.equal(page.summary.hidden, true);
+    const unavailableCopy = combined.copyButton(0);
+    await page.emit(unavailableCopy, "click");
+    assert.equal(combined.candidates[0].sides.in_vivo.kind.value, "generated");
+    pending = page.emit(combined.generate, "click");
+    page.requests.at(-1).resolve({ok: true, json: async () => ({...generationPayload(), html: "<p>Combined preview</p>"})});
+    await pending;
+    assert.equal(cal.generationContent.innerHTML, "<p>Calibration preview</p>");
+    page.task.value = "calibration";
+    await page.emit(page.task, "change");
+    assert.equal(cal.generationContent.hidden, true);
+    await page.emit(cal.generationToggle, "click");
+    assert.equal(cal.generationContent.hidden, false);
+    const calCopy = cal.copyButton(0);
+    await page.emit(calCopy, "click");
+    assert.equal(cal.candidates[0].sides.in_vivo.kind.value, "manual");
+    assert.equal(combined.candidates[0].sides.in_vivo.kind.value, "generated");
+    assert.equal(combined.generationContent.innerHTML, "<p>Combined preview</p>");
+});
+
+test("combined incomplete or superseded generation cannot overwrite a retained preview or draft", async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, candidate = controls.candidates[0];
+    controls.ivivc.checked = true;
+    for (const side of ["in_vitro", "in_vivo"]) candidate.sides[side].kind.value = "generated";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    let pending = page.emit(controls.generate, "click");
+    page.requests.at(-1).resolve({ok: true, json: async () => generationPayload([
+        {candidate_index: 0, side: "in_vitro", times: [0, 2, 4]},
+        {candidate_index: 0, side: "in_vivo", times: [0, 4, 8]},
+    ])});
+    await pending;
+    const previous = controls.generationContent.innerHTML;
+    pending = page.emit(controls.generate, "click");
+    page.requests.at(-1).resolve({ok: true, json: async () => ({...generationPayload(), html: "<p>Partial candidate</p>"})});
+    await pending;
+    assert.equal(controls.generationContent.innerHTML, previous);
+    assert.equal(page.summary.hidden, false);
+    pending = page.emit(controls.generate, "click");
+    candidate.sides.in_vivo.count.value = "4";
+    await page.emit(candidate.sides.in_vivo.count, "input");
+    page.requests.at(-1).resolve({ok: false, json: async () => ({ok: false, errors: [
+        {field_id: candidate.name.id, message: "Superseded generation error"},
+    ]})});
+    await pending;
+    assert.equal(controls.generationContent.innerHTML, previous);
+    assert(!page.summary.textContent.includes("Superseded generation error"));
+    assert.notEqual(candidate.name.getAttribute("aria-invalid"), "true");
+    const staleCopy = controls.copyButton(0);
+    await page.emit(staleCopy, "click");
+    assert.equal(candidate.sides.in_vivo.kind.value, "generated");
+    assert.equal(candidate.sides.in_vivo.count.value, "4");
+    assert.equal(controls.generate.disabled, false);
 });

@@ -3,6 +3,7 @@
 {% from 'design/_preprocessing_inputs.html' import preprocessing_inputs %}
 {% from 'design/_measurement_variability.html' import future_variability %}
 {% from 'design/_calibration_inputs.html' import calibration_assessment %}
+{% from 'design/_timing_inputs.html' import timing_inputs %}
 
 {% macro combined_assessments(planning_models, cal_options, datasets) -%}
 <fieldset id="combined-assessments" class="design-comparison-options" tabindex="-1">
@@ -15,14 +16,14 @@
         {{ field_error('combined_recover_' ~ side) }}
     </div>
     <div class="design-field" data-combined-recovery="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
-        <label for="combined_{{ side }}_recovery_model">{{ title }} recovery model</label>
+        <label for="combined_{{ side }}_recovery_model">{{ title }} generation and recovery model</label>
         <select id="combined_{{ side }}_recovery_model" name="combined_{{ side }}_recovery_model" aria-describedby="combined-recovery-model-help">
             {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
         </select>
         {{ field_error('combined_' ~ side ~ '_recovery_model') }}
     </div>
     {% endfor %}
-    <p id="combined-recovery-model-help" class="design-help">Refit each simulated study with the selected recovery model. This choice is independent of its expected-behavior model and any IVIVC model.</p>
+    <p id="combined-recovery-model-help" class="design-help">This model guides generated schedules and refits each simulated study when its curve-recovery assessment is selected. Selecting a generated schedule also makes this model available. Expected-behavior and IVIVC models have separate selections.</p>
     <div class="design-field">
         <label class="design-checkbox-label" for="combined_ivivc"><input id="combined_ivivc" name="combined_ivivc" type="checkbox" value="on"> Assess an IVIVC relationship or independent target predictions</label>
         {{ field_error('combined_ivivc') }}
@@ -141,7 +142,7 @@
 {% macro combined_candidates() -%}
 <fieldset id="combined-candidates" class="design-comparison-options" tabindex="-1" data-combined-candidates>
     <legend>Named candidate designs</legend>
-    <p class="design-help">Compare up to six manually specified candidates. Enter each proposed time once and set its replicate count separately. The count of additional distinct times excludes times already represented in retained observations; a newly proposed baseline counts as an additional time.</p>
+    <p class="design-help">Compare up to six candidates, specifying times directly or generating a curve-recovery schedule in either environment. Generated schedules use a local information heuristic and do not optimize IVIVC performance. The additional distinct-time count excludes retained times and includes any mandatory new baseline.</p>
     {{ field_error('combined-candidates') }}
     {% for index in range(6) %}{% set prefix = 'combined_candidate_' ~ index ~ '_' %}
     <fieldset class="design-comparison-options" data-combined-candidate="{{ index }}" data-combined-active="{{ 'true' if index == 0 else 'false' }}"{% if index != 0 %} hidden{% endif %}>
@@ -156,12 +157,23 @@
             <fieldset class="design-course-options" data-combined-candidate-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
                 <legend>Additional {{ title|lower }} measurements</legend>
                 <div class="design-field">
+                    <label for="{{ prefix }}{{ side }}_kind">Time selection</label>
+                    <select id="{{ prefix }}{{ side }}_kind" name="{{ prefix }}{{ side }}_kind"{% if index != 0 %} disabled{% endif %}>
+                        <option value="manual" selected>Specify times</option>
+                        <option value="generated">Generate a curve-recovery schedule</option>
+                    </select>
+                    {{ field_error(prefix ~ side ~ '_kind') }}
+                </div>
+                <div class="design-field" data-combined-schedule-side="{{ side }}" data-combined-schedule-kind="manual">
                     <label for="{{ prefix }}{{ side }}_times">Proposed {{ title|lower }} times</label>
                     <input id="{{ prefix }}{{ side }}_times" name="{{ prefix }}{{ side }}_times" type="text" value="0,4,12,24,52" aria-describedby="{{ prefix }}{{ side }}_times-help"{% if index != 0 %} disabled{% endif %}>
                     <p id="{{ prefix }}{{ side }}_times-help" class="design-help">Comma-separated distinct times. Reusing an existing time adds independent replicates there without adding a distinct time. Leave blank to retain existing observations without additions; a new study needs proposed times.</p>
                     {{ field_error(prefix ~ side ~ '_times') }}
                 </div>
-                {{ number_field(prefix ~ side ~ '_replicates', 'Independent replicates per proposed time', 3, 1, '1', 'One constant count for this candidate and environment. Other manual candidates may use a different count. Historical replicate counts remain unchanged.', 100) }}
+                <div data-combined-schedule-side="{{ side }}" data-combined-schedule-kind="generated" hidden>
+                    {{ number_field(prefix ~ side ~ '_number_of_times', 'Number of additional distinct times', 3, 1, '1', 'Includes every mandatory new time, including a new baseline. Generated schedules exclude retained times; specify times manually to add independent replicates at those times.', 20) }}
+                </div>
+                {{ number_field(prefix ~ side ~ '_replicates', 'Independent replicates per proposed time', 3, 1, '1', 'One constant count for this candidate and environment. Other candidates may use a different count. Historical replicate counts remain unchanged.', 100) }}
             </fieldset>
             {% endfor %}
         </div>
@@ -170,6 +182,65 @@
     {% endfor %}
     <button type="button" data-add-combined-candidate>Add a candidate design</button>
 </fieldset>
+{% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
+{% set prefix = 'combined_' ~ side ~ '_' %}
+<fieldset class="design-comparison-options" data-combined-sampling-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+    <legend>{{ title }} sampling opportunities and timing</legend>
+    <div class="design-field">
+        <label class="design-checkbox-label" for="{{ prefix }}constraints"><input id="{{ prefix }}constraints" name="{{ prefix }}constraints" type="checkbox" value="on"> Apply sampling constraints to manually specified schedules</label>
+        {{ field_error(prefix ~ 'constraints') }}
+        <p class="design-help">Generated schedules always use these rules. Select this option to constrain manually specified measurement times and inspect their timing requirements.</p>
+    </div>
+    <div data-combined-sampling-controls="{{ side }}" hidden>
+        <div class="design-field" data-combined-retained-sampling="{{ side }}" hidden>
+            <label for="{{ prefix }}first_time_mode">Start proposed sampling opportunities</label>
+            <select id="{{ prefix }}first_time_mode" name="{{ prefix }}first_time_mode">
+                <option value="specified" selected>Specify a time</option>
+                <option value="latest_completed">Latest retained time</option>
+            </select>
+            {{ field_error(prefix ~ 'first_time_mode') }}
+        </div>
+        <div class="design-field-grid design-opportunity-grid">
+            <div data-combined-first-specified="{{ side }}">{{ number_field(prefix ~ 'first_time', 'First opportunity', 0, 0, 'any') }}</div>
+            {{ number_field(prefix ~ 'last_time', 'Last opportunity bound', 52, 0, 'any') }}
+            {{ number_field(prefix ~ 'time_step', 'Step between opportunities', 2, 0, 'any') }}
+        </div>
+        <p class="design-help">Use the elapsed-time units and origin for this environment. The grid starts at the first opportunity and stops at its last point at or before the last bound, with at most 500 opportunities. Retained times stay fixed and are excluded from generated additions.</p>
+        <div class="design-field">
+            <label for="{{ prefix }}fixed_times">Required proposed times</label>
+            <input id="{{ prefix }}fixed_times" name="{{ prefix }}fixed_times" type="text" value="" aria-describedby="{{ prefix }}fixed_times-help">
+            <p id="{{ prefix }}fixed_times-help" class="design-help">Optional comma-separated times that generated and explicitly constrained manual candidates must include, such as a new baseline. Required new times count toward the requested number of additional distinct times. Retained times are already included automatically.</p>
+            {{ field_error(prefix ~ 'fixed_times') }}
+        </div>
+        {{ number_field(prefix ~ 'baseline_time', 'Milestone baseline time', 0, 0, 'any', 'Defines the response decrease for milestone bounds. This setting does not add a measurement; include a required baseline above if needed. An observation with the fixed timing-baseline role is excluded from window coverage counts.') }}
+        <div class="design-field">
+            <label for="{{ prefix }}excluded_times">Unavailable proposed times</label>
+            <input id="{{ prefix }}excluded_times" name="{{ prefix }}excluded_times" type="text" value="">
+            <p class="design-help">Optional comma-separated times excluded from new sampling. These exclusions do not remove retained observations.</p>
+            {{ field_error(prefix ~ 'excluded_times') }}
+        </div>
+        <div class="design-field" data-combined-retained-sampling="{{ side }}" hidden>
+            <label for="{{ prefix }}future_policy">Where new measurements may be proposed</label>
+            <select id="{{ prefix }}future_policy" name="{{ prefix }}future_policy">
+                <option value="future_only" selected>After the latest retained time only</option>
+                <option value="gap_fill">Allow earlier elapsed times to fill gaps</option>
+            </select>
+            <p class="design-help">Gap filling may require a new experimental cohort. Timing requirements with retained observations currently require future-only sampling.</p>
+            {{ field_error(prefix ~ 'future_policy') }}
+        </div>
+        {{ timing_inputs(prefix ~ 'timing_', 'combined-' ~ side ~ '-timing-requirements', 'combined', side) }}
+    </div>
+</fieldset>
+{% endfor %}
+<div class="design-comparison-options">
+    <div class="design-action-row">
+        <button id="generate-combined-candidates" type="button" data-generation-url="{{ url_for('generate_candidates') }}" aria-describedby="combined-generation-help" disabled>Generate and preview candidate times</button>
+        <button id="toggle-combined-generation-preview" type="button" aria-controls="combined-generation-content" aria-expanded="false" hidden>Show preview</button>
+    </div>
+    <p id="combined-generation-help" class="design-help">Preview uses the current inputs for environments with generated schedules, including retained observations and their timing rules. It does not run simulated studies or require data used only for another environment or an assessment target. Copy a complete available candidate to edit its generated times; leaving time selection as “Generate” makes Calculate run the search again.</p>
+    <p id="combined-generation-status" class="design-help" role="status" aria-live="polite"></p>
+    <div id="combined-generation-content" tabindex="-1" hidden></div>
+</div>
 {%- endmacro %}
 
 {% macro combined_advanced() -%}

@@ -265,7 +265,7 @@ class CombinedFrontendAdapter(unittest.TestCase):
             ({'combined_candidate_0_in_vivo_times': '0,0,4'}, 'combined_candidate_0_in_vivo_times'),
             ({'combined_candidate_0_in_vivo_times': ''}, 'combined_candidate_0_in_vivo_times'),
             ({'combined_candidate_0_in_vivo_replicates': '1.5'}, 'combined_candidate_0_in_vivo_replicates'),
-            ({'combined_candidate_0_in_vivo_kind': 'generated'}, 'combined_candidate_0_in_vivo_times'),
+            ({'combined_candidate_0_in_vivo_kind': 'invalid'}, 'combined_candidate_0_in_vivo_kind'),
             ({'combined_candidate_6_name': 'Seventh'}, 'combined-candidates'),
             ({'n_simulations': '201'}, 'n_simulations'),
             ({'combined_in_vivo_observation_kind': 'time_profile_sd'}, 'combined-in-vivo-sd-profile-file'),

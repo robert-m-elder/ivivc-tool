@@ -9,7 +9,8 @@ from study_design_core import time_scaling_weight_summary
 from .design_calibration_results import (
     SIDE_LABELS, _existing_rows, _observation_description, _output_result, _source_previews,
 )
-from .design_planning_results import _number, _plot
+from .design_candidate_results import _times_text
+from .design_planning_results import _number, _plot, _timing_flag, _timing_presentation
 from .design_plotly import make_figure
 
 
@@ -54,6 +55,8 @@ def _chart(series, title, x_label, y_label, identifier):
 
 def _recovery_sections(result):
     sections = []
+    if result.comparison is None:
+        return sections
     for side, model in result.settings['recovery_models'].items():
         rows, series = [], []
         reference = result.references.get(side)
@@ -87,7 +90,7 @@ def _recovery_sections(result):
 
 
 def _ivivc_sections(result):
-    if not result.settings['assess_ivivc']:
+    if not result.settings['assess_ivivc'] or result.comparison is None:
         return [], []
     fit_rows, outputs = [], []
     for name, candidate in result.comparison.results.items():
@@ -198,11 +201,127 @@ def _combined_sources(result):
     return selected
 
 
+def _schedule_sections(result):
+    """Keep generation availability and timing inspection separate from simulation."""
+    sections = []
+    for outcome in result.generation_outcomes:
+        side = outcome['side']
+        spec = result.settings.get('sampling', {}).get(side)
+        if spec is None or (outcome['kind'] != 'generated' and not spec['manual_constraints_enabled']):
+            continue
+        details = dict(outcome.get('timing_details', {}))
+        evaluation = outcome.get('requirement_evaluation')
+        if evaluation is not None:
+            details['evaluations'] = {outcome['candidate']: evaluation}
+        timing = _timing_presentation(details)
+        anchors = [{**point, **{key: _number(point.get(key))
+                    for key in ('selected_time', 'deadline', 'deadline_slack')}}
+                   for point in outcome.get('anchors', ())]
+        available = outcome['status'] == 'available'
+        sections.append(dict(
+            name=outcome['candidate'], side=SIDE_LABELS[side], kind=outcome['kind'],
+            status=outcome['status'], message=outcome.get('message', ''),
+            complete=outcome['candidate'] in result.designs,
+            times=_times_text(outcome['times']) if available else '—',
+            requested=_number(outcome.get('requested_additional_times')),
+            existing=_number(outcome.get('existing_time_count')),
+            additional=_number(outcome.get('additional_times')),
+            total=_number(outcome.get('total_times')),
+            fixed_times=_times_text(outcome.get('existing_times', ())),
+            required_times=_times_text(outcome.get('required_times', ())),
+            criterion=_number(outcome.get('information_criterion')),
+            model=result.settings.get('generation_models', {}).get(side, '—'),
+            optimization_status=outcome.get('optimization_status', 'not_run'),
+            first=_number(spec['first_time']), last=_number(spec['last_time']),
+            step=_number(spec['time_step']), baseline=_number(spec['baseline_time']),
+            excluded=_times_text(spec['excluded_times']), policy=spec['future_policy'],
+            timing=timing, anchors=anchors,
+            timing_flag=_timing_flag(timing['evaluations'].get(outcome['candidate']),
+                                     has_requirements=bool(timing['requirements'])),
+        ))
+    return sections
+
+
+def present_combined_generation_result(result, *, source_summaries=None, profile_summaries=None):
+    """Present complete and unavailable schedule requests without any assessment."""
+    candidates = {}
+    existing = {row['side']: row for row in _existing_rows(result.analyzed_existing)}
+    for outcome in result.generation_outcomes:
+        if outcome['kind'] != 'generated':
+            continue
+        name, side = outcome['candidate'], outcome['side']
+        candidate = candidates.setdefault(name, dict(
+            name=name, index=int(outcome['candidate_index']), rows=[], total_new_units=0,
+            copyable=name in result.designs, generation_diagnostics=[]))
+        available = outcome['status'] == 'available'
+        fixed = existing[SIDE_LABELS[side]]
+        observation = outcome.get('observation_model')
+        if observation is None and name in result.designs:
+            observation = getattr(result.designs[name], side + '_observation_model')
+        reference_range = outcome.get('reference_time_range')
+        candidate['rows'].append(dict(
+            side=SIDE_LABELS[side], status=outcome['status'], message=outcome.get('message', ''),
+            times=_times_text(outcome['times']) if available else '—',
+            time_count=len(outcome['times']) if available else '—',
+            replicates=int(outcome['replicates']), new_units=int(outcome['new_units']) if available else '—',
+            criterion=_number(outcome.get('information_criterion')),
+            fixed_times=_times_text(outcome.get('existing_times', ())),
+            existing_rows=fixed['rows'], existing_units=fixed['units'],
+            existing_precision=fixed['precision'], observation=_observation_description(observation),
+            range=('—' if reference_range is None else '–'.join(_number(value) for value in reference_range)),
+        ))
+        if available:
+            candidate['total_new_units'] += int(outcome['new_units'])
+        else:
+            candidate['generation_diagnostics'].append(dict(
+                side=SIDE_LABELS[side], label='Schedule generation',
+                status=outcome['status'], message=outcome.get('message', '')))
+    for candidate in candidates.values():
+        if not candidate['copyable']:
+            # A partial schedule is not a complete candidate with zero additions.
+            candidate['total_new_units'] = '—'
+    sources = []
+    for side in result.settings['generated_sides']:
+        spec = result.settings['sampling'][side]
+        detail, reference = result.source_details[side], result.references.get(side)
+        constants = detail.get('normalization') or {}
+        observed = detail.get('observed_time_range')
+        derived = detail['source_kind'] in ('ivivc', 'scaling')
+        source_model = detail.get('model')
+        if derived:
+            inputs = detail['reference_source']
+            source_model = (inputs.get('selection') if detail['source_kind'] == 'ivivc'
+                            else detail['source_fits']['In vitro source'].model_name)
+        grid = spec['grid']
+        sources.append(dict(
+            side=SIDE_LABELS[side], mode=detail['mode'], source_kind=detail['source_kind'],
+            model=source_model or '—', first_time=_number(spec['first_time']),
+            last_time_bound=_number(spec['last_time']), time_step=_number(spec['time_step']),
+            last_opportunity=_number(grid[-1]), opportunity_count=len(grid),
+            observed_range=('—' if observed is None else '–'.join(_number(value) for value in observed)),
+            reference_range=('—' if reference is None else
+                             '–'.join(_number(value) for value in reference.supported_time_range)),
+            slope=_number(constants.get('slope', 1.)), intercept=_number(constants.get('intercept', 0.)),
+            draws='—' if reference is None else f'{reference.n_valid_draws} / {reference.n_draws}',
+            normalization_description=('Derived references and retained observations use the analyzed response scale; '
+                                       'source preprocessing is applied once.' if derived else ''),
+        ))
+    return dict(
+        generation_task='combined', generation_candidates=list(candidates.values()),
+        generation_sources=sources, generation_warnings=list(result.warnings),
+        generation_settings=dict(random_seed=result.settings['random_seed'],
+                                 reference_draws=result.settings['reference_draws']),
+        schedule_sections=_schedule_sections(result),
+        source_summaries=list(source_summaries or []), profile_summaries=list(profile_summaries or []),
+    )
+
+
 def present_combined_result(result, *, source_summaries=None, profile_summaries=None):
     """Retain candidate identities, per-environment counts, and availability."""
     settings = result.settings
     schedules = []
-    for name, candidate in result.comparison.results.items():
+    compared = {} if result.comparison is None else result.comparison.results
+    for name, candidate in compared.items():
         design = result.designs[name]
         for side in settings['active_sides']:
             counts = candidate.sampling_counts[side]
@@ -226,8 +345,10 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
     if settings['assess_ivivc']:
         selected.append('IVIVC assessment')
     setting_rows = [('Selected outcomes', '; '.join(selected)),
-                    ('Candidates', str(len(result.designs))),
-                    ('Simulated studies per candidate', str(result.comparison.metadata['n_simulations'])),
+                    ('Requested candidates', str(settings.get('requested_candidate_count', len(result.designs)))),
+                    ('Candidates assessed', str(len(compared))),
+                    ('Simulated studies per assessed candidate',
+                     str(0 if result.comparison is None else result.comparison.metadata['n_simulations'])),
                     ('Response preprocessing', normalization),
                     ('Requested source parameter draws (per ratio for time scaling)', str(settings['reference_draws'])),
                     ('Random seed', str(settings['random_seed']))]
@@ -248,6 +369,7 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
     fit_rows, outputs = _ivivc_sections(result)
     labels = {SIDE_LABELS[side] for side in settings['active_sides']}
     return dict(settings_rows=setting_rows, schedules=schedules,
+                has_comparison=bool(compared), schedule_sections=_schedule_sections(result),
                 recovery_sections=_recovery_sections(result),
                 assess_ivivc=settings['assess_ivivc'], ivivc_fit_rows=fit_rows, output_sections=outputs,
                 source_previews=_combined_sources(result),

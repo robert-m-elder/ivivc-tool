@@ -23,14 +23,15 @@ from .design_calibration import (
 )
 from .design_planning import PlanningInputError, _checked, _number
 from .design_combined_references import prepare_combined_environments
+from .design_combined_schedules import parse_combined_sampling, generate_combined_schedules
 
 
 @dataclass
 class CombinedComparisonResult(CalibrationComparisonResult):
-    request: CombinedStudyRequest
+    request: CombinedStudyRequest | None
 
 
-def combined_input_settings(form: Mapping) -> dict:
+def combined_input_settings(form: Mapping, *, generation_only=False) -> dict:
     """Resolve active uploads without fitting or inspecting inactive controls."""
     if form.get('task', 'combined') != 'combined':
         raise PlanningInputError('Choose the combined study-assessment task.', 'task')
@@ -40,6 +41,16 @@ def combined_input_settings(form: Mapping) -> dict:
     if not active:
         raise PlanningInputError('Select curve recovery for an environment or an IVIVC assessment.',
                                  'combined-assessments')
+    generated = tuple(side for side in active
+        if form.get('combined_' + side + '_mode', 'prospective') != 'fixed'
+        and any(f'combined_candidate_{index}_name' in form
+                and form.get(f'combined_candidate_{index}_{side}_kind', 'manual') == 'generated'
+                for index in range(6)))
+    if generation_only:
+        active = generated
+        if not active:
+            raise PlanningInputError('Choose generation for at least one active candidate environment.',
+                                     'combined-candidates')
     modes, sources, updates = {}, {}, {}
     future_required = []
     for side in active:
@@ -72,8 +83,9 @@ def combined_input_settings(form: Mapping) -> dict:
     return dict(
         active_sides=active, modes=modes, sources=sources,
         reference_updates=updates, future_required_sides=tuple(future_required),
+        generated_sides=generated, generation_only=generation_only,
         recover_in_vitro=recover['in_vitro'], recover_in_vivo=recover['in_vivo'],
-        assess_ivivc=ivivc,
+        assess_ivivc=ivivc and not generation_only,
         varied_environment='both' if len(varied) == 2 else varied[0] if varied else 'none',
     )
 
@@ -107,21 +119,28 @@ def _settings(form, canonical, choices):
         settings = dict(
             normalization=normalization, one_minus=_checked(form, 'combined_one_minus'),
             reference_draws=_number(form, 'reference_draws', 100, integer=True, minimum=2, maximum=200),
-            n_simulations=_number(form, 'n_simulations', 100, integer=True, minimum=2, maximum=200),
+            n_simulations=(0 if choices['generation_only'] else
+                           _number(form, 'n_simulations', 100, integer=True, minimum=2, maximum=200)),
             random_seed=_number(form, 'random_seed', 12345, integer=True, minimum=0, maximum=2**32-1),
         )
     settings.update(choices)
     registered = {spec.key for spec in iter_model_specs()}
-    recovery_models = {}
-    for side in SIDES:
-        if not choices['recover_' + side]:
+    recovery_models, generation_models = {}, {}
+    for side in choices['active_sides']:
+        recover = choices['recover_' + side] and not choices['generation_only']
+        generate = side in choices['generated_sides']
+        if not recover and not generate:
             continue
         field = 'combined_' + side + '_recovery_model'
         model = form.get(field, 'exponential')
         if model not in registered:
-            raise PlanningInputError('Choose a registered independent curve-recovery model.', field)
-        recovery_models[side] = model
+            raise PlanningInputError('Choose a registered curve-recovery and schedule-generation model.', field)
+        if recover:
+            recovery_models[side] = model
+        if generate:
+            generation_models[side] = model
     settings['recovery_models'] = recovery_models
+    settings['generation_models'] = generation_models
     return settings
 
 
@@ -171,39 +190,72 @@ def _recovery_options(settings, prepared):
     return options
 
 
+def _prepare_combined_candidates(form, *, generation_only=False, **inputs):
+    """Use identical reference and schedule preparation for preview and comparison."""
+    choices = combined_input_settings(form, generation_only=generation_only)
+    canonical = _canonical_form(form, choices)
+    try:
+        settings = _settings(form, canonical, choices)
+        candidates = _candidate_requests(canonical, settings, generation_only=True)
+        settings['requested_candidate_count'] = len(candidates)
+        for candidate in candidates:
+            for side, request in candidate['sides'].items():
+                if (request['kind'] == 'manual' and settings['modes'][side] == 'prospective'
+                        and not len(request['times'])):
+                    raise PlanningInputError('A prospective dataset requires proposed sampling times.',
+                                             request['field'] + 'times')
+        if not generation_only:
+            _candidate_budget(settings, candidates)
+        if settings['assess_ivivc']:
+            _validate_prediction_and_workload(settings, candidates, prediction=inputs.get('prediction'),
+                existing_in_vitro=inputs.get('existing_in_vitro'), existing_in_vivo=inputs.get('existing_in_vivo'))
+        sampling = parse_combined_sampling(form, settings, candidates,
+            existing_in_vitro=inputs.get('existing_in_vitro'), existing_in_vivo=inputs.get('existing_in_vivo'))
+        settings['sampling'] = sampling
+        source_inputs = {key: value for key, value in inputs.items() if key != 'prediction'}
+        environments = prepare_combined_environments(
+            form, canonical, settings, candidates, sampling=sampling, **source_inputs)
+        resolved, outcomes, warnings = generate_combined_schedules(
+            form, settings, candidates, environments, sampling)
+        prepared = _build_calibration_candidates(canonical, settings, resolved,
+            active_sides=settings['active_sides'], permit_incomplete_precision=True,
+            prepared_environments=environments)
+        combined = {(row['candidate'], row['side']): row for row in prepared.generation_outcomes}
+        for row in outcomes:
+            key = (row['candidate'], row['side'])
+            combined[key] = {**combined.get(key, {}), **row}
+        prepared.generation_outcomes = sorted(combined.values(),
+            key=lambda row: (row['candidate_index'], SIDES.index(row['side'])))
+        prepared.warnings = list(dict.fromkeys(prepared.warnings + warnings))
+        if len(prepared.designs) < len(candidates):
+            prepared.warnings.append(
+                'A candidate with an unavailable generated environment is not simulated. '
+                'Its generation diagnostics remain listed; other complete candidates retain their assessments.')
+        return prepared
+    except PlanningInputError as error:
+        raise PlanningInputError(str(error), _combined_field(error.field_id)) from error
+
+
+def run_combined_generation(form: Mapping, **inputs):
+    """Generate reviewable schedules without requiring companion or assessment inputs."""
+    return _prepare_combined_candidates(form, generation_only=True, **inputs)
+
+
 def run_combined_comparison(form: Mapping, *, existing_in_vitro=None, existing_in_vivo=None,
                             in_vitro_source=None, in_vivo_source=None,
                             in_vitro_profile=None, in_vivo_profile=None, prediction=None,
                             reference_in_vitro=None, reference_in_vivo=None,
                             reference_prediction=None, scaling_source=None, distribution=None):
-    """Prepare manual candidates and retain separate outcomes for each assessment."""
-    choices = combined_input_settings(form)
-    canonical = _canonical_form(form, choices)
+    """Generate or retain candidates, then assess each available complete combination."""
+    prepared = _prepare_combined_candidates(form,
+        existing_in_vitro=existing_in_vitro, existing_in_vivo=existing_in_vivo,
+        in_vitro_source=in_vitro_source, in_vivo_source=in_vivo_source,
+        in_vitro_profile=in_vitro_profile, in_vivo_profile=in_vivo_profile, prediction=prediction,
+        reference_in_vitro=reference_in_vitro, reference_in_vivo=reference_in_vivo,
+        reference_prediction=reference_prediction, scaling_source=scaling_source, distribution=distribution)
+    settings = prepared.settings
+    study = comparison = None
     try:
-        settings = _settings(form, canonical, choices)
-        candidates = _candidate_requests(canonical, settings, generation_only=True)
-        for candidate in candidates:
-            for side, request in candidate['sides'].items():
-                if request['kind'] != 'manual':
-                    raise PlanningInputError('Enter explicit sampling times for this combined candidate.',
-                                             request['field'] + 'times')
-                if settings['modes'][side] == 'prospective' and not len(request['times']):
-                    raise PlanningInputError('A prospective dataset requires proposed sampling times.',
-                                             request['field'] + 'times')
-        _candidate_budget(settings, candidates)
-        if settings['assess_ivivc']:
-            _validate_prediction_and_workload(settings, candidates, prediction=prediction,
-                existing_in_vitro=existing_in_vitro, existing_in_vivo=existing_in_vivo)
-        environments = prepare_combined_environments(form, canonical, settings, candidates,
-            existing_in_vitro=existing_in_vitro, existing_in_vivo=existing_in_vivo,
-            in_vitro_source=in_vitro_source, in_vivo_source=in_vivo_source,
-            in_vitro_profile=in_vitro_profile, in_vivo_profile=in_vivo_profile,
-            reference_in_vitro=reference_in_vitro, reference_in_vivo=reference_in_vivo,
-            reference_prediction=reference_prediction, scaling_source=scaling_source,
-            distribution=distribution)
-        prepared = _build_calibration_candidates(canonical, settings, candidates,
-            active_sides=settings['active_sides'], permit_incomplete_precision=True,
-            prepared_environments=environments)
         assessment = (_assessment_options(settings, prediction=prediction, warnings=prepared.warnings)
                       if settings['assess_ivivc'] else None)
         environments = {
@@ -214,9 +266,10 @@ def run_combined_comparison(form: Mapping, *, existing_in_vitro=None, existing_i
         }
         recovery = _recovery_options(settings, prepared)
         try:
-            study = CombinedStudyRequest(prepared.designs, ivivc_options=assessment, **environments)
-            comparison = compare_combined_designs(study, n_simulations=settings['n_simulations'],
-                random_state=_seed(settings['random_seed'], 30), recovery_options=recovery)
+            if prepared.designs:
+                study = CombinedStudyRequest(prepared.designs, ivivc_options=assessment, **environments)
+                comparison = compare_combined_designs(study, n_simulations=settings['n_simulations'],
+                    random_state=_seed(settings['random_seed'], 30), recovery_options=recovery)
         except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
             raise PlanningInputError(f'Combined comparison could not be completed: {error}',
                                      'combined-candidates') from error
@@ -232,7 +285,7 @@ def run_combined_comparison(form: Mapping, *, existing_in_vitro=None, existing_i
         if settings['approach_id'] == 'approach1':
             warnings.append('Approach 1 uses the ordinary shared interpolation and time-mapping fit. Experimental response uncertainty drives simulated measurements, not weighting or propagation within that fit. Independent curve recovery keeps its own precision requirements and outcomes.')
         for key, requested in (('relationship', settings['relationship']), ('prediction', settings['assess_target'])):
-            if requested and all(np.sum(summary['ivivc'].get(key, {}).get('truth_counts', ())) == 0
+            if comparison is not None and requested and all(np.sum(summary['ivivc'].get(key, {}).get('truth_counts', ())) == 0
                                  for summary in comparison.summaries.values()):
                 warnings.append(f'No generating truth was available for {key} evaluation. Precision and calculation availability remain assessable; error and coverage are unavailable, rather than zero.')
     for side in SIDES:

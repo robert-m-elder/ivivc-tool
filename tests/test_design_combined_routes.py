@@ -10,7 +10,9 @@ from unittest.mock import patch
 import numpy as np
 
 from test_design_combined import CANDIDATE, course, form, ivivc_form
-from utilities.design_combined import run_combined_comparison
+from test_design_combined_generation import generated_form, partly_feasible_form, timing_window
+from test_design_combined_references import source_form
+from utilities.design_combined import run_combined_comparison, run_combined_generation
 from utilities.design_uploads import DATASETS
 
 
@@ -76,7 +78,7 @@ class CombinedDesignRoutes(unittest.TestCase):
                   existing_vivo=None, existing_vitro=None,
                   profile_vivo=None, profile_vitro=None, target=None,
                   reference_calibration=None, reference_target=None,
-                  scaling_source=None, ratios=None, **changes):
+                  scaling_source=None, ratios=None, endpoint='/calculate', **changes):
         data = dict(form() if values is None else values)
         data.update(changes)
         for field, content, filename in (
@@ -94,7 +96,22 @@ class CombinedDesignRoutes(unittest.TestCase):
         ):
             if content is not None:
                 data[field] = self.upload(content, filename)
-        return self.client.post('/calculate', data=data, content_type='multipart/form-data')
+        return self.client.post(endpoint, data=data, content_type='multipart/form-data')
+
+    def generate(self, values=None, **inputs):
+        return self.calculate(generated_form() if values is None else values,
+                              endpoint='/generate-candidates', **inputs)
+
+    def generation_success(self, response):
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        payload = response.get_json()
+        self.assertIs(payload['ok'], True)
+        self.assertTrue(payload['html'])
+        self.assertFalse(response.headers.getlist('Set-Cookie'))
+        for row in payload['schedules']:
+            self.assertTrue(np.isfinite(row['times']).all())
+            self.assertEqual(len(row['times']), len(set(row['times'])))
+        return payload
 
     def success(self, response):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
@@ -367,9 +384,99 @@ class CombinedDesignRoutes(unittest.TestCase):
                    'combined_candidate_0_in_vivo_times')
         self.error(self.calculate(combined_candidate_6_name='Seventh'), 'combined-candidates')
 
-    def test_generation_endpoint_keeps_combined_manual_candidates_out_of_legacy_generation(self):
-        response = self.client.post('/generate-candidates', data=form())
-        self.error(response, 'task')
+    def test_generation_endpoint_needs_only_the_generated_environments_inputs(self):
+        values = generated_form(
+            combined_recover_in_vivo='', combined_ivivc='on',
+            combined_in_vitro_mode='prospective', combined_in_vitro_source='file',
+            combined_in_vitro_observation_kind='time_profile_sd',
+            combined_candidate_0_in_vitro_kind='manual',
+            combined_candidate_0_in_vitro_times='0,2,4,8',
+            combined_candidate_0_in_vitro_replicates='2',
+            combined_approach='unused invalid value', combined_method='unused invalid value',
+            combined_relationship='', combined_assess_target='on',
+            combined_evaluation_times='not times', combined_interval_draws='not a count',
+            n_simulations='not a count',
+        )
+        with patch('utilities.design_combined.run_combined_generation',
+                   wraps=run_combined_generation) as generate, \
+                patch('utilities.design_combined.compare_combined_designs') as compare:
+            payload = self.generation_success(self.generate(values,
+                source_vitro=b'\xff\x00', existing_vitro=b'\xff\x00',
+                profile_vitro=b'\xff\x00', target=b'\xff\x00',
+                reference_calibration=b'\xff\x00', reference_target=b'\xff\x00',
+                scaling_source=b'\xff\x00', ratios=b'\xff\x00'))
+        compare.assert_not_called()
+        self.assertEqual(set(generate.call_args.kwargs), {'in_vivo_source'})
+        row, = payload['schedules']
+        self.assertEqual((row['candidate_index'], row['side']), (0, 'in_vivo'))
+        self.assertEqual(len(row['times']), 3)
+        self.assertIn('Candidate &lt;tag-marker&gt;', payload['html'])
+        self.assertNotIn('<tag-marker>', payload['html'])
+        self.assertIn('data-copy-generated-candidate="0"', payload['html'])
+
+    def test_generation_uses_the_current_request_upload_and_mapping_without_state(self):
+        first = self.generation_success(self.generate())
+        second = self.generation_success(self.generate())
+        self.assertEqual(first, second)
+        self.error(self.generate(source_vivo=None), 'combined-in-vivo-source-file')
+        with patch('utilities.design_combined.run_combined_generation') as generate:
+            self.error(self.generate(**self.mapped(
+                'combined-in-vivo-source-file', response_column='missing-column')),
+                'combined-in-vivo-source-file__profile__response_column')
+        generate.assert_not_called()
+
+    def test_generation_reads_the_selected_derived_reference_and_ignores_assessment_uploads(self):
+        for source in ('ivivc', 'scaling'):
+            with self.subTest(source=source):
+                values = source_form(source, **generated_form(combined_in_vivo_source=source,
+                    combined_ivivc='on', combined_assess_target='on',
+                    combined_in_vitro_mode='fixed', combined_in_vitro_source='none'))
+                uploads = dict(
+                    source_vivo=b'\xff\x00', existing_vitro=b'\xff\x00', target=b'\xff\x00',
+                    reference_calibration=CALIBRATION if source == 'ivivc' else b'\xff\x00',
+                    reference_target=VITRO if source == 'ivivc' else b'\xff\x00',
+                    scaling_source=VITRO if source == 'scaling' else b'\xff\x00',
+                    ratios=RATIOS if source == 'scaling' else b'\xff\x00',
+                )
+                with patch('utilities.design_combined.run_combined_generation',
+                           wraps=run_combined_generation) as generate:
+                    payload = self.generation_success(self.generate(
+                        values, **uploads, **REFERENCE_MAPPING, **RATIO_MAPPING))
+                expected = ({'reference_in_vitro', 'reference_in_vivo', 'reference_prediction'}
+                            if source == 'ivivc' else {'scaling_source', 'distribution'})
+                self.assertEqual(set(generate.call_args.kwargs), expected)
+                self.assertEqual(len(payload['schedules']), 1)
+                self.assertEqual(len(payload['schedules'][0]['times']), 3)
+
+    def test_copy_payload_excludes_a_whole_candidate_if_either_generated_side_fails(self):
+        payload = self.generation_success(self.generate(partly_feasible_form(), source_vitro=VITRO))
+        self.assertEqual({(row['candidate_index'], row['side']) for row in payload['schedules']},
+                         {(1, 'in_vitro'), (1, 'in_vivo')})
+        self.assertNotIn('data-copy-generated-candidate="0"', payload['html'])
+        self.assertIn('data-copy-generated-candidate="1"', payload['html'])
+        self.assertIn('Candidate &lt;tag-marker&gt;', payload['html'])
+        self.assertIn('infeasible', payload['html'].lower())
+
+    def test_all_failed_generation_is_a_reviewable_result_with_no_copyable_schedule(self):
+        values = generated_form(combined_candidate_0_in_vivo_number_of_times='1',
+                                **timing_window())
+        payload = self.generation_success(self.generate(values))
+        self.assertEqual(payload['schedules'], [])
+        self.assertNotIn('data-copy-generated-candidate=', payload['html'])
+        self.assertIn('infeasible', payload['html'].lower())
+        compared = self.success(self.calculate(values))
+        self.assertIn('Candidate &lt;tag-marker&gt;', compared['html'])
+        self.assertIn('infeasible', compared['html'].lower())
+
+    def test_generation_validation_links_to_combined_schedule_and_precision_controls(self):
+        self.error(self.generate(form()), 'combined-candidates')
+        self.error(self.generate(combined_candidate_0_in_vivo_number_of_times='21'),
+                   'combined_candidate_0_in_vivo_number_of_times')
+        self.error(self.generate(combined_in_vivo_observation_kind='time_profile_sd'),
+                   'combined-in-vivo-sd-profile-file')
+        self.error(self.generate(combined_in_vivo_mode='additions',
+                                existing_vivo='time,response\n0,1\n2,.82\n'),
+                   'combined_in_vivo_historical_error')
 
 
 if __name__ == '__main__':
