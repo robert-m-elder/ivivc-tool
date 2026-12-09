@@ -18,6 +18,12 @@ from .calibration_simulation import (
     compare_calibration_designs,
     create_calibration_simulation_plans,
 )
+from .combined import (
+    CombinedEnvironment,
+    CombinedStudyRequest,
+    SamplingCounts,
+    count_candidate_sampling,
+)
 from .anchors import LatestBeforePoint, LatestBeforeSelectionResult, select_latest_before_times
 from .fitting import fit_model_once
 from .feasibility import ScheduleFeasibilityResult, check_schedule_feasibility
@@ -117,6 +123,10 @@ from .types import (
 )
 
 __all__ = [
+    'CombinedEnvironment',
+    'CombinedStudyRequest',
+    'SamplingCounts',
+    'count_candidate_sampling',
     'CalibrationDesign',
     'CalibrationSimulationComparison',
     'CalibrationSimulationResult',

@@ -470,6 +470,72 @@ cannot masquerade as greater precision. Future calibration measurement noise
 is simulated; additional scatter of future downstream in vivo observations
 is excluded from the relationship/prediction intervals.
 
+## Combined study-design inputs
+
+`CombinedStudyRequest` defines the prepared inputs for a separate combined
+study-design task. At this stage it validates inputs and counts sampling;
+it does not run a simulation or add a browser task.
+
+Each candidate has an explicit string identity and reuses `CalibrationDesign`
+for its proposed times and future `ObservationModel` in each environment.
+Identities remain independent of candidate order, schedules, and replicate
+counts. Candidates with matching schedules remain separate entries.
+
+`CombinedEnvironment` keeps three roles separate: retained `existing`
+observations, the generating `reference`, and an optional
+`recovery_model_name`. Selecting a recovery model requests independent curve
+recovery for that environment. The generating reference retains its own source
+metadata and can come from any supported source. Optional `ivivc_options` uses
+the calibration assessor's existing settings, including Approach 2 model pairs
+and an independent target prediction dataset.
+
+```python
+from study_design_core import (
+    CalibrationDesign, CombinedEnvironment, CombinedStudyRequest, ObservationModel,
+)
+
+# completed_in_vivo is a prepared TimeCourse; expected_in_vivo is a
+# ReferenceTrajectoryEnsemble on the same time and response scales.
+request = CombinedStudyRequest(
+    candidates={
+        'candidate-1': CalibrationDesign(
+            in_vivo_times=[8., 12., 16.],
+            in_vivo_observation_model=ObservationModel('constant_sd', .03, 3),
+        ),
+    },
+    in_vivo=CombinedEnvironment(
+        existing=completed_in_vivo, reference=expected_in_vivo,
+        recovery_model_name='linear',
+    ),
+)
+counts = request.sampling_counts()['candidate-1']['in_vivo']
+```
+
+Counts distinguish existing distinct times, proposed measurement times,
+additional distinct times, proposed times that repeat existing coordinates,
+new measurements, and total distinct times. With existing observations at
+0, 4, and 8, the example adds two distinct times and nine measurements, giving
+five total distinct times. The three proposed replicates at time 8 do not
+change historical values, SD/SEM, or replicate counts. Historical measurement
+totals are not inferred from rows that may represent means with unknown counts.
+Reference-grid points do not count as completed observations. A required new
+baseline consumes an additional-time slot like any other new coordinate.
+
+`count_candidate_sampling()` exposes the same calculation using a candidate and
+its existing datasets alone. Historical membership uses an absolute time
+tolerance of `1e-12`, matching the existing scheduling and simulation-plan
+lookup convention. Ambiguous matches and indistinguishable proposed times are
+rejected; historical rows are not rounded or pooled. Proposed times must lie
+within their generating reference's supported domain. A fixed side needs no
+generating reference solely for IVIVC assessment. Sparse candidates remain
+valid inputs so later assessments can retain their fitting failures.
+
+Environment datasets and references are retained without modification; the
+request copies its candidate mapping and validates/copies IVIVC options.
+Target/calibration identity is checked before copying the target. Common
+preprocessing, simulation, timing requirements, and candidate generation remain
+separate steps. The existing planning and calibration interfaces are unchanged.
+
 ## Empirical time-scale reference
 
 `EmpiricalTimeScaleDistribution` and `reference_from_time_scaling()` provide
