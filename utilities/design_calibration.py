@@ -42,6 +42,18 @@ class CalibrationComparisonResult:
     generation_outcomes: list[dict]
 
 
+@dataclass
+class PreparedCalibrationEnvironment:
+    """A generating reference and fixed observations on one analyzed scale."""
+
+    reference: object
+    fit: object
+    analyzed_existing: TimeCourse | None
+    future_model: ObservationModel | None
+    details: dict
+    warnings: list[str]
+
+
 def calibration_options():
     catalog = reference_options()
     return {**catalog, 'approaches': [row for row in catalog['approaches']
@@ -209,13 +221,18 @@ def _candidate_requests(form, settings, *, generation_only=False):
         candidates.append(row)
     if not candidates:
         raise PlanningInputError('Add at least one named calibration candidate.', 'calibration-candidates')
-    if generation_only:
-        return candidates
+    if not generation_only:
+        _candidate_budget(settings, candidates)
+    return candidates
+
+
+def _candidate_budget(settings, candidates):
+    """Bound shared comparison work before fitting a generating source."""
     if len(candidates) * settings['n_simulations'] > 1200:
         raise PlanningInputError('Use at most 1200 candidate simulations per request.', 'n_simulations')
-    if len(candidates) * settings['n_simulations'] * settings['interval_draws'] > 100000:
+    if (settings.get('interval_draws') is not None
+            and len(candidates) * settings['n_simulations'] * settings['interval_draws'] > 100000):
         raise PlanningInputError('Reduce simulations, candidates, or interval draws to at most 100000 propagation draws per request.', 'cal_interval_draws')
-    return candidates
 
 
 def _grid(form, side):
@@ -235,10 +252,113 @@ def _grid(form, side):
     return grid
 
 
+def _prepare_calibration_environment(form, settings, candidates, side, *, existing=None,
+                                    source=None, profile=None, grid=None,
+                                    permit_incomplete_precision=False):
+    """Prepare one measured source without creating or simulating candidates."""
+    side_index = SIDES.index(side)
+    warnings = []
+    generated = any(row['sides'].get(side, {}).get('kind') == 'generated' for row in candidates)
+    added = any(row['sides'].get(side, {}).get('kind') == 'generated' or
+                len(row['sides'].get(side, {}).get('times', ())) for row in candidates)
+    prefix = 'cal_' + side + '_'
+    varied = settings['varied_environment'] in (side, 'both')
+    mode = form.get(prefix + 'mode', 'prospective') if varied else 'fixed'
+    if mode not in ('fixed', 'prospective', 'additions') or (varied and mode == 'fixed'):
+        raise PlanningInputError('Choose a prospective dataset or additions to existing observations.', prefix + 'mode')
+    old = None if mode == 'prospective' else _course(existing, 'existing-' + side.replace('_', '-') + '-file')
+    source_kind = form.get(prefix + 'source', 'existing' if old is not None else 'file')
+    if source_kind not in ('existing', 'file', 'none') or (varied and source_kind == 'none'):
+        raise PlanningInputError('Choose existing source observations or a separate source file.', prefix + 'source')
+    if source_kind == 'existing' and old is None:
+        raise PlanningInputError('Existing calibration data are required for this source option.', prefix + 'source')
+    raw_source = old if source_kind in ('existing', 'none') else source
+    source_field = ('existing-' + side.replace('_', '-') + '-file' if source_kind in ('existing', 'none')
+                    else 'cal-' + side.replace('_', '-') + '-source-file')
+    raw_source = _course(raw_source, source_field)
+    source, transform = _prepare(raw_source, settings)
+    if any(record['name'] == 'initial_value' and not record.get('applied', True)
+           for record in transform['records']):
+        warnings.append(f'{side}: the initial source response was zero; initial-value normalization was not applied.')
+    old = _fixed_transform(old, transform)
+    future = _future_model(form, side, profile) if varied else None
+    if old is not None and old.observation_uncertainty is None and varied:
+        historical = form.get(prefix + 'historical_error', 'supplied')
+        if historical not in ('supplied', 'future_model'):
+            raise PlanningInputError('Choose a historical precision assumption.', prefix + 'historical_error')
+        if historical == 'future_model':
+            sd = future.standard_deviation(old.value, times=old.time)
+            if not np.isfinite(sd).all() or np.any(sd <= 0):
+                raise PlanningInputError('Assumed historical SD must be positive at all observed values.', prefix + 'historical_error')
+            old = TimeCourse(old.time, old.value, label=old.label,
+                observation_uncertainty=ResolvedObservationUncertainty(sd, response_kind='individual', source='future_model_assumption'))
+            warnings.append(f'{side}: unspecified historical precision uses the explicit future-model SD at observed responses once; no historical replicate reduction is assumed.')
+            if source_kind == 'existing':
+                source = old
+        elif permit_incomplete_precision and added:
+            warnings.append(f'{side}: historical precision is unspecified. Assessments requiring a common SD/SEM interpretation may be unavailable when new observations are added; original observations and independent assessment outcomes are retained.')
+        elif (settings.get('approach_id') == 'approach2' and added) or generated:
+            raise PlanningInputError('Supply historical SD/SEM or explicitly reuse the future model for missing precision.', prefix + 'historical_error')
+        elif settings.get('approach_id') == 'approach1':
+            warnings.append(f'{side}: Approach 1 retains historical observations without supplied precision; its ordinary mapping fit does not use response SD/SEM.')
+    details = dict(mode=mode, source_kind=source_kind, normalization=transform,
+                   observed_time_range=(float(source.time.min()), float(source.time.max())),
+                   analyzed_source=source)
+    if grid is not None:
+        details['generation_grid'] = dict(first_time=float(grid[0]),
+            last_time_bound=float(form.get(prefix + 'last_time', 52.)),
+            time_step=float(form.get(prefix + 'time_step', 2.)),
+            candidate_times=grid.copy())
+    if source_kind == 'none':
+        warnings.append(f'{side}: no generating reference was requested. Truth-dependent error or coverage may be unavailable; fit precision and calculation availability are still assessed.')
+        return PreparedCalibrationEnvironment(None, None, old, future, details, warnings)
+    model = form.get(prefix + 'model', 'exponential')
+    specs = {spec.key: spec for spec in iter_model_specs()}
+    if model not in specs:
+        raise PlanningInputError('Choose a registered generating-curve model.', prefix + 'model')
+    if len(source.time) <= len(specs[model].parameter_names) or len(np.unique(source.time)) < 2:
+        raise PlanningInputError('The source model requires more observations than fitted parameters and at least two distinct times.', prefix + 'model')
+    ranges = [source.time] + ([] if old is None else [old.time])
+    for row in candidates:
+        request = row['sides'].get(side)
+        if request is not None and request['kind'] == 'manual' and len(request['times']):
+            ranges.append(request['times'])
+    if grid is not None:
+        ranges.append(grid)
+        ranges.append(np.asarray([grid[0], float(form.get(prefix + 'last_time', 52.))]))
+    requested = np.concatenate(ranges)
+    lower, upper = float(requested.min()), float(requested.max())
+    if not lower < upper:
+        raise PlanningInputError('The generating source needs an increasing time range.', prefix + 'model')
+    outside = lower < source.time.min() or upper > source.time.max()
+    if outside and not _checked(form, prefix + 'allow_extrapolation'):
+        raise PlanningInputError('Proposed opportunities require source-model extrapolation. Shorten the range or explicitly allow extrapolation.', prefix + 'allow_extrapolation')
+    config = dict(cv_scheme='none', grid_search_num_points=25, grid_search_num_cores=1,
+                  grid_search_random_state=_seed(settings['random_seed'], 10 + side_index))
+    try:
+        fitted = fit_reference_profile(source, model_name=model, analysis_config=config)
+        if not np.isfinite(fitted.covariance).all():
+            raise ValueError('Fitted covariance is unavailable; use a simpler source model or additional source data.')
+        reference = reference_from_profile_fit(fitted, np.linspace(lower, upper, 101),
+            n_samples=settings['reference_draws'], random_state=_seed(settings['random_seed'], 20 + side_index))
+    except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
+        raise PlanningInputError(f'Generating reference could not be fitted: {error}', prefix + 'model') from error
+    details.update(model=model, reference_time_range=(lower, upper), source_parameter_draws=reference.n_draws)
+    if outside:
+        warnings.append(f'{side}: the explicitly allowed source-model extrapolation is conditional on that model and does not establish unobserved behavior.')
+    if np.linalg.matrix_rank(fitted.covariance) < fitted.n_parameters:
+        warnings.append(f'{side}: source parameter covariance is rank deficient; inspect source data and model choices.')
+    if reference.n_draws < settings['reference_draws'] or reference.n_valid_draws < reference.n_draws:
+        warnings.append(f'{side}: {reference.n_valid_draws} usable source curves were available from {settings["reference_draws"]} requested parameter draws.')
+    return PreparedCalibrationEnvironment(reference, fitted, old, future, details, warnings)
+
+
 def _build_calibration_candidates(form, settings, candidates, *, existing_in_vitro=None,
                                   existing_in_vivo=None, in_vitro_source=None,
                                   in_vivo_source=None, in_vitro_profile=None,
-                                  in_vivo_profile=None, generation_only=False):
+                                  in_vivo_profile=None, generation_only=False,
+                                  active_sides=SIDES, permit_incomplete_precision=False,
+                                  prepared_environments=None):
     """Prepare fixed source scales and plans once for preview and simulation."""
     existing = dict(in_vitro=existing_in_vitro, in_vivo=existing_in_vivo)
     supplied_sources = dict(in_vitro=in_vitro_source, in_vivo=in_vivo_source)
@@ -246,105 +366,25 @@ def _build_calibration_candidates(form, settings, candidates, *, existing_in_vit
     references, fits, details, models, analyzed = {}, {}, {}, {}, {}
     warnings, outcomes = [], []
     generated_requests = {side: any(row['sides'].get(side, {}).get('kind') == 'generated' for row in candidates) for side in SIDES}
-    added_requests = {side: any(row['sides'].get(side, {}).get('kind') == 'generated' or
-                               len(row['sides'].get(side, {}).get('times', ()))
-                               for row in candidates) for side in SIDES}
     grids = {side: _grid(form, side) for side in SIDES if generated_requests[side]}
-    for side_index, side in enumerate(SIDES):
-        prefix = 'cal_' + side + '_'
+    for side in active_sides:
         varied = settings['varied_environment'] in (side, 'both')
         if generation_only and not varied:
             continue
-        mode = form.get(prefix + 'mode', 'prospective') if varied else 'fixed'
-        if mode not in ('fixed', 'prospective', 'additions') or (varied and mode == 'fixed'):
-            raise PlanningInputError('Choose a prospective dataset or additions to existing observations.', prefix + 'mode')
-        old = None if mode == 'prospective' else _course(existing[side], 'existing-' + side.replace('_', '-') + '-file')
-        source_kind = form.get(prefix + 'source', 'existing' if old is not None else 'file')
-        if source_kind not in ('existing', 'file', 'none') or (varied and source_kind == 'none'):
-            raise PlanningInputError('Choose existing source observations or a separate source file.', prefix + 'source')
-        if source_kind == 'existing' and old is None:
-            raise PlanningInputError('Existing calibration data are required for this source option.', prefix + 'source')
-        raw_source = old if source_kind in ('existing', 'none') else supplied_sources[side]
-        source_field = ('existing-' + side.replace('_', '-') + '-file' if source_kind in ('existing', 'none')
-                        else 'cal-' + side.replace('_', '-') + '-source-file')
-        raw_source = _course(raw_source, source_field)
-        source, transform = _prepare(raw_source, settings)
-        if any(record['name'] == 'initial_value' and not record.get('applied', True)
-               for record in transform['records']):
-            warnings.append(f'{side}: the initial source response was zero; initial-value normalization was not applied.')
-        old = _fixed_transform(old, transform)
-        future = _future_model(form, side, profiles[side]) if varied else None
-        if old is not None and old.observation_uncertainty is None and varied:
-            historical = form.get(prefix + 'historical_error', 'supplied')
-            if historical not in ('supplied', 'future_model'):
-                raise PlanningInputError('Choose a historical precision assumption.', prefix + 'historical_error')
-            if historical == 'future_model':
-                sd = future.standard_deviation(old.value, times=old.time)
-                if not np.isfinite(sd).all() or np.any(sd <= 0):
-                    raise PlanningInputError('Assumed historical SD must be positive at all observed values.', prefix + 'historical_error')
-                old = TimeCourse(old.time, old.value, label=old.label,
-                    observation_uncertainty=ResolvedObservationUncertainty(sd, response_kind='individual', source='future_model_assumption'))
-                warnings.append(f'{side}: unspecified historical precision uses the explicit future-model SD at observed responses once; no historical replicate reduction is assumed.')
-                if source_kind == 'existing':
-                    source = old
-            elif (settings['approach_id'] == 'approach2' and added_requests[side]) or generated_requests[side]:
-                raise PlanningInputError('Supply historical SD/SEM or explicitly reuse the future model for missing precision.', prefix + 'historical_error')
-            elif settings['approach_id'] == 'approach1':
-                warnings.append(f'{side}: Approach 1 retains historical observations without supplied precision; its ordinary mapping fit does not use response SD/SEM.')
-        analyzed[side] = old
-        details[side] = dict(mode=mode, source_kind=source_kind, normalization=transform,
-                             observed_time_range=(float(source.time.min()), float(source.time.max())),
-                             analyzed_source=source)
-        if side in grids:
-            details[side]['generation_grid'] = dict(first_time=float(grids[side][0]),
-                last_time_bound=float(form.get(prefix + 'last_time', 52.)),
-                time_step=float(form.get(prefix + 'time_step', 2.)),
-                candidate_times=grids[side].copy())
-        references[side] = None
-        if source_kind == 'none':
-            warnings.append(f'{side}: no generating reference was requested. Truth-dependent error or coverage may be unavailable; fit precision and calculation availability are still assessed.')
-            continue
-        model = form.get(prefix + 'model', 'exponential')
-        specs = {spec.key: spec for spec in iter_model_specs()}
-        if model not in specs:
-            raise PlanningInputError('Choose a registered generating-curve model.', prefix + 'model')
-        if len(source.time) <= len(specs[model].parameter_names) or len(np.unique(source.time)) < 2:
-            raise PlanningInputError('The source model requires more observations than fitted parameters and at least two distinct times.', prefix + 'model')
-        ranges = [source.time] + ([] if old is None else [old.time])
-        for row in candidates:
-            request = row['sides'].get(side)
-            if request is not None and request['kind'] == 'manual' and len(request['times']):
-                ranges.append(request['times'])
-        if side in grids:
-            ranges.append(grids[side])
-            ranges.append(np.asarray([grids[side][0], float(form.get(prefix + 'last_time', 52.))]))
-        requested = np.concatenate(ranges)
-        lower, upper = float(requested.min()), float(requested.max())
-        if not lower < upper:
-            raise PlanningInputError('The generating source needs an increasing time range.', prefix + 'model')
-        outside = lower < source.time.min() or upper > source.time.max()
-        if outside and not _checked(form, prefix + 'allow_extrapolation'):
-            raise PlanningInputError('Proposed opportunities require source-model extrapolation. Shorten the range or explicitly allow extrapolation.', prefix + 'allow_extrapolation')
-        config = dict(cv_scheme='none', grid_search_num_points=25, grid_search_num_cores=1,
-                      grid_search_random_state=_seed(settings['random_seed'], 10 + side_index))
-        try:
-            fitted = fit_reference_profile(source, model_name=model, analysis_config=config)
-            if not np.isfinite(fitted.covariance).all():
-                raise ValueError('Fitted covariance is unavailable; use a simpler source model or additional source data.')
-            reference = reference_from_profile_fit(fitted, np.linspace(lower, upper, 101),
-                n_samples=settings['reference_draws'], random_state=_seed(settings['random_seed'], 20 + side_index))
-        except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
-            raise PlanningInputError(f'Generating reference could not be fitted: {error}', prefix + 'model') from error
-        fits[side], references[side] = fitted, reference
-        details[side].update(model=model, reference_time_range=(lower, upper), source_parameter_draws=reference.n_draws)
-        if outside:
-            warnings.append(f'{side}: the explicitly allowed source-model extrapolation is conditional on that model and does not establish unobserved behavior.')
-        if np.linalg.matrix_rank(fitted.covariance) < fitted.n_parameters:
-            warnings.append(f'{side}: source parameter covariance is rank deficient; inspect source data and model choices.')
-        if reference.n_draws < settings['reference_draws'] or reference.n_valid_draws < reference.n_draws:
-            warnings.append(f'{side}: {reference.n_valid_draws} usable source curves were available from {settings["reference_draws"]} requested parameter draws.')
-        if varied:
-            models[side] = future
+        environment = (prepared_environments or {}).get(side)
+        if environment is None:
+            environment = _prepare_calibration_environment(
+                form, settings, candidates, side, existing=existing[side],
+                source=supplied_sources[side], profile=profiles[side], grid=grids.get(side),
+                permit_incomplete_precision=permit_incomplete_precision)
+        references[side] = environment.reference
+        analyzed[side] = environment.analyzed_existing
+        details[side] = environment.details
+        warnings.extend(environment.warnings)
+        if environment.fit is not None:
+            fits[side] = environment.fit
+        if environment.future_model is not None:
+            models[side] = environment.future_model
     designs, fitted_reference_models = {}, {}
     for row in candidates:
         kwargs = {}
@@ -432,11 +472,9 @@ def run_calibration_generation(form: Mapping, *, existing_in_vitro=None, existin
         generation_only=True)
 
 
-def run_calibration_comparison(form: Mapping, *, existing_in_vitro=None, existing_in_vivo=None,
-                               in_vitro_source=None, in_vivo_source=None,
-                               in_vitro_profile=None, in_vivo_profile=None, prediction=None):
-    settings = _settings(form)
-    candidates = _candidate_requests(form, settings)
+def _validate_prediction_and_workload(settings, candidates, *, prediction=None,
+                                      existing_in_vitro=None, existing_in_vivo=None):
+    """Validate optional target inputs and propagation cost before source fitting."""
     if settings['assess_target']:
         _course(prediction, 'cal-target-file')
         if len(prediction.time) > 200:
@@ -452,13 +490,10 @@ def run_calibration_comparison(form: Mapping, *, existing_in_vitro=None, existin
     if settings['assess_target'] and prediction is not None and (
             prediction is existing_in_vitro or prediction is existing_in_vivo):
         raise PlanningInputError('Target observations must be independent of calibration measurements.', 'cal-target-file')
-    prepared = _build_calibration_candidates(form, settings, candidates,
-        existing_in_vitro=existing_in_vitro, existing_in_vivo=existing_in_vivo,
-        in_vitro_source=in_vitro_source, in_vivo_source=in_vivo_source,
-        in_vitro_profile=in_vitro_profile, in_vivo_profile=in_vivo_profile)
-    designs, references, fits = prepared.designs, prepared.references, prepared.source_fits
-    analyzed, details = prepared.analyzed_existing, prepared.source_details
-    warnings, outcomes = prepared.warnings, prepared.generation_outcomes
+
+
+def _assessment_options(settings, *, prediction=None, warnings):
+    """Use the same IVIVC settings and fixed target preprocessing in both tasks."""
     assessment = dict(approach_id=settings['approach_id'], model_name=settings['model_name'],
                       method=settings['method'], selected_normalizations=(), selected_scalings=(),
                       selected_interpolation=[settings['interpolation']], n_samples=settings['interval_draws'],
@@ -479,6 +514,24 @@ def run_calibration_comparison(form: Mapping, *, existing_in_vitro=None, existin
         if any(record['name'] == 'initial_value' and not record.get('applied', True)
                for record in target_transform['records']):
             warnings.append('The target initial response was zero; initial-value normalization was not applied to the target.')
+    return assessment
+
+
+def run_calibration_comparison(form: Mapping, *, existing_in_vitro=None, existing_in_vivo=None,
+                               in_vitro_source=None, in_vivo_source=None,
+                               in_vitro_profile=None, in_vivo_profile=None, prediction=None):
+    settings = _settings(form)
+    candidates = _candidate_requests(form, settings)
+    _validate_prediction_and_workload(settings, candidates, prediction=prediction,
+        existing_in_vitro=existing_in_vitro, existing_in_vivo=existing_in_vivo)
+    prepared = _build_calibration_candidates(form, settings, candidates,
+        existing_in_vitro=existing_in_vitro, existing_in_vivo=existing_in_vivo,
+        in_vitro_source=in_vitro_source, in_vivo_source=in_vivo_source,
+        in_vitro_profile=in_vitro_profile, in_vivo_profile=in_vivo_profile)
+    designs, references, fits = prepared.designs, prepared.references, prepared.source_fits
+    analyzed, details = prepared.analyzed_existing, prepared.source_details
+    warnings, outcomes = prepared.warnings, prepared.generation_outcomes
+    assessment = _assessment_options(settings, prediction=prediction, warnings=warnings)
     try:
         comparison = compare_calibration_designs(designs, assessment_options=assessment,
             existing_in_vitro=analyzed['in_vitro'], existing_in_vivo=analyzed['in_vivo'],

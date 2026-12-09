@@ -30,24 +30,21 @@
         const firstMode = document.getElementById('first_time_mode');
         const timingRows = Array.from(root.querySelectorAll('[data-timing-row]'));
         const observationKind = document.getElementById('observation_kind');
-        const ivivcApproach = document.getElementById('ivivc_approach');
-        const ivivcModel = document.getElementById('ivivc_model');
-        const ivivcMethod = document.getElementById('ivivc_method');
         const ivivcChoices = new Map();
-        let previousApproach = null;
         const calibrationEnvironment = document.getElementById('varied_environment');
-        const calibrationApproach = document.getElementById('cal_approach');
-        const calibrationModel = document.getElementById('cal_model');
-        const calibrationMethod = document.getElementById('cal_method');
-        const calibrationRelationship = document.getElementById('cal_relationship');
-        const calibrationTarget = document.getElementById('cal_assess_target');
         const calibrationCandidates = Array.from(root.querySelectorAll('[data-calibration-candidate]'));
         const generateCandidates = document.getElementById('generate-calibration-candidates');
         const generationStatus = document.getElementById('calibration-generation-status');
         const generationContent = document.getElementById('calibration-generation-content');
         const generationPreviewToggle = document.getElementById('toggle-calibration-generation-preview');
-        const calibrationChoices = new Map();
-        let previousCalibrationApproach = null;
+        const assessmentChoices = new Map();
+        const combinedRecovery = {
+            in_vitro: document.getElementById('combined_recover_in_vitro'),
+            in_vivo: document.getElementById('combined_recover_in_vivo'),
+        };
+        const combinedIVIVC = document.getElementById('combined_ivivc');
+        const combinedCandidates = Array.from(root.querySelectorAll('[data-combined-candidate]'));
+        const combinedSourceChoices = new Map();
         const files = new WeakMap();
         let nextFile = 0;
         let pending = false;
@@ -65,7 +62,8 @@
         let draftRevision = 0;
         let navigationRevision = 0;
         const operations = new Map();
-        const taskLabels = {study: 'Study planning', calibration: 'Calibration sampling'};
+        const taskLabels = {study: 'Study planning', calibration: 'Calibration sampling', combined: 'Combined study design'};
+        const comparisonPrefixes = {study: 'planning', calibration: 'calibration', combined: 'combined'};
         const comparisonSections = {
             study: [
                 ['settings', 'Inputs'], ['result', 'Interpretation'], ['reference-result', 'Reference'],
@@ -77,12 +75,16 @@
                 ['design-results', 'Designs'], ['recovery', 'Recovery'], ['relationship', 'IVIVC'],
                 ['prediction', 'Targets'], ['failures', 'Details'],
             ],
+            combined: [
+                ['summary', 'Summary'], ['schedules', 'Designs'], ['recovery', 'Recovery'],
+                ['ivivc', 'IVIVC'], ['sources', 'Expected behavior'], ['assumptions', 'Assumptions'],
+            ],
         };
         if (sectionLinks) Object.entries(comparisonSections).forEach(([kind, sections]) => {
             sections.forEach(([key, label]) => {
                 const button = document.createElement('button');
                 button.setAttribute('type', 'button');
-                button.dataset.designSection = (kind === 'study' ? 'planning' : 'calibration') + '-' + key + '-heading';
+                button.dataset.designSection = comparisonPrefixes[kind] + '-' + key + '-heading';
                 button.dataset.sectionTask = kind;
                 button.dataset.sectionView = 'results';
                 button.textContent = label;
@@ -200,8 +202,13 @@
                 ['in_vitro', 'in_vivo', 'both'].includes(calibrationEnvironment.value);
         }
 
+        function combinedAvailable() {
+            return task.value === 'combined' && (Boolean(combinedIVIVC && combinedIVIVC.checked) ||
+                Object.values(combinedRecovery).some(field => field && field.checked));
+        }
+
         function calculationAvailable() {
-            return planningAvailable() || calibrationAvailable();
+            return planningAvailable() || calibrationAvailable() || combinedAvailable();
         }
 
         function syncButtons() {
@@ -264,28 +271,35 @@
             select.value = choice || (valid.length ? valid[0].value : '');
         }
 
-        function syncIVIVC(available) {
+        function syncIVIVC(available, prefix = '', hooks = 'ivivc') {
+            const ivivcApproach = document.getElementById(prefix + 'ivivc_approach');
+            const ivivcModel = document.getElementById(prefix + 'ivivc_model');
+            const ivivcMethod = document.getElementById(prefix + 'ivivc_method');
             if (!ivivcApproach || !ivivcModel || !ivivcMethod) return;
+            if (!ivivcChoices.has(prefix)) ivivcChoices.set(prefix, {previous: null, choices: new Map()});
+            const state = ivivcChoices.get(prefix);
             const approach = ivivcApproach.value;
-            if (previousApproach && previousApproach !== approach) {
-                ivivcChoices.set(previousApproach, {model: ivivcModel.value, method: ivivcMethod.value});
+            if (state.previous && state.previous !== approach) {
+                state.choices.set(state.previous, {model: ivivcModel.value, method: ivivcMethod.value});
             }
-            const remembered = previousApproach !== approach && ivivcChoices.get(approach);
+            const remembered = state.previous !== approach && state.choices.get(approach);
             if (approach === 'approach1') {
-                filterOptions(ivivcModel, option => (option.dataset.ivivcApproaches || '').split(/\s+/).includes(approach), remembered && remembered.model);
+                filterOptions(ivivcModel, option =>
+                    (option.getAttribute('data-' + hooks + '-approaches') || '').split(/\s+/).includes(approach),
+                remembered && remembered.model);
             }
-            filterOptions(ivivcMethod, option => option.dataset.ivivcMethodApproach === approach, remembered && remembered.method);
-            const enabled = available && source.value === 'ivivc';
-            root.querySelectorAll('[data-ivivc-model-fields]').forEach(group => {
-                setActive(group, enabled && approach === 'approach1');
+            filterOptions(ivivcMethod, option =>
+                option.getAttribute('data-' + hooks + '-method-approach') === approach, remembered && remembered.method);
+            root.querySelectorAll('[data-' + hooks + '-model-fields]').forEach(group => {
+                setActive(group, available && approach === 'approach1');
             });
-            root.querySelectorAll('[data-ivivc-pair-fields]').forEach(group => {
-                setActive(group, enabled && approach === 'approach2');
+            root.querySelectorAll('[data-' + hooks + '-pair-fields]').forEach(group => {
+                setActive(group, available && approach === 'approach2');
             });
-            root.querySelectorAll('[data-ivivc-interpolation-fields]').forEach(group => {
-                setActive(group, enabled && approach !== 'approach2');
+            root.querySelectorAll('[data-' + hooks + '-interpolation-fields]').forEach(group => {
+                setActive(group, available && approach !== 'approach2');
             });
-            previousApproach = approach;
+            state.previous = approach;
         }
 
         function syncAdaptive(available) {
@@ -358,6 +372,42 @@
             if (help) help.textContent = cv ? '0.05 means 5%.' : 'On the analyzed response scale.';
         }
 
+        function syncAssessment(available, prefix, hooks) {
+            const field = suffix => document.getElementById(prefix + '_' + suffix);
+            const approachField = field('approach'), model = field('model'), method = field('method');
+            const relationshipField = field('relationship'), target = field('assess_target');
+            const groups = suffix => root.querySelectorAll('[data-' + hooks + '-' + suffix + ']');
+            if (approachField && model && method) {
+                if (!assessmentChoices.has(prefix)) assessmentChoices.set(prefix, {previous: null, choices: new Map()});
+                const state = assessmentChoices.get(prefix);
+                const approach = approachField.value;
+                if (state.previous && state.previous !== approach) {
+                    state.choices.set(state.previous, {model: model.value, method: method.value});
+                }
+                const remembered = state.previous !== approach && state.choices.get(approach);
+                if (approach === 'approach1') {
+                    filterOptions(model, option =>
+                        (option.getAttribute('data-' + hooks + '-approaches') || '').split(/\s+/).includes(approach),
+                    remembered && remembered.model);
+                }
+                filterOptions(method, option =>
+                    option.getAttribute('data-' + hooks + '-method-approach') === approach, remembered && remembered.method);
+                groups('model-fields').forEach(group => setActive(group, available && approach === 'approach1'));
+                groups('pair-fields').forEach(group => setActive(group, available && approach === 'approach2'));
+                groups('interpolation').forEach(group => setActive(group, available && approach === 'approach1'));
+                const relationship = available && relationshipField && relationshipField.checked;
+                groups('relationship').forEach(group => setActive(group, relationship));
+                groups('evaluation').forEach(group => {
+                    const kind = group.getAttribute('data-' + hooks + '-evaluation');
+                    setActive(group, relationship && (kind === 'time' ?
+                        approach === 'approach1' || method.value === 'value_ratio' :
+                        kind === 'response' && method.value === 'observed_response_inverse'));
+                });
+                state.previous = approach;
+            }
+            groups('target').forEach(group => setActive(group, available && target && target.checked));
+        }
+
         function syncCalibration(available) {
             for (const side of ['in_vitro', 'in_vivo']) {
                 const varied = calibrationVaries(side);
@@ -388,43 +438,7 @@
                     setActive(group, available && varied && observation && kinds.includes(observation.value));
                 });
             }
-            if (calibrationApproach && calibrationModel && calibrationMethod) {
-                const approach = calibrationApproach.value;
-                if (previousCalibrationApproach && previousCalibrationApproach !== approach) {
-                    calibrationChoices.set(previousCalibrationApproach,
-                        {model: calibrationModel.value, method: calibrationMethod.value});
-                }
-                const remembered = previousCalibrationApproach !== approach && calibrationChoices.get(approach);
-                if (approach === 'approach1') {
-                    filterOptions(calibrationModel, option =>
-                        (option.dataset.calibrationApproaches || '').split(/\s+/).includes(approach), remembered && remembered.model);
-                }
-                filterOptions(calibrationMethod, option =>
-                    option.dataset.calibrationMethodApproach === approach, remembered && remembered.method);
-                root.querySelectorAll('[data-calibration-model-fields]').forEach(group => {
-                    setActive(group, available && approach === 'approach1');
-                });
-                root.querySelectorAll('[data-calibration-pair-fields]').forEach(group => {
-                    setActive(group, available && approach === 'approach2');
-                });
-                root.querySelectorAll('[data-calibration-interpolation]').forEach(group => {
-                    setActive(group, available && approach === 'approach1');
-                });
-                const relationship = available && calibrationRelationship && calibrationRelationship.checked;
-                root.querySelectorAll('[data-calibration-relationship]').forEach(group => {
-                    setActive(group, relationship);
-                });
-                root.querySelectorAll('[data-calibration-evaluation]').forEach(group => {
-                    const kind = group.dataset.calibrationEvaluation;
-                    setActive(group, relationship && (kind === 'time' ?
-                        approach === 'approach1' || calibrationMethod.value === 'value_ratio' :
-                        kind === 'response' && calibrationMethod.value === 'observed_response_inverse'));
-                });
-                previousCalibrationApproach = approach;
-            }
-            root.querySelectorAll('[data-calibration-target]').forEach(group => {
-                setActive(group, available && calibrationTarget && calibrationTarget.checked);
-            });
+            syncAssessment(available, 'cal', 'calibration');
             const activeCount = calibrationCandidates.filter(row => row.dataset.calibrationActive === 'true').length;
             calibrationCandidates.forEach(row => {
                 const enabled = available && row.dataset.calibrationActive === 'true';
@@ -448,6 +462,112 @@
             });
         }
 
+        function combinedSideActive(side) {
+            return Boolean(combinedRecovery[side] && combinedRecovery[side].checked) ||
+                Boolean(combinedIVIVC && combinedIVIVC.checked);
+        }
+
+        function combinedSideVaries(side) {
+            const mode = document.getElementById('combined_' + side + '_mode');
+            return combinedSideActive(side) && mode && ['prospective', 'additions'].includes(mode.value);
+        }
+
+        function syncCombined(available) {
+            for (const side of ['in_vitro', 'in_vivo']) {
+                const selected = available && combinedSideActive(side);
+                const prefix = 'combined_' + side + '_';
+                const mode = document.getElementById(prefix + 'mode');
+                const sourceMode = document.getElementById(prefix + 'source');
+                const observation = document.getElementById(prefix + 'observation_kind');
+                const referenceUpdate = document.getElementById(prefix + 'reference_update');
+                const historicalError = document.getElementById(prefix + 'historical_error');
+                const retained = mode && ['additions', 'fixed'].includes(mode.value);
+                const fixed = mode && mode.value === 'fixed';
+                const varied = available && combinedSideVaries(side);
+                syncVariabilityLabels(prefix);
+                if (sourceMode && mode) {
+                    if (!combinedSourceChoices.has(side)) combinedSourceChoices.set(side, {previous: null, choices: new Map()});
+                    const state = combinedSourceChoices.get(side);
+                    if (state.previous && state.previous !== mode.value) state.choices.set(state.previous, sourceMode.value);
+                    const remembered = state.previous !== mode.value && state.choices.get(mode.value);
+                    filterOptions(sourceMode, option => option.value === 'file' ||
+                        (side === 'in_vivo' && ['ivivc', 'scaling'].includes(option.value)) ||
+                        (option.value === 'existing' && retained) || (option.value === 'none' && fixed), remembered);
+                    state.previous = mode.value;
+                }
+                const derived = side === 'in_vivo' && sourceMode && ['ivivc', 'scaling'].includes(sourceMode.value);
+                const separate = sourceMode && (sourceMode.value === 'file' || derived);
+                const canUpdate = selected && retained && separate;
+                const updating = canUpdate && referenceUpdate && referenceUpdate.value === 'reweight_prior';
+                const fallbackOnly = fixed && updating && historicalError && historicalError.value === 'future_model';
+                const needsVariability = varied || fallbackOnly;
+                // Enable broad groups first; the narrower choices below own
+                // each descendant's final visibility and submission state.
+                for (const [attribute, shown] of [
+                    ['data-combined-side', selected],
+                    ['data-combined-recovery', available && combinedRecovery[side] && combinedRecovery[side].checked],
+                    ['data-combined-existing', selected && retained],
+                    ['data-combined-source-file', selected && sourceMode && sourceMode.value === 'file'],
+                    ['data-combined-source-controls', selected && sourceMode && ['file', 'existing'].includes(sourceMode.value)],
+                    ['data-combined-reference-update', canUpdate],
+                    ['data-combined-future', needsVariability],
+                    ['data-combined-historical', selected && retained && (!fixed || updating)],
+                    ['data-combined-fallback-only', fallbackOnly],
+                    ['data-combined-fixed', selected && fixed],
+                ]) {
+                    root.querySelectorAll('[' + attribute + '="' + side + '"]').forEach(group => setActive(group, shown));
+                }
+                root.querySelectorAll('[data-combined-observation-side="' + side + '"]').forEach(group => {
+                    const kinds = (group.dataset.combinedObservationKinds || '').split(/\s+/);
+                    setActive(group, needsVariability && observation && kinds.includes(observation.value));
+                });
+                root.querySelectorAll('[data-combined-future="' + side + '"]').forEach(group => {
+                    const legend = group.querySelector('legend');
+                    if (legend) legend.textContent = (fallbackOnly ? 'Historical precision fallback for ' : 'Future ') +
+                        side.replaceAll('_', ' ') + (fallbackOnly ? '' : ' measurements');
+                });
+                root.querySelectorAll('[data-combined-retained-scale="' + side + '"]').forEach(note => {
+                    note.textContent = derived ?
+                        'Enter retained responses and SD/SEM already on the analyzed reference response scale. Do not normalize a partial retained dataset again using its own initial value or extrema.' :
+                        sourceMode && sourceMode.value === 'file' ?
+                            'Enter retained responses and SD/SEM on their original scale. The selected preprocessing uses the same fixed constants for the measured source and retained observations.' :
+                            'Enter retained responses and SD/SEM on their original scale. Preprocessing is applied once to these observations.';
+                });
+            }
+            const vivoSource = document.getElementById('combined_in_vivo_source');
+            const vivoSelected = available && combinedSideActive('in_vivo');
+            for (const attribute of ['data-combined-reference-source', 'data-combined-reference-options']) {
+                root.querySelectorAll('[' + attribute + ']').forEach(group => {
+                    setActive(group, vivoSelected && vivoSource && group.getAttribute(attribute) === vivoSource.value);
+                });
+            }
+            root.querySelectorAll('[data-combined-reference-range]').forEach(group => {
+                setActive(group, vivoSelected && vivoSource && ['ivivc', 'scaling'].includes(vivoSource.value));
+            });
+            syncIVIVC(vivoSelected && vivoSource && vivoSource.value === 'ivivc',
+                'combined_reference_', 'combined-reference-ivivc');
+            const ivivc = available && combinedIVIVC && combinedIVIVC.checked;
+            root.querySelectorAll('[data-combined-ivivc-controls], [data-combined-ivivc-advanced]').forEach(group => setActive(group, ivivc));
+            syncAssessment(ivivc, 'combined', 'combined');
+            root.querySelectorAll('[data-combined-candidates]').forEach(group => setActive(group, available));
+            const activeCount = combinedCandidates.filter(row => row.dataset.combinedActive === 'true').length;
+            combinedCandidates.forEach(row => {
+                const enabled = available && row.dataset.combinedActive === 'true';
+                setActive(row, enabled);
+                for (const side of ['in_vitro', 'in_vivo']) {
+                    row.querySelectorAll('[data-combined-candidate-side="' + side + '"]').forEach(group => {
+                        setActive(group, enabled && combinedSideVaries(side));
+                    });
+                }
+                row.querySelectorAll('[data-remove-combined-candidate]').forEach(button => {
+                    button.disabled = !enabled || activeCount === 1;
+                });
+            });
+            root.querySelectorAll('[data-add-combined-candidate]').forEach(button => {
+                button.disabled = !available || activeCount >= combinedCandidates.length;
+            });
+        }
+
         function syncInputs() {
             root.querySelectorAll('[data-design-task]').forEach(group => {
                 setActive(group, group.dataset.designTask === task.value);
@@ -464,21 +584,25 @@
             root.querySelectorAll('[data-reference-options]').forEach(group => {
                 setActive(group, available && group.dataset.referenceOptions === source.value);
             });
-            syncIVIVC(available);
+            syncIVIVC(available && source.value === 'ivivc');
             syncAdaptive(available);
             syncCalibration(calibrationAvailable());
+            syncCombined(combinedAvailable());
             syncVariabilityLabels('');
             root.querySelectorAll('[data-observation-kind]').forEach(group => {
                 const kinds = group.dataset.observationKind.split(/\s+/);
                 setActive(group, available && observationKind && kinds.includes(observationKind.value));
             });
             root.querySelectorAll('[data-planning-availability]').forEach(note => {
-                note.textContent = calibrationAvailable() ?
+                note.textContent = task.value === 'combined' ?
+                    (combinedAvailable() ?
+                        'Ready to assess manual candidate designs with the selected recovery and IVIVC outcomes reported separately.' :
+                        'Select curve recovery for an environment or an IVIVC assessment to calculate a combined comparison.') : calibrationAvailable() ?
                     'Ready to compare calibration sampling candidates through the selected IVIVC workflow.' : available ?
                     (completed && completed.checked ?
                         'Ready to assess additional sampling using completed observations and the selected reference source.' :
                         'Ready to calculate a prospective study using the selected reference source.') :
-                    'Select a supported study-planning or calibration-comparison task.';
+                    'Select a supported analysis task.';
             });
             syncTiming(available);
             syncButtons();
@@ -597,6 +721,8 @@
             const advanced = ['Parameter draws: ' + (value('reference_draws') || 'not specified')];
             if (task.value === 'calibration') advanced.push('IVIVC uncertainty draws: ' +
                 (value('cal_interval_draws') || 'not specified'));
+            if (task.value === 'combined' && combinedIVIVC && combinedIVIVC.checked) advanced.push('IVIVC uncertainty draws: ' +
+                (value('combined_interval_draws') || 'not specified'));
             advanced.push('Simulated studies: ' + (value('n_simulations') || 'not specified'),
                 'Seed: ' + (value('random_seed') || 'not specified'));
             const summaries = {endpoints: endpoints.join(' · ') || 'None selected',
@@ -737,6 +863,19 @@
             if (add) focusTarget(document.getElementById('cal_candidate_' + row.dataset.calibrationCandidate + '_name'));
         });
         root.addEventListener('click', event => {
+            const add = event.target.closest('[data-add-combined-candidate]');
+            const remove = event.target.closest('[data-remove-combined-candidate]');
+            if ((!add && !remove) || !combinedAvailable() || (remove && remove.disabled)) return;
+            event.preventDefault();
+            const row = add ? combinedCandidates.find(item => item.dataset.combinedActive !== 'true') :
+                combinedCandidates.find(item => item.dataset.combinedCandidate === remove.dataset.removeCombinedCandidate);
+            if (!row) return;
+            row.dataset.combinedActive = add ? 'true' : 'false';
+            syncInputs();
+            noteInputChange();
+            if (add) focusTarget(document.getElementById('combined_candidate_' + row.dataset.combinedCandidate + '_name'));
+        });
+        root.addEventListener('click', event => {
             const button = event.target.closest('[data-copy-generated-candidate]');
             if (!button || button.disabled || pending || generating || !calibrationAvailable() ||
                     generatedSignature === null || signature() !== generatedSignature) return;
@@ -849,13 +988,16 @@
             // Native Enter submission may omit a submitter. The form has one
             // calculation action, shared by keyboard and button submission.
             if (event.submitter && event.submitter !== calculate) return;
-            const comparisonName = task.value === 'calibration' ? 'calibration' : 'study';
+            const comparisonName = {study: 'study', calibration: 'calibration', combined: 'combined study'}[task.value] || 'study';
             const context = {
                 heading: 'The ' + comparisonName + ' comparison could not be completed',
                 status: 'Calculation failed. Earlier displayed results remain available.',
             };
             if (!calculationAvailable()) {
-                showErrors([{message: 'Choose a supported study-planning or calibration-comparison task.'}], context);
+                showErrors([task.value === 'combined' ? {
+                    field_id: 'combined-assessments',
+                    message: 'Choose curve recovery for an environment or an IVIVC assessment.',
+                } : {message: 'Choose a supported analysis task.'}], context);
                 return;
             }
             const data = new FormData(form);

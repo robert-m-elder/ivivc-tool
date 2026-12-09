@@ -16,6 +16,80 @@
 </div>
 {%- endmacro %}
 
+{% macro reference_source_controls(planning_models, reference_options, prefix='', hooks='reference', ivivc_hooks='ivivc', analysis_model_label='study analysis model') -%}
+    <div data-{{ hooks }}-options="ivivc" hidden>
+        <h4>IVIVC reference</h4>
+        <div class="design-field-grid">
+            <div class="design-field">
+                <label for="{{ prefix }}ivivc_approach">IVIVC approach</label>
+                <select id="{{ prefix }}ivivc_approach" name="{{ prefix }}ivivc_approach" aria-describedby="{{ prefix }}ivivc-approach-help">
+                    {% for approach in reference_options.approaches %}<option value="{{ approach.id }}"{% if approach.id == 'approach2' %} selected{% endif %}>{{ approach.label }}</option>{% endfor %}
+                </select>
+                <p id="{{ prefix }}ivivc-approach-help" class="design-help">Fit the selected relationship in this app. Approach 2 propagates supplied calibration and target SD/SEM. Approaches 1 and 3 require unspecified measurement uncertainty for these inputs.</p>
+                {{ field_error(prefix ~ 'ivivc_approach') }}
+            </div>
+            <div class="design-field" data-{{ ivivc_hooks }}-model-fields hidden>
+                <label for="{{ prefix }}ivivc_model">Time-mapping model</label>
+                <select id="{{ prefix }}ivivc_model" name="{{ prefix }}ivivc_model" disabled>
+                    {% for model in reference_options.models %}
+                    <option value="{{ model.id }}" data-{{ ivivc_hooks }}-approaches="{% for approach in reference_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>
+                    {% endfor %}
+                </select>
+                {{ field_error(prefix ~ 'ivivc_model') }}
+            </div>
+            <div class="design-field">
+                <label for="{{ prefix }}ivivc_method">IVIVC prediction method</label>
+                <select id="{{ prefix }}ivivc_method" name="{{ prefix }}ivivc_method" aria-describedby="{{ prefix }}ivivc-method-help">
+                    {% for approach in reference_options.approaches %}{% for method in approach.methods %}<option value="{{ method.id }}" data-{{ ivivc_hooks }}-method-approach="{{ approach.id }}"{% if method.id == 'value_ratio' %} selected{% endif %}>{{ method.label }}</option>{% endfor %}{% endfor %}
+                </select>
+                <p id="{{ prefix }}ivivc-method-help" class="design-help">Use the selected method to predict a complete in vivo reference from the target in vitro data. Unavailable methods or unsupported planning ranges produce an input message; another method is not substituted.</p>
+                {{ field_error(prefix ~ 'ivivc_method') }}
+            </div>
+            <div class="design-field" data-{{ ivivc_hooks }}-interpolation-fields hidden>
+                <label for="{{ prefix }}ivivc_interpolation">Calibration interpolation</label>
+                <select id="{{ prefix }}ivivc_interpolation" name="{{ prefix }}ivivc_interpolation">
+                    <option value="default" selected>Default interpolation</option>
+                    <option value="alternative">Alternative interpolation</option>
+                    <option value="none">No interpolation</option>
+                </select>
+                {{ field_error(prefix ~ 'ivivc_interpolation') }}
+            </div>
+        </div>
+        <div data-{{ ivivc_hooks }}-pair-fields>
+            <div class="design-field-grid">
+                {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
+                <div class="design-field">
+                    <label for="{{ prefix }}ivivc_{{ side }}_model">{{ title }} calibration model</label>
+                    <select id="{{ prefix }}ivivc_{{ side }}_model" name="{{ prefix }}ivivc_{{ side }}_model" aria-describedby="{{ prefix }}ivivc-pair-help">
+                        {% for approach in reference_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
+                    </select>
+                    {{ field_error(prefix ~ 'ivivc_' ~ side ~ '_model') }}
+                </div>
+                {% endfor %}
+            </div>
+            <p id="{{ prefix }}ivivc-pair-help" class="design-help">Approach 2 fits each calibration dataset with its selected model. Use the same model for both environments or choose different models when appropriate. The {{ analysis_model_label }} remains a separate choice.</p>
+        </div>
+        <p class="design-help">Approach 2 assumes the target in vitro measurements are independent of the calibration measurements. Approach 1 retains its mapping-fit uncertainty scope. Approach 3 supplies a deterministic reference and does not estimate fitted parameter uncertainty. Future in vivo variability is specified separately below. Use compatible time units and response definitions across datasets.</p>
+    </div>
+    <div data-{{ hooks }}-options="scaling" hidden>
+        <h4>Empirical time scaling</h4>
+        <div class="design-field">
+            <label for="{{ prefix }}scaling_model">In vitro source model</label>
+            <select id="{{ prefix }}scaling_model" name="{{ prefix }}scaling_model">
+                {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
+            </select>
+            <p class="design-help">Fit the uploaded in vitro data with this model, then evaluate the complete source curves at in vivo time divided by each empirical ratio. This source model may differ from the {{ analysis_model_label }}.</p>
+            {{ field_error(prefix ~ 'scaling_model') }}
+        </div>
+        <div class="design-field">
+            <label class="design-checkbox-label" for="{{ prefix }}scaling_allow_extrapolation"><input id="{{ prefix }}scaling_allow_extrapolation" name="{{ prefix }}scaling_allow_extrapolation" type="checkbox" value="on"> Allow source-model extrapolation beyond observed in vitro times</label>
+            <p class="design-help">By default every positive-weight ratio must support the full planning range using observed in vitro times. Enable this only when extending the fitted source curve is scientifically reasonable.</p>
+            {{ field_error(prefix ~ 'scaling_allow_extrapolation') }}
+        </div>
+        <p class="design-help">The distribution contains positive ratios of in vivo to in vitro time constants (tau in vivo / tau in vitro), with compatible definitions and time units. Original ratio weights are retained. Source-fit uncertainty and empirical scale uncertainty are assumed independent; each parameter draw is paired with every positive-weight ratio.</p>
+    </div>
+{%- endmacro %}
+
 {% macro reference_inputs(planning_models, reference_options) -%}
 <div data-planning-controls>
     <div class="design-field">
@@ -28,77 +102,7 @@
     </div>
     {% call preprocessing_inputs() %}Apply preprocessing once to each source dataset and its supplied uncertainty, using fixed constants. Calibration and target data use their own constants. Initial-value normalization uses the first retained row; place the intended baseline first. One minus can convert fraction degraded to fraction remaining. Logarithmic axis scaling is unavailable in study planning.{% endcall %}
     <p class="design-help">The calculation will show the fitted reference and its uncertainty alongside expected recovery from the proposed studies. Prior reference observations are not counted as measurements in a new study.</p>
-    <div data-reference-options="ivivc" hidden>
-        <h4>IVIVC reference</h4>
-        <div class="design-field-grid">
-            <div class="design-field">
-                <label for="ivivc_approach">IVIVC approach</label>
-                <select id="ivivc_approach" name="ivivc_approach" aria-describedby="ivivc-approach-help">
-                    {% for approach in reference_options.approaches %}<option value="{{ approach.id }}"{% if approach.id == 'approach2' %} selected{% endif %}>{{ approach.label }}</option>{% endfor %}
-                </select>
-                <p id="ivivc-approach-help" class="design-help">Fit the selected relationship in this app. Approach 2 propagates supplied calibration and target SD/SEM. Approaches 1 and 3 require unspecified measurement uncertainty for these inputs.</p>
-                {{ field_error('ivivc_approach') }}
-            </div>
-            <div class="design-field" data-ivivc-model-fields hidden>
-                <label for="ivivc_model">Time-mapping model</label>
-                <select id="ivivc_model" name="ivivc_model" disabled>
-                    {% for model in reference_options.models %}
-                    <option value="{{ model.id }}" data-ivivc-approaches="{% for approach in reference_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>
-                    {% endfor %}
-                </select>
-                {{ field_error('ivivc_model') }}
-            </div>
-            <div class="design-field">
-                <label for="ivivc_method">IVIVC prediction method</label>
-                <select id="ivivc_method" name="ivivc_method" aria-describedby="ivivc-method-help">
-                    {% for approach in reference_options.approaches %}{% for method in approach.methods %}<option value="{{ method.id }}" data-ivivc-method-approach="{{ approach.id }}"{% if method.id == 'value_ratio' %} selected{% endif %}>{{ method.label }}</option>{% endfor %}{% endfor %}
-                </select>
-                <p id="ivivc-method-help" class="design-help">Use the selected method to predict a complete in vivo reference from the target in vitro data. Unavailable methods or unsupported planning ranges produce an input message; another method is not substituted.</p>
-                {{ field_error('ivivc_method') }}
-            </div>
-            <div class="design-field" data-ivivc-interpolation-fields hidden>
-                <label for="ivivc_interpolation">Calibration interpolation</label>
-                <select id="ivivc_interpolation" name="ivivc_interpolation">
-                    <option value="default" selected>Default interpolation</option>
-                    <option value="alternative">Alternative interpolation</option>
-                    <option value="none">No interpolation</option>
-                </select>
-                {{ field_error('ivivc_interpolation') }}
-            </div>
-        </div>
-        <div data-ivivc-pair-fields>
-            <div class="design-field-grid">
-                {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-                <div class="design-field">
-                    <label for="ivivc_{{ side }}_model">{{ title }} calibration model</label>
-                    <select id="ivivc_{{ side }}_model" name="ivivc_{{ side }}_model" aria-describedby="ivivc-pair-help">
-                        {% for approach in reference_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
-                    </select>
-                    {{ field_error('ivivc_' ~ side ~ '_model') }}
-                </div>
-                {% endfor %}
-            </div>
-            <p id="ivivc-pair-help" class="design-help">Approach 2 fits each calibration dataset with its selected model. Use the same model for both environments or choose different models when appropriate. The study analysis model remains a separate choice.</p>
-        </div>
-        <p class="design-help">Approach 2 assumes the target in vitro measurements are independent of the calibration measurements. Approach 1 retains its mapping-fit uncertainty scope. Approach 3 supplies a deterministic reference and does not estimate fitted parameter uncertainty. Future in vivo variability is specified separately below. Use compatible time units and response definitions across datasets.</p>
-    </div>
-    <div data-reference-options="scaling" hidden>
-        <h4>Empirical time scaling</h4>
-        <div class="design-field">
-            <label for="scaling_model">In vitro source model</label>
-            <select id="scaling_model" name="scaling_model">
-                {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
-            </select>
-            <p class="design-help">Fit the uploaded in vitro data with this model, then evaluate the complete source curves at in vivo time divided by each empirical ratio. This source model may differ from the study analysis model.</p>
-            {{ field_error('scaling_model') }}
-        </div>
-        <div class="design-field">
-            <label class="design-checkbox-label" for="scaling_allow_extrapolation"><input id="scaling_allow_extrapolation" name="scaling_allow_extrapolation" type="checkbox" value="on"> Allow source-model extrapolation beyond observed in vitro times</label>
-            <p class="design-help">By default every positive-weight ratio must support the full planning range using observed in vitro times. Enable this only when extending the fitted source curve is scientifically reasonable.</p>
-            {{ field_error('scaling_allow_extrapolation') }}
-        </div>
-        <p class="design-help">The distribution contains positive ratios of in vivo to in vitro time constants (tau in vivo / tau in vitro), with compatible definitions and time units. Original ratio weights are retained. Source-fit uncertainty and empirical scale uncertainty are assumed independent; each parameter draw is paired with every positive-weight ratio.</p>
-    </div>
+    {{ reference_source_controls(planning_models, reference_options) }}
 </div>
 {%- endmacro %}
 

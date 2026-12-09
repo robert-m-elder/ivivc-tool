@@ -21,7 +21,7 @@ from .types import (
 def reweight_reference_ensemble(
     reference: ReferenceTrajectoryEnsemble,
     existing_observations: ExistingObservations,
-    observation_model: ObservationModel,
+    observation_model: ObservationModel | None = None,
 ) -> ReferenceUpdateResult:
     """Update trajectory weights using completed observations and their precision.
 
@@ -31,7 +31,11 @@ def reweight_reference_ensemble(
     trajectory ensemble to be used before and after target-study observations
     become available. Use the original prior with cumulative observations;
     an already-updated reference is rejected to prevent repeated use of data.
+    An observation model may be omitted when completed rows supply their own
+    absolute SD/SEM, including a fixed study with no future measurements.
     """
+    if observation_model is not None and not isinstance(observation_model, ObservationModel):
+        raise TypeError('observation_model must be an ObservationModel or None.')
     if reference.metadata.get('adaptive_reweighting'):
         raise ValueError(
             'Use the original reference prior with cumulative observations, '
@@ -88,7 +92,10 @@ def reweight_reference_ensemble(
     effective_sample_size = float(1.0 / np.sum(posterior_valid**2))
     log_normalizing_constant = maximum + float(np.log(denominator))
     metadata = dict(reference.metadata)
-    if observation_model.kind != 'time_profile_sd':
+    if observation_model is None:
+        for key in ('observation_model_kind', 'observation_model_value', 'observation_model_profile'):
+            metadata.pop(key, None)
+    elif observation_model.kind != 'time_profile_sd':
         metadata.pop('observation_model_profile', None)
     metadata.update({
         'adaptive_reweighting': True,
@@ -97,7 +104,7 @@ def reweight_reference_ensemble(
         'latest_existing_time': existing_observations.latest_time,
         'effective_sample_size': effective_sample_size,
         'effective_sample_size_fraction': effective_sample_size / len(valid_indices),
-        **observation_model_metadata(observation_model),
+        **({} if observation_model is None else observation_model_metadata(observation_model)),
     })
     if existing_observations.observation_uncertainty is not None:
         metadata['completed_observation_uncertainty'] = existing_observations.observation_uncertainty.to_metadata()

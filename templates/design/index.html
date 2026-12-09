@@ -1,6 +1,7 @@
 {% from 'design/_data_upload.html' import data_upload %}
 {% from 'design/_planning_inputs.html' import reference_inputs, measurement_inputs, sampling_inputs, draws_input %}
 {% from 'design/_calibration_inputs.html' import calibration_data, calibration_references, calibration_assessment, calibration_candidates, calibration_advanced %}
+{% from 'design/_combined_inputs.html' import combined_assessments, combined_data, combined_measurements, combined_candidates, combined_advanced %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -29,13 +30,13 @@
             <img class="design-header-logo" src="{{ url_for('static', filename='images/Logo_FDA_Primary_Blue.png') }}" alt="FDA Logo" width="2173" height="627">
             <div class="design-header-copy">
                 <h1 class="design-app-title">Study Design for Absorbable Materials</h1>
-                <p class="design-muted">Development version · study planning and IVIVC calibration assessment</p>
+                <p class="design-muted">Development version · study planning, IVIVC calibration assessment, and combined design</p>
             </div>
         </div>
     </header>
 
     <main id="design-workspace" class="design-page-width" tabindex="-1">
-        <p class="design-notice">Plan or extend an in vivo study, or compare how calibration sampling affects an IVIVC. Results describe expected performance under the supplied trajectory and measurement assumptions.</p>
+        <p class="design-notice">Plan or extend an in vivo study, compare calibration sampling, or assess combined study designs. Results describe expected performance under the supplied trajectory and measurement assumptions.</p>
         <noscript><p class="design-notice">Enable JavaScript to calculate comparisons and retain selected files while moving between inputs and comparisons.</p></noscript>
 
         <div class="design-toolbar">
@@ -44,6 +45,7 @@
                 <select id="task" name="task" form="design-setup-form" aria-describedby="task-help">
                     <option value="study"{% if settings.task == 'study' %} selected{% endif %}>Plan or extend an in vivo study</option>
                     <option value="calibration"{% if settings.task == 'calibration' %} selected{% endif %}>Compare calibration sampling</option>
+                    <option value="combined"{% if settings.task == 'combined' %} selected{% endif %}>Combined study design</option>
                 </select>
                 <p id="task-help" class="design-help">Choose the question to address with the study-design backend.</p>
                 <p id="task-error" class="design-field-error" data-error-for="task" hidden></p>
@@ -52,7 +54,7 @@
 
         <nav id="design-section-navigation" class="design-section-navigation" aria-label="Sections and workspace views">
             <div class="design-navigation-context">
-            <span id="design-navigation-task" class="design-navigation-task">{{ 'Calibration sampling' if settings.task == 'calibration' else 'Study planning' }}</span>
+            <span id="design-navigation-task" class="design-navigation-task">{{ {'study': 'Study planning', 'calibration': 'Calibration sampling', 'combined': 'Combined study design'}.get(settings.task, 'Study planning') }}</span>
             <div class="design-view-navigation">
                 <button type="button" data-design-view="inputs" aria-pressed="true" aria-controls="design-inputs">Inputs</button>
                 <button type="button" data-design-view="results" aria-pressed="false" aria-controls="design-results">Comparisons</button>
@@ -68,6 +70,10 @@
                 <button type="button" data-design-section="calibration-reference-heading" data-section-task="calibration"{% if settings.task != 'calibration' %} hidden{% endif %}>2 · Expected behavior</button>
                 <button type="button" data-design-section="calibration-assessment-heading" data-section-task="calibration"{% if settings.task != 'calibration' %} hidden{% endif %}>3 · IVIVC assessment</button>
                 <button type="button" data-design-section="calibration-candidates-heading" data-section-task="calibration"{% if settings.task != 'calibration' %} hidden{% endif %}>4 · Candidates</button>
+                <button type="button" data-design-section="combined-assessment-heading" data-section-task="combined"{% if settings.task != 'combined' %} hidden{% endif %}>1 · Assessments</button>
+                <button type="button" data-design-section="combined-data-heading" data-section-task="combined"{% if settings.task != 'combined' %} hidden{% endif %}>2 · Data and expected behavior</button>
+                <button type="button" data-design-section="combined-measurements-heading" data-section-task="combined"{% if settings.task != 'combined' %} hidden{% endif %}>3 · Future measurements</button>
+                <button type="button" data-design-section="combined-candidates-heading" data-section-task="combined"{% if settings.task != 'combined' %} hidden{% endif %}>4 · Candidate designs</button>
                 <button type="button" data-design-section="design-calculation-heading" data-section-task="all">5 · Calculation</button>
             </div>
             <div class="design-section-picker">
@@ -193,6 +199,25 @@
                     </section>
                 </div>
 
+                <div data-design-task="combined"{% if settings.task != 'combined' %} hidden{% endif %}>
+                    <section class="design-section" aria-labelledby="combined-assessment-heading">
+                        <h3 id="combined-assessment-heading" tabindex="-1">1 · Assessments</h3>
+                        {{ combined_assessments(planning_models, cal_options, datasets) }}
+                    </section>
+                    <section class="design-section" aria-labelledby="combined-data-heading">
+                        <h3 id="combined-data-heading" tabindex="-1">2 · Data and expected behavior</h3>
+                        {{ combined_data(planning_models, datasets, reference_options) }}
+                    </section>
+                    <section class="design-section" aria-labelledby="combined-measurements-heading">
+                        <h3 id="combined-measurements-heading" tabindex="-1">3 · Future measurements</h3>
+                        {{ combined_measurements(datasets) }}
+                    </section>
+                    <section class="design-section" aria-labelledby="combined-candidates-heading">
+                        <h3 id="combined-candidates-heading" tabindex="-1">4 · Candidate designs</h3>
+                        {{ combined_candidates() }}
+                    </section>
+                </div>
+
                 <section class="design-section" aria-labelledby="design-calculation-heading">
                     <h3 id="design-calculation-heading" tabindex="-1">5 · Calculation settings</h3>
                     {% include 'design/_endpoint_inputs.html' %}
@@ -201,6 +226,7 @@
                         <div class="design-field-grid design-sampling-content">
                             {{ draws_input() }}
                             {{ calibration_advanced() }}
+                            {{ combined_advanced() }}
                             <div class="design-field">
                                 <label for="n_simulations">Monte Carlo studies per candidate</label>
                                 <input id="n_simulations" name="n_simulations" type="number" min="2" step="1" value="{{ settings.n_simulations }}" aria-describedby="n-simulations-help">
@@ -215,7 +241,7 @@
                             </div>
                         </div>
                     </details>
-                    <p id="design-calculation-help" class="design-help" data-planning-availability>Calculate the selected study-planning or calibration comparison. It runs within this request; keep the page open.</p>
+                    <p id="design-calculation-help" class="design-help" data-planning-availability>Calculate the selected comparison. It runs within this request; keep the page open.</p>
                 </section>
             </section>
         </form>

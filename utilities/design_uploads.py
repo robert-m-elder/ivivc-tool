@@ -41,6 +41,33 @@ DATASETS = {
                                'Independent target in vitro prediction data'),
     'completed-target-file': _course('completed-target-file', 'completed_target_file',
                                     'Completed target-study observations'),
+    'combined-existing-in-vitro-file': _course('combined-existing-in-vitro-file', 'combined_existing_in_vitro',
+                                              'Retained in vitro observations'),
+    'combined-existing-in-vivo-file': _course('combined-existing-in-vivo-file', 'combined_existing_in_vivo',
+                                             'Retained in vivo observations'),
+    'combined-in-vitro-source-file': _course('combined-in-vitro-source-file', 'combined_in_vitro_source_file',
+                                            'Source of expected in vitro behavior'),
+    'combined-in-vivo-source-file': _course('combined-in-vivo-source-file', 'combined_in_vivo_source_file',
+                                           'Source of expected in vivo behavior'),
+    'combined-reference-calibration-file': {
+        'id': 'combined-reference-calibration-file', 'file_field': 'combined_reference_calibration_file',
+        'label': 'Calibration data for the generating in vivo reference', 'kind': 'pair',
+        'series': [
+            {'key': 'in_vitro', 'label': 'In vitro reference calibration', 'time_default': 0, 'response_default': 1},
+            {'key': 'in_vivo', 'label': 'In vivo reference calibration', 'time_default': 2, 'response_default': 3},
+        ],
+    },
+    'combined-reference-target-file': _course('combined-reference-target-file', 'combined_reference_target_file',
+                                              'Target in vitro data for the generating in vivo reference'),
+    'combined-scaling-source-file': _course('combined-scaling-source-file', 'combined_scaling_source_file',
+                                           'In vitro source for the scaled in vivo reference'),
+    'combined-time-scale-file': {
+        'id': 'combined-time-scale-file', 'file_field': 'combined_time_scale_file',
+        'label': 'Empirical time-scale distribution for the generating in vivo reference',
+        'kind': 'ratios', 'series': [],
+    },
+    'combined-target-file': _course('combined-target-file', 'combined_prediction',
+                                    'Independent target in vitro prediction data'),
 }
 for _identifier, _field, _label in (
     ('future-sd-profile-file', 'future_sd_profile_file', 'Future in vivo individual-SD profile'),
@@ -48,6 +75,10 @@ for _identifier, _field, _label in (
      'Future calibration in vitro individual-SD profile'),
     ('calibration-in-vivo-sd-profile-file', 'calibration_in_vivo_sd_profile_file',
      'Future calibration in vivo individual-SD profile'),
+    ('combined-in-vitro-sd-profile-file', 'combined_in_vitro_profile',
+     'Future in vitro individual-SD profile'),
+    ('combined-in-vivo-sd-profile-file', 'combined_in_vivo_profile',
+     'Future in vivo individual-SD profile'),
 ):
     DATASETS[_identifier] = {
         'id': _identifier, 'file_field': _field, 'label': _label,

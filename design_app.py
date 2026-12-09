@@ -15,6 +15,7 @@ from utilities.design_uploads import COURSE_FIELDS, DATASETS, options_for
 TASK_LABELS = {
     'study': 'Plan or extend an in vivo study',
     'calibration': 'Compare calibration sampling',
+    'combined': 'Combined study design',
 }
 REFERENCE_LABELS = {
     'measured': 'Measured in vivo data',
@@ -279,6 +280,53 @@ def create_app(config=None):
                                     worksheet=loaded.sheet),
                 })
             return value, summaries
+
+        if settings['task'] == 'combined':
+            from utilities.design_combined import combined_input_settings, run_combined_comparison
+            from utilities.design_combined_results import present_combined_result
+
+            arguments, source_summaries, profile_summaries = {}, [], []
+            try:
+                selected = combined_input_settings(request.form)
+                for side in selected['active_sides']:
+                    role_side = side.replace('_', '-')
+                    if selected['modes'][side] in ('fixed', 'additions'):
+                        value, summaries = planning_input('combined-existing-' + role_side + '-file')
+                        arguments['existing_' + side] = value
+                        source_summaries.extend(summaries)
+                    if selected['sources'][side] == 'file':
+                        value, summaries = planning_input('combined-' + role_side + '-source-file')
+                        arguments[side + '_source'] = value
+                        source_summaries.extend(summaries)
+                    if (side in selected['future_required_sides']
+                            and request.form.get('combined_' + side + '_observation_kind') == 'time_profile_sd'):
+                        value, summaries = planning_input('combined-' + role_side + '-sd-profile-file')
+                        arguments[side + '_profile'] = value
+                        profile_summaries.extend(summaries)
+                if selected['sources'].get('in_vivo') == 'ivivc':
+                    calibration, summaries = planning_input('combined-reference-calibration-file')
+                    source_summaries.extend(summaries)
+                    arguments['reference_in_vitro'] = calibration['in_vitro']
+                    arguments['reference_in_vivo'] = calibration['in_vivo']
+                    arguments['reference_prediction'], summaries = planning_input('combined-reference-target-file')
+                    source_summaries.extend(summaries)
+                elif selected['sources'].get('in_vivo') == 'scaling':
+                    arguments['scaling_source'], summaries = planning_input('combined-scaling-source-file')
+                    source_summaries.extend(summaries)
+                    arguments['distribution'], summaries = planning_input('combined-time-scale-file')
+                    source_summaries.extend(summaries)
+                if selected['assess_ivivc'] and str(request.form.get('combined_assess_target', '')).strip().lower() in (
+                    '1', 'on', 'true', 'yes',
+                ):
+                    arguments['prediction'], summaries = planning_input('combined-target-file')
+                    source_summaries.extend(summaries)
+                result = run_combined_comparison(request.form, **arguments)
+            except PlanningInputError as error:
+                return import_error(str(error), error.field_id)
+            context = present_combined_result(result, source_summaries=source_summaries,
+                                               profile_summaries=profile_summaries)
+            html = render_template('design/_combined_results.html', **context)
+            return jsonify(ok=True, html=html)
 
         if settings['task'] == 'calibration':
             from utilities.design_calibration import run_calibration_comparison, run_calibration_generation

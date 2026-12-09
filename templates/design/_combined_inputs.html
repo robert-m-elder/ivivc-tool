@@ -1,0 +1,181 @@
+{% from 'design/_data_upload.html' import data_upload %}
+{% from 'design/_planning_inputs.html' import field_error, number_field, reference_source_controls %}
+{% from 'design/_preprocessing_inputs.html' import preprocessing_inputs %}
+{% from 'design/_measurement_variability.html' import future_variability %}
+{% from 'design/_calibration_inputs.html' import calibration_assessment %}
+
+{% macro combined_assessments(planning_models, cal_options, datasets) -%}
+<fieldset id="combined-assessments" class="design-comparison-options" tabindex="-1">
+    <legend>What should each candidate be assessed for?</legend>
+    <p class="design-help">Choose curve recovery in either or both environments, with optional IVIVC assessment. Each selected assessment uses the same simulated observations. Recovery, relationship, and target results are reported separately, without an overall ranking.</p>
+    {{ field_error('combined-assessments') }}
+    {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
+    <div class="design-field">
+        <label class="design-checkbox-label" for="combined_recover_{{ side }}"><input id="combined_recover_{{ side }}" name="combined_recover_{{ side }}" type="checkbox" value="on"{% if side == 'in_vivo' %} checked{% endif %}> Assess {{ title|lower }} curve recovery</label>
+        {{ field_error('combined_recover_' ~ side) }}
+    </div>
+    <div class="design-field" data-combined-recovery="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+        <label for="combined_{{ side }}_recovery_model">{{ title }} recovery model</label>
+        <select id="combined_{{ side }}_recovery_model" name="combined_{{ side }}_recovery_model" aria-describedby="combined-recovery-model-help">
+            {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
+        </select>
+        {{ field_error('combined_' ~ side ~ '_recovery_model') }}
+    </div>
+    {% endfor %}
+    <p id="combined-recovery-model-help" class="design-help">Refit each simulated study with the selected recovery model. This choice is independent of its expected-behavior model and any IVIVC model.</p>
+    <div class="design-field">
+        <label class="design-checkbox-label" for="combined_ivivc"><input id="combined_ivivc" name="combined_ivivc" type="checkbox" value="on"> Assess an IVIVC relationship or independent target predictions</label>
+        {{ field_error('combined_ivivc') }}
+        <p class="design-help">IVIVC assessment uses observations from both environments. Each environment can have a new study, additions to retained data, or retained data only.</p>
+    </div>
+</fieldset>
+<div data-combined-ivivc-controls hidden>
+    {{ calibration_assessment(cal_options, datasets, prefix='combined', hooks='combined', target_dataset='combined-target-file') }}
+</div>
+{%- endmacro %}
+
+{% macro combined_data(planning_models, datasets, reference_options) -%}
+{% call preprocessing_inputs('combined_', 'combined-normalization-help') %}Apply preprocessing once to measured sources using fixed constants, and transform their retained responses and SD/SEM with those same constants. IVIVC calibration, generating targets, scaling sources, and independent assessment targets use their own constants once. Retained in vivo observations for an IVIVC or scaled reference must already use its analyzed response scale; they are not normalized again. Initial-value normalization uses the first source row. Future SD must use the analyzed response scale.{% endcall %}
+{% for side, title, role in [('in_vitro', 'In vitro', 'in-vitro'), ('in_vivo', 'In vivo', 'in-vivo')] %}
+<fieldset class="design-comparison-options" data-combined-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+    <legend>{{ title }} data and expected behavior</legend>
+    <div class="design-field">
+        <label for="combined_{{ side }}_mode">{{ title }} study</label>
+        <select id="combined_{{ side }}_mode" name="combined_{{ side }}_mode">
+            <option value="prospective" selected>New study</option>
+            <option value="additions">Add measurements to retained observations</option>
+            <option value="fixed">Keep retained observations only</option>
+        </select>
+        {{ field_error('combined_' ~ side ~ '_mode') }}
+    </div>
+    <div data-combined-existing="{{ side }}" hidden>
+        {{ data_upload(datasets['combined-existing-' ~ role ~ '-file']) }}
+        <p class="design-help">These observations remain unchanged in every candidate study. New measurements at an existing time add independent observations; they do not replace earlier rows or divide historical SEM again.</p>
+        <p class="design-help" data-combined-retained-scale="{{ side }}">Enter retained responses and SD/SEM on their original scale. The selected preprocessing uses the same fixed constants for the measured source and retained observations.</p>
+    </div>
+    <div class="design-field">
+        <label for="combined_{{ side }}_source">Source of expected {{ title|lower }} behavior</label>
+        <select id="combined_{{ side }}_source" name="combined_{{ side }}_source" aria-describedby="combined-{{ side }}-source-help">
+            <option value="file" selected>Fit a separate measured source dataset</option>
+            {% if side == 'in_vivo' %}
+            <option value="ivivc">Predict an in vivo reference from IVIVC calibration and target in vitro data</option>
+            <option value="scaling">Scale an in vitro source with an empirical time-scale distribution</option>
+            {% endif %}
+            <option value="existing">Fit the retained observations</option>
+            <option value="none">No generating reference for this fixed environment</option>
+        </select>
+        <p id="combined-{{ side }}-source-help" class="design-help">Proposed measurements need an explicit generating reference. A fixed environment can omit its reference; truth-based error and coverage then remain unavailable. Separate environment references are treated as independent.</p>
+        {{ field_error('combined_' ~ side ~ '_source') }}
+    </div>
+    <div data-combined-source-file="{{ side }}">
+        {{ data_upload(datasets['combined-' ~ role ~ '-source-file']) }}
+        <p class="design-help">This dataset describes expected behavior. Its rows are not counted as retained or proposed study observations.</p>
+    </div>
+    <div data-combined-source-controls="{{ side }}">
+        <div class="design-field">
+            <label for="combined_{{ side }}_model">{{ title }} expected-behavior model</label>
+            <select id="combined_{{ side }}_model" name="combined_{{ side }}_model">
+                {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
+            </select>
+            {{ field_error('combined_' ~ side ~ '_model') }}
+        </div>
+        <div class="design-field">
+            <label class="design-checkbox-label" for="combined_{{ side }}_allow_extrapolation"><input id="combined_{{ side }}_allow_extrapolation" name="combined_{{ side }}_allow_extrapolation" type="checkbox" value="on"> Allow fitted {{ title|lower }} source extrapolation</label>
+            <p class="design-help">Enable only when extending the fitted source beyond its observed times is a reasonable planning assumption.</p>
+            {{ field_error('combined_' ~ side ~ '_allow_extrapolation') }}
+        </div>
+    </div>
+    {% if side == 'in_vivo' %}
+    <div data-combined-reference-source="ivivc" hidden>
+        {{ data_upload(datasets['combined-reference-calibration-file']) }}
+        {{ data_upload(datasets['combined-reference-target-file']) }}
+        <p class="design-help">These inputs generate expected in vivo behavior. They are separate from the simulated study's IVIVC assessment and its independent prediction target, and do not count as study observations.</p>
+    </div>
+    <div data-combined-reference-source="scaling" hidden>
+        {{ data_upload(datasets['combined-scaling-source-file']) }}
+        {{ data_upload(datasets['combined-time-scale-file']) }}
+        <p class="design-help">These inputs generate expected in vivo behavior and do not count as study observations.</p>
+    </div>
+    {{ reference_source_controls(planning_models, reference_options, prefix='combined_reference_', hooks='combined-reference', ivivc_hooks='combined-reference-ivivc', analysis_model_label='recovery model') }}
+    <div data-combined-reference-range hidden>
+        <div class="design-field-grid">
+            {{ number_field('combined_reference_first_time', 'Reference first in vivo time', 0, 0, 'any') }}
+            {{ number_field('combined_reference_last_time', 'Reference last in vivo time', 52, 0, 'any') }}
+        </div>
+        <p class="design-help">The first time must precede the last, and the range must contain every proposed and retained in vivo time. This range defines the generating reference and recovery evaluation. IVIVC predictions must support the full range; scaled sources must support every positive-weight ratio unless source-model extrapolation is enabled.</p>
+    </div>
+    {% endif %}
+    <div class="design-field" data-combined-reference-update="{{ side }}" hidden>
+        <label for="combined_{{ side }}_reference_update">Update expected {{ title|lower }} behavior with retained observations</label>
+        <select id="combined_{{ side }}_reference_update" name="combined_{{ side }}_reference_update">
+            <option value="none" selected>Keep the separate reference unchanged</option>
+            <option value="reweight_prior">Update the separate reference with retained observations</option>
+        </select>
+        <p class="design-help">Updating reweights the separate reference's complete trajectories once using retained observations and their precision. The prior must use data independent of those observations. Fitting the retained observations directly does not perform this additional update.</p>
+        {{ field_error('combined_' ~ side ~ '_reference_update') }}
+    </div>
+</fieldset>
+{% endfor %}
+{%- endmacro %}
+
+{% macro combined_measurements(datasets) -%}
+<p class="design-help">Future measurement variability is separate from uncertainty in expected behavior. Each candidate specifies a constant number of independent replicates per proposed time in each environment.</p>
+{% for side, title, role in [('in_vitro', 'In vitro', 'in-vitro'), ('in_vivo', 'In vivo', 'in-vivo')] %}
+<div class="design-field" data-combined-historical="{{ side }}" hidden>
+    <label for="combined_{{ side }}_historical_error">Precision for retained {{ title|lower }} observations</label>
+    <select id="combined_{{ side }}_historical_error" name="combined_{{ side }}_historical_error">
+        <option value="supplied" selected>Use supplied historical SD/SEM</option>
+        <option value="future_model">Assume future variability where historical precision is missing</option>
+    </select>
+    <p class="design-help">Updating a separate reference requires supplied SD/SEM or this explicit fallback. Supplied SD/SEM takes precedence. The fallback treats each unqualified retained row as one independent observation, with SD evaluated once at its observed response and time. Planned replicate counts apply only to new measurements.</p>
+    {{ field_error('combined_' ~ side ~ '_historical_error') }}
+</div>
+<div data-combined-future="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+    <p class="design-help" data-combined-fallback-only="{{ side }}" hidden>This variability model supplies missing retained precision for the reference update. It does not allocate new measurements or replicates.</p>
+    {{ future_variability('combined_' ~ side ~ '_', datasets['combined-' ~ role ~ '-sd-profile-file'], side, hooks='combined') }}
+</div>
+<p class="design-help" data-combined-fixed="{{ side }}" hidden>{{ title }} observations are fixed. No new {{ title|lower }} measurements or replicate counts will be proposed.</p>
+{% endfor %}
+{%- endmacro %}
+
+{% macro combined_candidates() -%}
+<fieldset id="combined-candidates" class="design-comparison-options" tabindex="-1" data-combined-candidates>
+    <legend>Named candidate designs</legend>
+    <p class="design-help">Compare up to six manually specified candidates. Enter each proposed time once and set its replicate count separately. The count of additional distinct times excludes times already represented in retained observations; a newly proposed baseline counts as an additional time.</p>
+    {{ field_error('combined-candidates') }}
+    {% for index in range(6) %}{% set prefix = 'combined_candidate_' ~ index ~ '_' %}
+    <fieldset class="design-comparison-options" data-combined-candidate="{{ index }}" data-combined-active="{{ 'true' if index == 0 else 'false' }}"{% if index != 0 %} hidden{% endif %}>
+        <legend>Candidate {{ index + 1 }}</legend>
+        <div class="design-field">
+            <label for="{{ prefix }}name">Candidate name</label>
+            <input id="{{ prefix }}name" name="{{ prefix }}name" type="text" value="Design {{ index + 1 }}"{% if index != 0 %} disabled{% endif %}>
+            {{ field_error(prefix ~ 'name') }}
+        </div>
+        <div class="design-field-grid">
+            {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
+            <fieldset class="design-course-options" data-combined-candidate-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+                <legend>Additional {{ title|lower }} measurements</legend>
+                <div class="design-field">
+                    <label for="{{ prefix }}{{ side }}_times">Proposed {{ title|lower }} times</label>
+                    <input id="{{ prefix }}{{ side }}_times" name="{{ prefix }}{{ side }}_times" type="text" value="0,4,12,24,52" aria-describedby="{{ prefix }}{{ side }}_times-help"{% if index != 0 %} disabled{% endif %}>
+                    <p id="{{ prefix }}{{ side }}_times-help" class="design-help">Comma-separated distinct times. Reusing an existing time adds independent replicates there without adding a distinct time. Leave blank to retain existing observations without additions; a new study needs proposed times.</p>
+                    {{ field_error(prefix ~ side ~ '_times') }}
+                </div>
+                {{ number_field(prefix ~ side ~ '_replicates', 'Independent replicates per proposed time', 3, 1, '1', 'One constant count for this candidate and environment. Other manual candidates may use a different count. Historical replicate counts remain unchanged.', 100) }}
+            </fieldset>
+            {% endfor %}
+        </div>
+        <button type="button" data-remove-combined-candidate="{{ index }}">Remove this candidate</button>
+    </fieldset>
+    {% endfor %}
+    <button type="button" data-add-combined-candidate>Add a candidate design</button>
+</fieldset>
+{%- endmacro %}
+
+{% macro combined_advanced() -%}
+<div data-design-task="combined" hidden>
+    <div data-combined-ivivc-advanced hidden>
+        {{ number_field('combined_interval_draws', 'IVIVC uncertainty draws per simulated study', 100, 2, '1', 'Used for fitted relationship and independent target-prediction intervals, separately from generating-source parameter draws.') }}
+    </div>
+</div>
+{%- endmacro %}

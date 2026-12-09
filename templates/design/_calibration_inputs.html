@@ -82,78 +82,78 @@
 {% endfor %}
 {%- endmacro %}
 
-{% macro calibration_assessment(cal_options, datasets) -%}
+{% macro calibration_assessment(cal_options, datasets, prefix='cal', hooks='calibration', target_dataset='cal-target-file') -%}
 <div class="design-field-grid">
     <div class="design-field">
-        <label for="cal_approach">IVIVC approach</label>
-        <select id="cal_approach" name="cal_approach" aria-describedby="cal-approach-help">
+        <label for="{{ prefix }}_approach">IVIVC approach</label>
+        <select id="{{ prefix }}_approach" name="{{ prefix }}_approach" aria-describedby="{{ prefix }}-approach-help">
             {% for approach in cal_options.approaches %}<option value="{{ approach.id }}"{% if approach.id == 'approach2' %} selected{% endif %}>{{ approach.label }}</option>{% endfor %}
         </select>
-        {{ field_error('cal_approach') }}
+        {{ field_error(prefix ~ '_approach') }}
     </div>
-    <div class="design-field" data-calibration-model-fields hidden>
-        <label for="cal_model">Time-mapping model</label>
-        <select id="cal_model" name="cal_model" disabled>
-            {% for model in cal_options.models %}<option value="{{ model.id }}" data-calibration-approaches="{% for approach in cal_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
+    <div class="design-field" data-{{ hooks }}-model-fields hidden>
+        <label for="{{ prefix }}_model">Time-mapping model</label>
+        <select id="{{ prefix }}_model" name="{{ prefix }}_model" disabled>
+            {% for model in cal_options.models %}<option value="{{ model.id }}" data-{{ hooks }}-approaches="{% for approach in cal_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
         </select>
-        {{ field_error('cal_model') }}
+        {{ field_error(prefix ~ '_model') }}
     </div>
     <div class="design-field">
-        <label for="cal_method">Prediction / relationship method</label>
-        <select id="cal_method" name="cal_method">
-            {% for approach in cal_options.approaches %}{% for method in approach.methods %}<option value="{{ method.id }}" data-calibration-method-approach="{{ approach.id }}"{% if method.id == 'value_ratio' %} selected{% endif %}>{{ method.label }}</option>{% endfor %}{% endfor %}
+        <label for="{{ prefix }}_method">Prediction / relationship method</label>
+        <select id="{{ prefix }}_method" name="{{ prefix }}_method">
+            {% for approach in cal_options.approaches %}{% for method in approach.methods %}<option value="{{ method.id }}" data-{{ hooks }}-method-approach="{{ approach.id }}"{% if method.id == 'value_ratio' %} selected{% endif %}>{{ method.label }}</option>{% endfor %}{% endfor %}
         </select>
-        {{ field_error('cal_method') }}
+        {{ field_error(prefix ~ '_method') }}
     </div>
-    <div class="design-field" data-calibration-interpolation hidden>
-        <label for="cal_interpolation">Approach 1 interpolation</label>
-        <select id="cal_interpolation" name="cal_interpolation">
+    <div class="design-field" data-{{ hooks }}-interpolation hidden>
+        <label for="{{ prefix }}_interpolation">Approach 1 interpolation</label>
+        <select id="{{ prefix }}_interpolation" name="{{ prefix }}_interpolation">
             <option value="default" selected>Default response alignment</option>
             <option value="alternative">Alternative response alignment</option>
             <option value="none">No response interpolation</option>
         </select>
-        {{ field_error('cal_interpolation') }}
+        {{ field_error(prefix ~ '_interpolation') }}
     </div>
 </div>
-<div data-calibration-pair-fields>
+<div data-{{ hooks }}-pair-fields>
     <div class="design-field-grid">
         {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
         <div class="design-field">
-            <label for="cal_ivivc_{{ side }}_model">{{ title }} calibration model</label>
-            <select id="cal_ivivc_{{ side }}_model" name="cal_ivivc_{{ side }}_model" aria-describedby="cal-pair-help">
+            <label for="{{ prefix }}_ivivc_{{ side }}_model">{{ title }} calibration model</label>
+            <select id="{{ prefix }}_ivivc_{{ side }}_model" name="{{ prefix }}_ivivc_{{ side }}_model" aria-describedby="{{ prefix }}-pair-help">
                 {% for approach in cal_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
             </select>
-            {{ field_error('cal_ivivc_' ~ side ~ '_model') }}
+            {{ field_error(prefix ~ '_ivivc_' ~ side ~ '_model') }}
         </div>
         {% endfor %}
     </div>
-    <p id="cal-pair-help" class="design-help">Approach 2 refits each simulated calibration dataset with the model selected for that environment. Both models may be the same or different. This pair is used for every candidate; it is separate from the source models describing expected data above.</p>
+    <p id="{{ prefix }}-pair-help" class="design-help">Approach 2 refits each simulated calibration dataset with the model selected for that environment. Both models may be the same or different. This pair is used for every candidate; it is separate from the source models describing expected data{% if prefix == 'cal' %} above{% endif %}.</p>
 </div>
-<p id="cal-approach-help" class="design-help">Each simulated calibration dataset goes through the shared IVIVC pipeline. Approach 2 weights fits and propagates supported SD/SEM. Approach 1 uses simulated measurement variability, then applies its ordinary time-mapping fit and fitted relationship uncertainty; response SD/SEM does not weight that mapping. Source models above describe expected data and are independent of the IVIVC model choices.</p>
+<p id="{{ prefix }}-approach-help" class="design-help">Each simulated calibration dataset goes through the shared IVIVC pipeline. Approach 2 weights fits and propagates supported SD/SEM. Approach 1 uses simulated measurement variability, then applies its ordinary time-mapping fit and fitted relationship uncertainty; response SD/SEM does not weight that mapping. Source models{% if prefix == 'cal' %} above{% endif %} describe expected data and are independent of the IVIVC model choices.</p>
 <div class="design-field">
-    <label class="design-checkbox-label" for="cal_relationship"><input id="cal_relationship" name="cal_relationship" type="checkbox" value="on" checked> Assess the fitted relationship</label>
-    {{ field_error('cal_relationship') }}
+    <label class="design-checkbox-label" for="{{ prefix }}_relationship"><input id="{{ prefix }}_relationship" name="{{ prefix }}_relationship" type="checkbox" value="on" checked> Assess the fitted relationship</label>
+    {{ field_error(prefix ~ '_relationship') }}
 </div>
-<div data-calibration-relationship>
-    <div class="design-field" data-calibration-evaluation="time">
-        <label for="cal_evaluation_times">Relationship evaluation times</label>
-        <input id="cal_evaluation_times" name="cal_evaluation_times" type="text" value="0,2,4" aria-describedby="cal-evaluation-help">
-        <p id="cal-evaluation-help" class="design-help">Comma-separated in vitro times. Approach 1 evaluates mapped in vivo time; Approach 2 response-ratio assessment evaluates the in vivo / in vitro response ratio at these times.</p>
-        {{ field_error('cal_evaluation_times') }}
+<div data-{{ hooks }}-relationship>
+    <div class="design-field" data-{{ hooks }}-evaluation="time">
+        <label for="{{ prefix }}_evaluation_times">Relationship evaluation times</label>
+        <input id="{{ prefix }}_evaluation_times" name="{{ prefix }}_evaluation_times" type="text" value="0,2,4" aria-describedby="{{ prefix }}-evaluation-help">
+        <p id="{{ prefix }}-evaluation-help" class="design-help">Comma-separated in vitro times. Approach 1 evaluates mapped in vivo time; Approach 2 response-ratio assessment evaluates the in vivo / in vitro response ratio at these times.</p>
+        {{ field_error(prefix ~ '_evaluation_times') }}
     </div>
-    <div class="design-field" data-calibration-evaluation="response" hidden>
-        <label for="cal_response_levels">Inverse-mapping response levels</label>
-        <input id="cal_response_levels" name="cal_response_levels" type="text" value=".9,.5,.1" aria-describedby="cal-response-levels-help">
-        <p id="cal-response-levels-help" class="design-help">Comma-separated values on the analyzed in vivo response scale. The relationship output is the in vivo time to each response. A time-constant-ratio assessment instead reports one dimensionless ratio.</p>
-        {{ field_error('cal_response_levels') }}
+    <div class="design-field" data-{{ hooks }}-evaluation="response" hidden>
+        <label for="{{ prefix }}_response_levels">Inverse-mapping response levels</label>
+        <input id="{{ prefix }}_response_levels" name="{{ prefix }}_response_levels" type="text" value=".9,.5,.1" aria-describedby="{{ prefix }}-response-levels-help">
+        <p id="{{ prefix }}-response-levels-help" class="design-help">Comma-separated values on the analyzed in vivo response scale. The relationship output is the in vivo time to each response. A time-constant-ratio assessment instead reports one dimensionless ratio.</p>
+        {{ field_error(prefix ~ '_response_levels') }}
     </div>
 </div>
 <div class="design-field">
-    <label class="design-checkbox-label" for="cal_assess_target"><input id="cal_assess_target" name="cal_assess_target" type="checkbox" value="on"> Assess predictions for a specified target in vitro dataset</label>
-    {{ field_error('cal_assess_target') }}
+    <label class="design-checkbox-label" for="{{ prefix }}_assess_target"><input id="{{ prefix }}_assess_target" name="{{ prefix }}_assess_target" type="checkbox" value="on"> Assess predictions for a specified target in vitro dataset</label>
+    {{ field_error(prefix ~ '_assess_target') }}
 </div>
-<div data-calibration-target hidden>
-    {{ data_upload(datasets['cal-target-file']) }}
+<div data-{{ hooks }}-target hidden>
+    {{ data_upload(datasets[target_dataset]) }}
     <p class="design-help">This target stays fixed across calibration simulations. Its measurements and their errors are assumed independent of calibration measurements. Approach 2 supports target-input SD/SEM; leave target uncertainty unspecified for Approach 1.</p>
 </div>
 <p class="design-help">Error and coverage outputs require corresponding assumed true reference trajectories within their supported range. Precision and calculation-success outputs remain informative when a truth-based quantity is unavailable. These comparisons assess the supplied assumptions; they do not establish scientific validity or select an overall best IVIVC.</p>

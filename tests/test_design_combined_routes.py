@@ -1,0 +1,376 @@
+"""Real Flask imports, uploads, and rendering for the Combined task.
+
+No framework substitutes are used when the web environment is unavailable.
+"""
+
+import io
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from test_design_combined import CANDIDATE, course, form, ivivc_form
+from utilities.design_combined import run_combined_comparison
+from utilities.design_uploads import DATASETS
+
+
+try:
+    import flask
+except ModuleNotFoundError as error:
+    if error.name != 'flask':
+        raise
+    WEB_AVAILABLE = False
+else:
+    WEB_AVAILABLE = True
+if WEB_AVAILABLE:
+    from design_app import create_app
+
+
+def csv_text(*, rate=.1, times=(0., 2., 4., 6., 8.), amplitude=1.):
+    data = course(time=times, rate=rate)
+    return 'time,response\n' + ''.join(f'{time:.17g},{value:.17g}\n'
+                                      for time, value in zip(data.time, amplitude * data.value))
+
+
+def calibration_csv():
+    data = course(rate=.2)
+    return 'unused,t_iv,y_iv,t_vivo,y_vivo\n' + ''.join(
+        f'999,{time:.17g},{value:.17g},{2*time:.17g},{value:.17g}\n'
+        for time, value in zip(data.time, data.value))
+
+
+VIVO = csv_text()
+VITRO = csv_text(rate=.2)
+TARGET = csv_text(rate=.2, times=(1., 3.))
+PROFILE = 'time,sd\n0,.02\n8,.04\n'
+CALIBRATION = calibration_csv()
+RATIOS = 'tau_ratio,probability,source_name\n2,1,A\n3,3,B\n9,0,Unused\n'
+REFERENCE_MAPPING = {
+    'combined-reference-calibration-file__in_vitro__time_column': 't_iv',
+    'combined-reference-calibration-file__in_vitro__response_column': 'y_iv',
+    'combined-reference-calibration-file__in_vivo__time_column': 't_vivo',
+    'combined-reference-calibration-file__in_vivo__response_column': 'y_vivo',
+}
+RATIO_MAPPING = {
+    'combined-time-scale-file__ratio_column': 'tau_ratio',
+    'combined-time-scale-file__weight_column': 'probability',
+    'combined-time-scale-file__source_column': 'source_name',
+}
+
+
+@unittest.skipUnless(WEB_AVAILABLE, 'Combined HTTP tests require the installed Flask web environment.')
+class CombinedDesignRoutes(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app({'TESTING': True})
+        self.client = self.app.test_client()
+
+    @staticmethod
+    def upload(content, filename):
+        return io.BytesIO(content.encode('utf-8') if isinstance(content, str) else content), filename
+
+    @staticmethod
+    def mapped(role, **options):
+        return {role + '__profile__' + key: value for key, value in options.items()}
+
+    def calculate(self, values=None, *, source_vivo=VIVO, source_vitro=None,
+                  existing_vivo=None, existing_vitro=None,
+                  profile_vivo=None, profile_vitro=None, target=None,
+                  reference_calibration=None, reference_target=None,
+                  scaling_source=None, ratios=None, **changes):
+        data = dict(form() if values is None else values)
+        data.update(changes)
+        for field, content, filename in (
+            ('combined_in_vivo_source_file', source_vivo, 'expected-vivo.csv'),
+            ('combined_in_vitro_source_file', source_vitro, 'expected-vitro.csv'),
+            ('combined_existing_in_vivo', existing_vivo, 'retained-vivo.csv'),
+            ('combined_existing_in_vitro', existing_vitro, 'retained-vitro.csv'),
+            ('combined_in_vivo_profile', profile_vivo, 'vivo-sd.csv'),
+            ('combined_in_vitro_profile', profile_vitro, 'vitro-sd.csv'),
+            ('combined_prediction', target, 'independent-target.csv'),
+            ('combined_reference_calibration_file', reference_calibration, 'generating-calibration.csv'),
+            ('combined_reference_target_file', reference_target, 'generating-target.csv'),
+            ('combined_scaling_source_file', scaling_source, 'generating-in-vitro.csv'),
+            ('combined_time_scale_file', ratios, 'generating-ratios.csv'),
+        ):
+            if content is not None:
+                data[field] = self.upload(content, filename)
+        return self.client.post('/calculate', data=data, content_type='multipart/form-data')
+
+    def success(self, response):
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        payload = response.get_json()
+        self.assertIs(payload['ok'], True)
+        self.assertIn('data-combined-result', payload['html'])
+        self.assertNotRegex(payload['html'], r'>\s*(?:nan|[-+]?inf(?:inity)?)\s*<')
+        self.assertFalse(response.headers.getlist('Set-Cookie'))
+        return payload
+
+    def error(self, response, field):
+        self.assertEqual(response.status_code, 400, response.get_data(as_text=True))
+        payload = response.get_json()
+        self.assertIs(payload['ok'], False)
+        self.assertNotIn('html', payload)
+        self.assertTrue(any(item.get('field_id') == field for item in payload['errors']), payload)
+
+    def test_one_side_calculates_from_current_upload_and_ignores_inactive_files(self):
+        with patch('utilities.design_combined.run_combined_comparison',
+                   wraps=run_combined_comparison) as calculate:
+            payload = self.success(self.calculate(
+                source_vitro=b'\xff\x00', existing_vivo=b'\xff\x00',
+                profile_vivo=b'\xff\x00', target=b'\xff\x00',
+                reference_calibration=b'\xff\x00', reference_target=b'\xff\x00',
+                scaling_source=b'\xff\x00', ratios=b'\xff\x00',
+                combined_in_vitro_mode='inactive invalid value',
+                combined_interval_draws='inactive invalid value',
+                cal_approach='inactive invalid value',
+            ))
+        inputs = calculate.call_args.kwargs
+        self.assertEqual(set(inputs), {'in_vivo_source'})
+        np.testing.assert_allclose(inputs['in_vivo_source'].value, course().value)
+        self.assertIn('Candidate &lt;tag-marker&gt;', payload['html'])
+        self.assertNotIn('<tag-marker>', payload['html'])
+
+    def test_fixed_baseline_maps_historical_sd_to_sem_once_and_requires_no_source(self):
+        retained = []
+
+        def record(*args, **kwargs):
+            result = run_combined_comparison(*args, **kwargs)
+            retained.append(result)
+            return result
+
+        with patch('utilities.design_combined.run_combined_comparison', side_effect=record) as calculate:
+            self.success(self.calculate(form(
+                combined_in_vivo_mode='fixed', combined_in_vivo_source='none',
+                combined_candidate_0_in_vivo_times='inactive invalid value',
+            ), source_vivo=None, existing_vivo=VIVO, **self.mapped(
+                'combined-existing-in-vivo-file', uncertainty='mean_sd',
+                error_source='constant', error_value='.06',
+                count_source='constant', count_value='4')))
+        old = calculate.call_args.kwargs['existing_in_vivo']
+        np.testing.assert_allclose(old.observation_uncertainty.sigma, .03)
+        np.testing.assert_array_equal(old.observation_uncertainty.replicate_counts, [4] * 5)
+        result, = retained
+        simulated = result.comparison.results[CANDIDATE]
+        self.assertIsNone(result.references['in_vivo'])
+        self.assertEqual(simulated.sampling_counts['in_vivo'].new_measurements, 0)
+        for data in simulated.observations['in_vivo']:
+            np.testing.assert_array_equal(data.value, old.value)
+            np.testing.assert_allclose(data.observation_uncertainty.sigma, .03)
+
+    def test_combined_upload_roles_use_the_shared_inspect_and_preview_routes(self):
+        for role, dataset in DATASETS.items():
+            if not role.startswith('combined-'):
+                continue
+            content = {'sd_profile': PROFILE, 'pair': CALIBRATION,
+                       'ratios': RATIOS, 'course': VIVO}[dataset['kind']]
+            with self.subTest(role=role):
+                response = self.client.post('/data/inspect', data={
+                    'dataset_id': role, 'file': self.upload(content, 'current.csv'),
+                }, content_type='multipart/form-data')
+                self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+                self.assertEqual(response.get_json()['dataset_id'], role)
+                self.assertFalse(response.get_json()['requires_sheet'])
+                preview = dict(dataset_id=role, file=self.upload(content, 'current.csv'))
+                if dataset['kind'] == 'sd_profile':
+                    preview.update({role + '__time_column': 'time', role + '__sd_column': 'sd'})
+                elif dataset['kind'] == 'pair':
+                    preview.update(REFERENCE_MAPPING)
+                elif dataset['kind'] == 'ratios':
+                    preview.update(RATIO_MAPPING)
+                response = self.client.post('/data/preview', data=preview,
+                                            content_type='multipart/form-data')
+                self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+                self.assertEqual(response.get_json()['dataset_id'], role)
+
+    def test_active_profile_and_independent_target_are_parsed_without_second_sem_division(self):
+        with patch('utilities.design_combined.run_combined_comparison',
+                   wraps=run_combined_comparison) as calculate:
+            self.success(self.calculate(ivivc_form(
+                combined_in_vivo_observation_kind='time_profile_sd',
+                combined_assess_target='on',
+            ), existing_vitro=VITRO, profile_vivo=PROFILE, target=TARGET,
+                **self.mapped('combined-target-file', uncertainty='mean_sem',
+                    error_source='constant', error_value='.04',
+                    count_source='constant', count_value='16'),
+                **{'combined-in-vivo-sd-profile-file__time_column': 'time',
+                   'combined-in-vivo-sd-profile-file__sd_column': 'sd'}))
+        inputs = calculate.call_args.kwargs
+        self.assertEqual(inputs['in_vivo_profile'].kind, 'time_profile_sd')
+        target = inputs['prediction']
+        np.testing.assert_allclose(target.observation_uncertainty.sigma, .04)
+        np.testing.assert_array_equal(target.observation_uncertainty.replicate_counts, [16, 16])
+        self.assertIsNot(target, inputs['existing_in_vitro'])
+
+    def test_generating_ivivc_uploads_and_model_pair_stay_separate_from_assessment_target(self):
+        retained = []
+
+        def record(*args, **kwargs):
+            result = run_combined_comparison(*args, **kwargs)
+            retained.append(result)
+            return result
+
+        mapping = dict(REFERENCE_MAPPING)
+        mapping.update({
+            'combined-reference-calibration-file__in_vivo__' + key: value
+            for key, value in dict(uncertainty='mean_sd', error_source='constant',
+                                   error_value='.06', count_source='constant', count_value='9').items()
+        })
+        mapping.update(self.mapped('combined-reference-target-file', uncertainty='mean_sem',
+                                   error_source='constant', error_value='.01',
+                                   count_source='constant', count_value='4'))
+        mapping.update(self.mapped('combined-target-file', uncertainty='mean_sem',
+                                   error_source='constant', error_value='.04',
+                                   count_source='constant', count_value='16'))
+        with patch('utilities.design_combined.run_combined_comparison', side_effect=record) as calculate:
+            self.success(self.calculate(ivivc_form(
+                combined_in_vivo_source='ivivc', combined_assess_target='on',
+                combined_reference_ivivc_approach='approach2',
+                combined_reference_ivivc_in_vitro_model='exponential',
+                combined_reference_ivivc_in_vivo_model='exponential_normalized',
+                combined_reference_ivivc_method='value_ratio',
+                combined_reference_first_time='0', combined_reference_last_time='8',
+            ), source_vivo=b'\xff\x00', existing_vitro=VITRO,
+                reference_calibration=CALIBRATION, reference_target=VITRO, target=TARGET,
+                scaling_source=b'\xff\x00', ratios=b'\xff\x00', **mapping))
+        inputs = calculate.call_args.kwargs
+        self.assertEqual(set(inputs), {'existing_in_vitro', 'reference_in_vitro',
+                                      'reference_in_vivo', 'reference_prediction', 'prediction'})
+        np.testing.assert_array_equal(inputs['reference_in_vitro'].time, [0., 2., 4., 6., 8.])
+        np.testing.assert_array_equal(inputs['reference_in_vivo'].time, [0., 4., 8., 12., 16.])
+        np.testing.assert_allclose(inputs['reference_in_vivo'].observation_uncertainty.sigma, .02)
+        np.testing.assert_allclose(inputs['reference_prediction'].observation_uncertainty.sigma, .01)
+        np.testing.assert_allclose(inputs['prediction'].observation_uncertainty.sigma, .04)
+        self.assertIsNot(inputs['reference_prediction'], inputs['prediction'])
+        self.assertIsNot(inputs['reference_in_vitro'], inputs['existing_in_vitro'])
+        result, = retained
+        source = result.source_details['in_vivo']['reference_source']
+        self.assertEqual(source['selection'], 'approach2:exponential|exponential_normalized')
+        self.assertEqual(source['method'], 'value_ratio')
+        assessment_pair = result.request.ivivc_options['model_pair']
+        self.assertEqual(assessment_pair.in_vitro_model, 'exponential_normalized')
+        self.assertEqual(assessment_pair.in_vivo_model, 'exponential')
+        self.assertEqual(result.request.in_vivo.recovery_model_name, 'exponential_normalized')
+        np.testing.assert_array_equal(result.references['in_vivo'].time_grid[[0, -1]], [0., 8.])
+        np.testing.assert_array_equal(result.request.ivivc_options['prediction'].time, [1., 3.])
+        np.testing.assert_array_equal(
+            result.comparison.summaries[CANDIDATE]['ivivc']['prediction']['coordinate'], [1., 3.])
+
+    def test_fixed_scaling_update_routes_future_profile_and_preserves_analyzed_history(self):
+        retained = []
+
+        def record(*args, **kwargs):
+            result = run_combined_comparison(*args, **kwargs)
+            retained.append(result)
+            return result
+
+        values = form(
+            combined_in_vivo_mode='fixed', combined_in_vivo_source='scaling',
+            combined_in_vivo_reference_update='reweight_prior',
+            combined_in_vivo_historical_error='future_model',
+            combined_in_vivo_observation_kind='time_profile_sd',
+            combined_normalization='initial_value',
+            combined_reference_scaling_model='exponential_normalized',
+            combined_reference_first_time='0', combined_reference_last_time='8',
+        )
+        with patch('utilities.design_combined.run_combined_comparison', side_effect=record) as calculate:
+            self.success(self.calculate(values,
+                source_vivo=b'\xff\x00', existing_vivo=csv_text(amplitude=.85),
+                scaling_source=csv_text(rate=.2, amplitude=10.), ratios=RATIOS,
+                profile_vivo=PROFILE, reference_calibration=b'\xff\x00',
+                reference_target=b'\xff\x00', target=b'\xff\x00', **RATIO_MAPPING))
+        inputs = calculate.call_args.kwargs
+        self.assertEqual(set(inputs), {'existing_in_vivo', 'in_vivo_profile',
+                                      'scaling_source', 'distribution'})
+        self.assertIsNone(inputs['existing_in_vivo'].observation_uncertainty)
+        np.testing.assert_allclose(inputs['scaling_source'].value, 10. * course(rate=.2).value)
+        np.testing.assert_array_equal(inputs['distribution'].ratios, [2., 3., 9.])
+        np.testing.assert_allclose(inputs['distribution'].weights, [.25, .75, 0.])
+        self.assertEqual(inputs['distribution'].source_ids, ('A', 'B', 'Unused'))
+        self.assertEqual(inputs['in_vivo_profile'].kind, 'time_profile_sd')
+        result, = retained
+        old = result.analyzed_existing['in_vivo']
+        np.testing.assert_allclose(old.value, .85 * course().value)
+        np.testing.assert_allclose(old.observation_uncertainty.sigma, [.02, .02, .02, .04, .04])
+        self.assertEqual(old.observation_uncertainty.source, 'future_model_assumption')
+        self.assertEqual(old.observation_uncertainty.response_kind, 'individual')
+        details = result.source_details['in_vivo']
+        self.assertEqual(details['reference_update'], 'reweight_prior')
+        np.testing.assert_allclose(details['reference_source']['source_curves'][0]['value'],
+                                   course(rate=.2).value)
+        prior, updated = details['prior_reference'], result.references['in_vivo']
+        np.testing.assert_array_equal(updated.value_draws, prior.value_draws)
+        self.assertFalse(np.allclose(updated.draw_weights, prior.draw_weights))
+        simulated = result.comparison.results[CANDIDATE]
+        self.assertEqual(simulated.sampling_counts['in_vivo'].new_measurements, 0)
+        for data in simulated.observations['in_vivo']:
+            np.testing.assert_array_equal(data.time, old.time)
+            np.testing.assert_array_equal(data.value, old.value)
+            np.testing.assert_array_equal(data.observation_uncertainty.sigma,
+                                          old.observation_uncertainty.sigma)
+
+    def test_derived_reference_missing_files_and_invalid_active_controls_link_to_current_inputs(self):
+        ivivc = form(
+            combined_in_vivo_source='ivivc',
+            combined_reference_ivivc_approach='approach2',
+            combined_reference_ivivc_in_vitro_model='exponential',
+            combined_reference_ivivc_in_vivo_model='exponential_normalized',
+            combined_reference_ivivc_method='value_ratio',
+            combined_reference_first_time='0', combined_reference_last_time='8',
+        )
+        scaling = form(
+            combined_in_vivo_source='scaling',
+            combined_reference_scaling_model='exponential_normalized',
+            combined_reference_first_time='0', combined_reference_last_time='8',
+        )
+        for values, uploads, field in (
+            (ivivc, {}, 'combined-reference-calibration-file'),
+            (ivivc, {'reference_calibration': CALIBRATION}, 'combined-reference-target-file'),
+            (scaling, {}, 'combined-scaling-source-file'),
+            (scaling, {'scaling_source': VITRO}, 'combined-time-scale-file'),
+        ):
+            with self.subTest(field=field):
+                self.error(self.calculate(values, **uploads, **REFERENCE_MAPPING), field)
+        self.error(self.calculate(ivivc,
+            reference_calibration=CALIBRATION, reference_target=VITRO,
+            combined_reference_ivivc_method='unsupported', **REFERENCE_MAPPING),
+            'combined_reference_ivivc_method')
+        self.error(self.calculate(ivivc,
+            reference_calibration=CALIBRATION, reference_target=VITRO,
+            **{**REFERENCE_MAPPING,
+               'combined-reference-calibration-file__in_vivo__response_column': 'missing'}),
+            'combined-reference-calibration-file__in_vivo__response_column')
+        self.error(self.calculate(scaling, scaling_source=VITRO, ratios=RATIOS,
+            **{**RATIO_MAPPING, 'combined-time-scale-file__ratio_column': 'missing'}),
+            'combined-time-scale-file__ratio_column')
+        self.error(self.calculate(scaling, scaling_source=VITRO, ratios=RATIOS,
+            existing_vivo=VIVO, combined_in_vivo_mode='fixed',
+            combined_in_vivo_reference_update='reweight_prior',
+            combined_in_vivo_historical_error='future_model',
+            combined_in_vivo_observation_kind='time_profile_sd', **RATIO_MAPPING),
+            'combined-in-vivo-sd-profile-file')
+
+    def test_missing_files_and_invalid_current_mapping_link_to_combined_controls(self):
+        self.error(self.calculate(source_vivo=None), 'combined-in-vivo-source-file')
+        self.error(self.calculate(combined_in_vivo_mode='additions'),
+                   'combined-existing-in-vivo-file')
+        self.error(self.calculate(combined_in_vivo_observation_kind='time_profile_sd'),
+                   'combined-in-vivo-sd-profile-file')
+        with patch('utilities.design_combined.run_combined_comparison') as calculate:
+            self.error(self.calculate(**self.mapped(
+                'combined-in-vivo-source-file', response_column='absent-column')),
+                'combined-in-vivo-source-file__profile__response_column')
+            calculate.assert_not_called()
+
+    def test_no_outcome_and_empty_prospective_schedule_return_actionable_errors(self):
+        self.error(self.calculate(combined_recover_in_vivo=''), 'combined-assessments')
+        self.error(self.calculate(combined_candidate_0_in_vivo_times=''),
+                   'combined_candidate_0_in_vivo_times')
+        self.error(self.calculate(combined_candidate_6_name='Seventh'), 'combined-candidates')
+
+    def test_generation_endpoint_keeps_combined_manual_candidates_out_of_legacy_generation(self):
+        response = self.client.post('/generate-candidates', data=form())
+        self.error(response, 'task')
+
+
+if __name__ == '__main__':
+    unittest.main()

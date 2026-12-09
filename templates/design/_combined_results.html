@@ -1,0 +1,146 @@
+{% from 'design/_charts.html' import interactive_chart %}
+{% macro failures(record) %}
+{% if record.stages %}
+<p class="design-help">{% for stage in record.stages %}{{ stage.stage }}: {{ stage.count }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>
+{% if record.examples %}<ul>{% for error in record.examples %}<li>{{ error.stage }} ({{ error.type }}): {{ error.message }}</li>{% endfor %}</ul>{% endif %}
+{% else %}<p class="design-help">No stage exceptions were recorded.</p>{% endif %}
+{% endmacro %}
+
+<div data-combined-result>
+    <section class="design-section" aria-labelledby="combined-summary-heading">
+        <h3 id="combined-summary-heading" tabindex="-1">Combined comparison</h3>
+        <p>Each candidate uses the same simulated measurements for its selected curve-recovery and IVIVC assessments. Historical observations remain fixed.</p>
+        <div class="design-preview-table"><table class="design-settings-table">
+            <caption>Inputs used for this comparison</caption>
+            <tbody>{% for label, value in settings_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% if warnings %}<details class="design-notice" open><summary>Calculation notes</summary><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></details>{% endif %}
+    </section>
+
+    <section class="design-section" aria-labelledby="combined-schedules-heading">
+        <h3 id="combined-schedules-heading" tabindex="-1">Candidate schedules</h3>
+        <div class="design-preview-table"><table>
+            <caption>Sampling counts for each candidate and environment</caption>
+            <thead><tr><th scope="col">Candidate</th><th scope="col">Environment</th><th scope="col">Additional measurement times</th><th scope="col">Replicates at each</th><th scope="col">Existing distinct times</th><th scope="col">Additional distinct times</th><th scope="col">Repeated existing times</th><th scope="col">Total distinct times</th><th scope="col">New measurements</th></tr></thead>
+            <tbody>{% for row in schedules %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.side }}</td><td>{{ row.times }}</td><td>{{ row.replicates }}</td><td>{{ row.existing }}</td><td>{{ row.additional }}</td><td>{{ row.repeated }}</td><td>{{ row.total }}</td><td>{{ row.measurements }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <p class="design-help">Sampling again at a retained time adds independent measurements without adding a distinct time. New replicate counts do not change historical values or reduce their SEM. Reference-source rows are not counted as retained observations unless explicitly selected for that role.</p>
+        <details><summary>Future variability and observation availability</summary>
+            {% for row in schedules %}<h4>{{ row.name }} · {{ row.side }}</h4><p>{{ row.variability }}</p>{{ failures(row.failures) }}{% endfor %}
+            <p class="design-help">Future SD and its minimum use the analyzed response scale. CV is a fraction of absolute response. A failed addition remains an unavailable study; it is not replaced with a fit using only historical observations.</p>
+        </details>
+    </section>
+
+    <section class="design-section" aria-labelledby="combined-recovery-heading">
+        <h3 id="combined-recovery-heading" tabindex="-1">Independent curve recovery</h3>
+        {% if not recovery_sections %}<p>Independent curve recovery was not selected.</p>{% endif %}
+        {% for section in recovery_sections %}
+        <h4>{{ section.label }} · {{ section.model }}</h4>
+        {{ interactive_chart(section.figure, section.plot, section.title, section.x_label, section.y_label, section.identifier) }}
+        <p class="design-help">Candidate curves are pointwise medians across complete available recovered curves. The central generating reference provides context; each study's numerical error is calculated against its own generating trajectory.</p>
+        <div class="design-preview-table"><table>
+            <caption>{{ section.label }} recovery: every requested study remains in the availability counts</caption>
+            <thead><tr><th scope="col">Candidate</th><th scope="col">Fits / studies</th><th scope="col">Curves / studies</th><th scope="col">Intervals / studies</th><th scope="col">Truth / studies</th><th scope="col">Mean integrated RMSE</th><th scope="col">Mean normalized RMSE</th><th scope="col">Mean maximum error</th><th scope="col">Mean curve-interval width</th></tr></thead>
+            <tbody>{% for row in section.rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.fits }} / {{ row.total }}</td><td>{{ row.curves }} / {{ row.total }}</td><td>{{ row.intervals }} / {{ row.total }}</td><td>{{ row.truth }} / {{ row.total }}</td>{% for key in ['integrated_rmse', 'normalized_integrated_rmse', 'maximum_absolute_error', 'mean_curve_interval_width'] %}<td>{{ row.metrics[key].mean }} (n={{ row.metrics[key].count }})</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table></div>
+        <p class="design-help">Metric summaries use available calculations; read their counts alongside the estimates. A dash means unavailable. Interval widths describe approximate {{ section.confidence_level }}% fitted mean-curve intervals from parameter covariance and exclude future-observation scatter. Recovery errors describe variation across the simulated studies under the supplied assumptions.</p>
+        <details><summary>{{ section.label }} metric distributions and calculation details</summary>
+            {% for row in section.rows %}<h4>{{ row.name }}</h4>
+            <div class="design-preview-table"><table>
+                <thead><tr><th scope="col">Metric</th><th scope="col">Available / studies</th><th scope="col">Mean</th><th scope="col">Median</th><th scope="col">90th percentile</th><th scope="col">95th percentile</th></tr></thead>
+                <tbody>{% for metric in row.metrics.values() %}<tr><th scope="row">{{ metric.label }}</th><td>{{ metric.count }} / {{ row.total }}</td><td>{{ metric.mean }}</td><td>{{ metric.median }}</td><td>{{ metric.p90 }}</td><td>{{ metric.p95 }}</td></tr>{% endfor %}</tbody>
+            </table></div>{{ failures(row.failures) }}{% endfor %}
+        </details>
+        {% endfor %}
+    </section>
+
+    <section class="design-section" aria-labelledby="combined-ivivc-heading">
+        <h3 id="combined-ivivc-heading" tabindex="-1">IVIVC assessment</h3>
+        {% if not assess_ivivc %}<p>IVIVC assessment was not selected.</p>{% else %}
+        <div class="design-preview-table"><table>
+            <caption>IVIVC fitting availability</caption>
+            <thead><tr><th scope="col">Candidate</th><th scope="col">Available fits / requested studies</th></tr></thead>
+            <tbody>{% for row in ivivc_fit_rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.fits }} / {{ row.total }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% for output in output_sections %}<h4>{{ output.title }}</h4>
+        <p class="design-help">Output: {{ output.quantity_label }}. Evaluation coordinate: {{ output.coordinate_label }}.</p>
+        {{ interactive_chart(output.figure, output.plot, output.title, output.x_label, output.y_label, output.identifier) }}
+        <p class="design-help">The plot shows pointwise medians across available simulated studies. Available counts can differ by coordinate. These curves summarize across-study variation; fitted uncertainty intervals are evaluated separately below.</p>
+        <div class="design-preview-table"><table>
+            <caption>{{ output.title }}: precision, error, and availability</caption>
+            <thead><tr><th scope="col">Candidate</th><th scope="col">All estimates available</th><th scope="col">All intervals available</th><th scope="col">Mean interval width</th><th scope="col">RMSE</th><th scope="col">Coverage over all known truth</th><th scope="col">Coverage among available intervals</th></tr></thead>
+            <tbody>{% for row in output.candidates %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.complete_point_rate }}</td><td>{{ row.complete_interval_rate }}</td><td>{{ row.width }} ({{ row.width_count }} point calculations)</td><td>{{ row.rmse }} ({{ row.error_count }} estimate/truth pairs)</td><td>{{ row.coverage }} ({{ row.truth_count }} truth points)</td><td>{{ row.conditional_coverage }} ({{ row.interval_truth_count }} interval/truth pairs)</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% for row in output.candidates %}<details><summary>{{ row.name }} · pointwise values and availability</summary>
+            <div class="design-preview-table"><table>
+                <caption>{{ row.quantity_label }}; {{ row.n_simulations }} requested studies</caption>
+                <thead><tr><th scope="col">{{ row.coordinate_label }}</th><th scope="col">Available estimates</th><th scope="col">Available intervals</th><th scope="col">Mean width / count</th><th scope="col">RMSE / count</th><th scope="col">Coverage / truth count</th><th scope="col">Conditional coverage / interval-truth count</th>{% if row.empirical %}<th scope="col">Empirical estimate median / range</th><th scope="col">Empirical error median / range</th>{% endif %}</tr></thead>
+                <tbody>{% for point in row.points %}<tr><th scope="row">{{ point.coordinate }}</th><td>{{ point.point_count }} / {{ row.n_simulations }}</td><td>{{ point.interval_count }} / {{ row.n_simulations }}</td><td>{{ point.width }} / {{ point.width_count }}</td><td>{{ point.rmse }} / {{ point.error_count }}</td><td>{{ point.coverage }} / {{ point.truth_count }}</td><td>{{ point.conditional_coverage }} / {{ point.interval_truth_count }}</td>{% if row.empirical %}<td>{{ point.estimate_median }} / {{ point.estimate_range }}</td><td>{{ point.error_median }} / {{ point.error_range }}</td>{% endif %}</tr>{% endfor %}</tbody>
+            </table></div>
+            {% if row.diagnostics.statuses %}<p class="design-help">Point statuses: {% for status in row.diagnostics.statuses %}{{ status.label }}: {{ status.count }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+            {% if row.diagnostics.conditional_count %}<p class="design-help">{{ row.diagnostics.conditional_count }} point calculations used conditional intervals from successful propagation draws. Valid-draw counts: {{ row.diagnostics.valid_samples }}{% if row.diagnostics.min_valid_fraction %}; minimum valid fraction: {{ row.diagnostics.min_valid_fraction }}{% endif %}.</p>{% endif %}
+        </details>{% endfor %}
+        {% endfor %}
+        <p class="design-help">Availability includes every requested study. Errors require both estimates and assumed truth. Coverage over all known truth treats an unavailable interval as not covering; conditional coverage uses available interval/truth pairs. These are pointwise summaries, not simultaneous whole-curve coverage. Independent target inputs remain the same for every candidate.</p>
+        {% if is_approach1 %}<p class="design-help">Approach 1 uses response variability to simulate measurements. Its time-mapping fit remains unweighted by supplied response SD/SEM; mapping-fit intervals and variation across studies describe different quantities.</p>{% endif %}
+        <details><summary>IVIVC calculation details</summary>{% for row in ivivc_fit_rows %}<h4>{{ row.name }}</h4>{{ failures(row.failures) }}{% endfor %}</details>
+        {% endif %}
+    </section>
+
+    <section class="design-section" aria-labelledby="combined-sources-heading">
+        <h3 id="combined-sources-heading" tabindex="-1">Sources and retained observations</h3>
+        {% for imported in source_summaries + profile_summaries %}{% set summary = imported.get('summary', imported) %}
+        <details><summary>{{ imported.get('label', 'Input data') }}</summary>
+            <p class="design-help">File: {{ imported.get('filename', summary.get('filename', '')) }}{% if imported.get('worksheet', summary.get('worksheet')) %} · Worksheet: {{ imported.get('worksheet', summary.get('worksheet')) }}{% endif %}.</p>
+            {% if summary.get('interpretation') %}<p>{{ summary.interpretation }}</p>{% endif %}
+            {% if summary.get('mapping') %}<p class="design-help">{% for label, value in summary.mapping.items() %}{{ label }} → {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+            {% if summary.get('retained_rows') is not none %}<p class="design-help">Rows: {{ summary.retained_rows }} retained, {{ summary.get('omitted_rows', 0) }} omitted.</p>{% endif %}
+        </details>{% endfor %}
+        <div class="design-preview-table"><table>
+            <caption>Historical observations retained in every study</caption>
+            <thead><tr><th scope="col">Environment</th><th scope="col">Rows</th><th scope="col">Times</th><th scope="col">Reported independent units</th><th scope="col">Precision</th></tr></thead>
+            <tbody>{% for row in existing_rows %}<tr><th scope="row">{{ row.side }}</th><td>{{ row.rows }}</td><td>{{ row.times }}</td><td>{{ row.units }}</td><td>{{ row.precision }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% for source in source_previews %}<h4>{{ source.side }}</h4>
+        <p class="design-help">Mode: {{ source.mode }}. Generating source: {{ source.source_kind }}. Source model: {{ source.model }}. Usable reference draws: {{ source.draws }}. Reference time range: {{ source.range }}.</p>
+        {{ interactive_chart(source.figure, source.plot, source.side ~ ' generating reference and retained observations', source.side ~ ' time', 'Analyzed response', source.identifier) }}
+        {% if not source.has_reference %}<p class="design-help">No generating reference was supplied. Errors and coverage requiring this reference remain unavailable.</p>{% endif %}
+        {% if source.updated %}
+        <p class="design-help">The cumulative retained observations update the original prior once. Complete trajectory shapes stay fixed; their weights change. The shaded range uses the updated weights. Effective trajectory counts describe weight concentration, not independent experiments or evidence of a credible reference.</p>
+        <div class="design-preview-table"><table><caption>{{ source.side }} reference update</caption>
+            <tbody>{% for label, value in source.update_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% elif source.fitted_retained %}
+        <p class="design-help">The retained observations define the reference fit once. They are not used again to reweight it.</p>
+        {% endif %}
+        <details><summary>{{ source.side }} source parameters and response scale</summary>
+            {% if source.source_rows %}<div class="design-preview-table"><table>
+                <tbody>{% for label, value in source.source_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+            </table></div>{% endif %}
+            {% if source.parameters %}<div class="design-preview-table"><table>
+                <thead><tr><th scope="col">Parameter</th><th scope="col">Estimate</th><th scope="col">Standard error</th></tr></thead>
+                <tbody>{% for parameter in source.parameters %}<tr><th scope="row">{{ parameter.name }}</th><td>{{ parameter.value }}</td><td>{{ parameter.se }}</td></tr>{% endfor %}</tbody>
+            </table></div>{% endif %}
+            {% if source.derived %}
+            <p class="design-help">Source datasets are preprocessed once using their own fixed constants. Retained observations are supplied on the analyzed in vivo reference scale and are not normalized again.</p>
+            {% else %}
+            <p class="design-help">Analyzed response = {{ source.slope }} × supplied response + {{ source.intercept }}. These constants are fixed across candidates and studies.</p>
+            {% endif %}
+            {% for chart in source.source_charts %}{{ interactive_chart(chart.figure, chart.plot, chart.title, chart.x_label, chart.y_label, chart.identifier) }}{% endfor %}
+            {% if source.ratios %}<div class="design-preview-table"><table>
+                <caption>Empirical ratios and normalized record weights</caption>
+                <thead><tr><th scope="col">Record</th><th scope="col">Source</th><th scope="col">In vivo / in vitro ratio</th><th scope="col">Original weight</th><th scope="col">Current weight</th></tr></thead>
+                <tbody>{% for row in source.ratios %}<tr><th scope="row">{{ row.record }}</th><td>{{ row.source }}</td><td>{{ row.ratio }}</td><td>{{ row.prior }}</td><td>{{ row.current }}</td></tr>{% endfor %}</tbody>
+            </table></div>{% endif %}
+        </details>{% endfor %}
+        <p class="design-help">Shaded reference ranges summarize the supported fitted-parameter, target-input, or empirical-ratio uncertainty for the selected source. They use any updated trajectory weights and exclude future measurement scatter. A deterministic reference has no estimated uncertainty range.</p>
+    </section>
+
+    <section class="design-section" aria-labelledby="combined-assumptions-heading">
+        <h3 id="combined-assumptions-heading" tabindex="-1">Interpretation</h3>
+        <p>These results assess the specified candidates under the supplied trajectories, models, and measurement assumptions. Curve recovery and IVIVC outcomes answer separate questions; the comparison does not assign an overall ranking.</p>
+        <p class="design-help">Candidates share reference selections and measurement-error draws at common times. Generating references are independent between environments. Small differences may reflect simulation noise. Source models, recovery models, and IVIVC model choices remain separate assumptions.</p>
+        <p class="design-help">New measurement variability is simulated before fitting. Mean-curve and IVIVC intervals propagate their supported fitted-parameter and target-input uncertainty; they exclude scatter of additional future individual target measurements. Across-study errors and empirical ranges describe variation across the simulated studies. Missing truth is not zero error, and these model-based comparisons do not establish IVIVC transferability.</p>
+        <p class="design-help">Failure stages can overlap within a study. An unavailable assessment does not discard usable outcomes from another assessment or environment.</p>
+    </section>
+</div>

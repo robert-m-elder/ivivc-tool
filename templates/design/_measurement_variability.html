@@ -5,11 +5,11 @@
 <p id="{{ id }}-error" class="design-field-error" data-error-for="{{ id }}" hidden></p>
 {%- endmacro %}
 
-{% macro active_for(kinds, side) -%}
-{% if side %}data-calibration-observation-side="{{ side }}" data-calibration-observation-kinds="{{ kinds }}"{% else %}data-observation-kind="{{ kinds }}"{% endif %}
+{% macro active_for(kinds, side, hooks='calibration') -%}
+{% if side %}data-{{ hooks }}-observation-side="{{ side }}" data-{{ hooks }}-observation-kinds="{{ kinds }}"{% else %}data-observation-kind="{{ kinds }}"{% endif %}
 {%- endmacro %}
 
-{% macro future_variability(prefix, profile, side=none) -%}
+{% macro future_variability(prefix, profile, side=none, hooks='calibration') -%}
 <fieldset class="design-variability-options">
     <legend>Future {{ side|replace('_', ' ') if side else 'in vivo' }} measurements</legend>
     <div class="design-field-grid design-variability-grid">
@@ -22,13 +22,13 @@
             </select>
             {{ error_for(prefix ~ 'observation_kind') }}
         </div>
-        <div class="design-field" {{ active_for('constant_sd constant_cv', side) }}>
+        <div class="design-field" {{ active_for('constant_sd constant_cv', side, hooks) }}>
             <label id="{{ prefix }}observation_value-label" for="{{ prefix }}observation_value">Individual SD</label>
             <input id="{{ prefix }}observation_value" name="{{ prefix }}observation_value" type="number" min="0" step="any" value="{{ '.05' if side else '0.05' }}" aria-describedby="{{ prefix }}observation_value-help">
             <p id="{{ prefix }}observation_value-help" class="design-help">On the analyzed response scale.</p>
             {{ error_for(prefix ~ 'observation_value') }}
         </div>
-        <div class="design-field" {{ active_for('constant_cv', side) }} hidden>
+        <div class="design-field" {{ active_for('constant_cv', side, hooks) }} hidden>
             <label for="{{ prefix }}minimum_sd">Minimum individual SD</label>
             <input id="{{ prefix }}minimum_sd" name="{{ prefix }}minimum_sd" type="number" min="0" step="any" value="{{ '.001' if side else '0.001' }}" aria-describedby="{{ prefix }}minimum_sd-help">
             <p id="{{ prefix }}minimum_sd-help" class="design-help">Absolute floor on the analyzed response scale.</p>
@@ -42,7 +42,7 @@
         </div>
         {% endif %}
     </div>
-    <div {{ active_for('time_profile_sd', side) }} hidden>
+    <div {{ active_for('time_profile_sd', side, hooks) }} hidden>
         {{ data_upload(profile) }}
     </div>
     <details class="design-variability-help">

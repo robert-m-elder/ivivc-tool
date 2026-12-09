@@ -139,7 +139,7 @@ def _observation_agreement(prior, observations, observation_model, update) -> di
 def reweight_time_scaled_reference(
     original_prior: ReferenceTrajectoryEnsemble,
     cumulative_observations: ExistingObservations,
-    observation_model: ObservationModel,
+    observation_model: ObservationModel | None = None,
 ) -> ReferenceUpdateResult:
     """Condition an original empirical-scale prior on all completed observations.
 
@@ -154,6 +154,7 @@ def reweight_time_scaled_reference(
     or fallback is introduced. Use ``update.reference`` with the ordinary
     analysis-model fitting, timing, optimization, and simulation APIs, keeping
     the same completed observations fixed in constraints and simulation.
+    Supplied completed-row SD/SEM permits omitting the observation model.
     """
     _distribution_and_indices(original_prior)
     if original_prior.metadata.get('adaptive_reweighting'):
@@ -163,8 +164,8 @@ def reweight_time_scaled_reference(
         )
     if not isinstance(cumulative_observations, ExistingObservations):
         raise TypeError('cumulative_observations must be ExistingObservations.')
-    if not isinstance(observation_model, ObservationModel):
-        raise TypeError('observation_model must be an ObservationModel.')
+    if observation_model is not None and not isinstance(observation_model, ObservationModel):
+        raise TypeError('observation_model must be an ObservationModel or None.')
     update = reweight_reference_ensemble(original_prior, cumulative_observations, observation_model)
     diagnostics = {
         'planning_input_mode': 'adaptive-time-scaling',

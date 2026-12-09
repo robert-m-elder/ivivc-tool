@@ -10,7 +10,7 @@ const source = fs.readFileSync(path.join(__dirname, "../static/js/design.js"), "
 
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
-function fixture({planning = false, calibration = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs,
+function fixture({planning = false, calibration = false, combined = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs,
                   mountPrefix = ""} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
@@ -106,6 +106,8 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
     studySection.textContent = "Sampling";
     const calibrationSection = element("button", {"data-design-section": "calibration-candidates-heading", "data-section-task": "calibration"}, sectionLinks);
     calibrationSection.textContent = "Candidates";
+    const combinedSection = combined ? element("button", {"data-design-section": "combined-candidates-heading", "data-section-task": "combined"}, sectionLinks) : null;
+    if (combinedSection) combinedSection.textContent = "Combined candidates";
     const commonSection = element("button", {"data-design-section": "design-calculation-heading", "data-section-task": "all"}, sectionLinks);
     commonSection.textContent = "Calculation";
     const sectionSelect = element("select", {id: "design-section-select"}, sectionControls);
@@ -352,6 +354,150 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
             cal.candidates.push({row, name, sides, remove});
         }
     }
+    let combinedControls = null;
+    if (combined) {
+        const group = element("div", {"data-design-task": "combined"}, inputs);
+        const controls = combinedControls = {group, sides: {}, recovery: {}, candidates: []};
+        const field = (id, value, parent, tag = "input", type, name = id) =>
+            element(tag, {id, name, value, ...(type ? {type} : {})}, parent);
+        controls.heading = element("h3", {id: "combined-candidates-heading", tabindex: "-1"}, group);
+        for (const side of ["in_vitro", "in_vivo"]) {
+            const recovery = controls.recovery[side] = field("combined_recover_" + side, "on", group, "input", "checkbox");
+            recovery.checked = side === "in_vivo";
+        }
+        controls.ivivc = field("combined_ivivc", "on", group, "input", "checkbox");
+        controls.ivivc.checked = false;
+        controls.normalization = field("combined_normalization", "none", group, "select");
+        controls.oneMinus = field("combined_one_minus", "on", group, "input", "checkbox");
+        controls.oneMinus.checked = false;
+        for (const side of ["in_vitro", "in_vivo"]) {
+            const prefix = "combined_" + side + "_";
+            const role = "combined-" + side.replaceAll("_", "-");
+            const container = element("section", {"data-combined-side": side}, group);
+            const mode = field(prefix + "mode", "prospective", container, "select");
+            const existingGroup = element("div", {"data-combined-existing": side}, container);
+            const existing = field("combined-existing-" + side.replaceAll("_", "-") + "-file", "", existingGroup, "input", "file", "combined_existing_" + side);
+            const scaleHelp = element("p", {"data-combined-retained-scale": side}, existingGroup);
+            const source = field(prefix + "source", "file", container, "select");
+            for (const value of ["file", ...(side === "in_vivo" ? ["ivivc", "scaling"] : []), "existing", "none"]) element("option", {value}, source);
+            const sourceGroup = element("div", {"data-combined-source-file": side}, container);
+            const sourceFile = field(role + "-source-file", "", sourceGroup, "input", "file", prefix + "source_file");
+            const sourceControls = element("div", {"data-combined-source-controls": side}, container);
+            const model = field(prefix + "model", "exponential", sourceControls, "select");
+            const extrapolation = field(prefix + "allow_extrapolation", "on", sourceControls, "input", "checkbox");
+            extrapolation.checked = false;
+            const updateGroup = element("div", {"data-combined-reference-update": side}, container);
+            const update = field(prefix + "reference_update", "none", updateGroup, "select");
+            const recoveryGroup = element("div", {"data-combined-recovery": side}, group);
+            const recoveryModel = field(prefix + "recovery_model", "exponential", recoveryGroup, "select");
+            const future = element("div", {"data-combined-future": side}, group);
+            const observation = field(prefix + "observation_kind", "constant_sd", future, "select");
+            const constant = element("div", {"data-combined-observation-side": side,
+                "data-combined-observation-kinds": "constant_sd constant_cv"}, future);
+            element("label", {id: prefix + "observation_value-label", for: prefix + "observation_value"}, constant);
+            element("p", {id: prefix + "observation_value-help"}, constant);
+            const value = field(prefix + "observation_value", ".05", constant);
+            const cv = element("div", {"data-combined-observation-side": side,
+                "data-combined-observation-kinds": "constant_cv"}, future);
+            const minimum = field(prefix + "minimum_sd", ".001", cv);
+            const profileGroup = element("div", {"data-combined-observation-side": side,
+                "data-combined-observation-kinds": "time_profile_sd"}, future);
+            const profile = field(role + "-sd-profile-file", "", profileGroup, "input", "file", prefix + "profile");
+            const historyGroup = element("div", {"data-combined-historical": side}, group);
+            const history = field(prefix + "historical_error", "supplied", historyGroup, "select");
+            controls.sides[side] = {container, mode, existing, source, sourceFile, model, scaleHelp, update,
+                extrapolation, recoveryModel, observation, value, minimum, profile, history};
+        }
+        const reference = controls.reference = {groups: {}, pair: {}};
+        const vivoContainer = controls.sides.in_vivo.container;
+        for (const kind of ["ivivc", "scaling"]) {
+            reference.groups[kind] = element("div", {"data-combined-reference-source": kind}, vivoContainer);
+        }
+        for (const [key, role, name, kind] of [
+            ["calibrationFile", "combined-reference-calibration-file", "combined_reference_calibration_file", "ivivc"],
+            ["targetFile", "combined-reference-target-file", "combined_reference_target_file", "ivivc"],
+            ["scalingFile", "combined-scaling-source-file", "combined_scaling_source_file", "scaling"],
+            ["ratioFile", "combined-time-scale-file", "combined_time_scale_file", "scaling"],
+        ]) reference[key] = field(role, "", reference.groups[kind], "input", "file", name);
+        const referenceOptions = element("div", {"data-combined-reference-options": "ivivc"}, vivoContainer);
+        reference.approach = field("combined_reference_ivivc_approach", "approach2", referenceOptions, "select");
+        const referenceModel = element("div", {"data-combined-reference-ivivc-model-fields": ""}, referenceOptions);
+        reference.model = field("combined_reference_ivivc_model", "exponential", referenceModel, "select");
+        for (const [value, approaches] of [["linear", "approach1"], ["exponential", "approach1 approach2"], ["normalized", "approach2"]]) {
+            element("option", {value, "data-combined-reference-ivivc-approaches": approaches}, reference.model);
+        }
+        const referencePair = element("div", {"data-combined-reference-ivivc-pair-fields": ""}, referenceOptions);
+        for (const side of ["in_vitro", "in_vivo"]) {
+            const select = reference.pair[side] = field("combined_reference_ivivc_" + side + "_model", "exponential", referencePair, "select");
+            for (const value of ["exponential", "exponential_normalized", "stretched_exponential"]) element("option", {value}, select);
+        }
+        reference.method = field("combined_reference_ivivc_method", "value_ratio", referenceOptions, "select");
+        for (const [approach, methods] of [["approach1", ["time_mapping"]], ["approach2", ["value_ratio", "tau_ratio", "observed_response_inverse"]], ["approach3", ["value_scaling", "time_scaling"]]]) {
+            for (const method of methods) element("option", {value: method, "data-combined-reference-ivivc-method-approach": approach}, reference.method);
+        }
+        const referenceInterpolation = element("div", {"data-combined-reference-ivivc-interpolation-fields": ""}, referenceOptions);
+        reference.interpolation = field("combined_reference_ivivc_interpolation", "default", referenceInterpolation, "select");
+        const scalingOptions = element("div", {"data-combined-reference-options": "scaling"}, vivoContainer);
+        reference.scalingModel = field("combined_reference_scaling_model", "exponential", scalingOptions, "select");
+        reference.extrapolation = field("combined_reference_scaling_allow_extrapolation", "on", scalingOptions, "input", "checkbox");
+        reference.extrapolation.checked = false;
+        const range = element("div", {"data-combined-reference-range": ""}, vivoContainer);
+        reference.first = field("combined_reference_first_time", "0", range);
+        reference.last = field("combined_reference_last_time", "52", range);
+        const assessment = element("div", {"data-combined-ivivc-controls": ""}, group);
+        controls.approach = field("combined_approach", "approach2", assessment, "select");
+        const modelGroup = element("div", {"data-combined-model-fields": ""}, assessment);
+        controls.model = field("combined_model", "linear", modelGroup, "select");
+        for (const [value, approaches] of [["linear", "approach1"], ["exponential", "approach1 approach2"]]) {
+            element("option", {value, "data-combined-approaches": approaches}, controls.model);
+        }
+        controls.pair = {};
+        const pairGroup = element("div", {"data-combined-pair-fields": ""}, assessment);
+        for (const side of ["in_vitro", "in_vivo"]) {
+            const id = "combined_ivivc_" + side + "_model";
+            const select = controls.pair[side] = field(id, "exponential", pairGroup, "select");
+            for (const value of ["exponential", "exponential_normalized", "stretched_exponential"]) element("option", {value}, select);
+            element("p", {id: id + "-error", "data-error-for": id, hidden: ""}, pairGroup);
+        }
+        controls.method = field("combined_method", "value_ratio", assessment, "select");
+        for (const [approach, methods] of [["approach1", ["time_mapping"]], ["approach2", ["value_ratio", "tau_ratio", "observed_response_inverse"]]]) {
+            for (const method of methods) element("option", {value: method, "data-combined-method-approach": approach}, controls.method);
+        }
+        const interpolationGroup = element("div", {"data-combined-interpolation": ""}, assessment);
+        controls.interpolation = field("combined_interpolation", "default", interpolationGroup, "select");
+        controls.relationship = field("combined_relationship", "on", assessment, "input", "checkbox");
+        controls.relationship.checked = true;
+        const relationshipGroup = element("div", {"data-combined-relationship": ""}, assessment);
+        const timeGroup = element("div", {"data-combined-evaluation": "time"}, relationshipGroup);
+        controls.times = field("combined_evaluation_times", "0,2,4", timeGroup);
+        const responseGroup = element("div", {"data-combined-evaluation": "response"}, relationshipGroup);
+        controls.levels = field("combined_response_levels", ".9,.5,.1", responseGroup);
+        controls.target = field("combined_assess_target", "on", assessment, "input", "checkbox");
+        controls.target.checked = false;
+        const targetGroup = element("div", {"data-combined-target": ""}, assessment);
+        controls.targetFile = field("combined-target-file", "", targetGroup, "input", "file", "combined_prediction");
+        const ivivcAdvanced = element("div", {"data-combined-ivivc-advanced": ""}, group);
+        controls.intervalDraws = field("combined_interval_draws", "8", ivivcAdvanced);
+        controls.referenceDraws = calibrationControls ? calibrationControls.referenceDraws : field("reference_draws", "4", details);
+        const candidatesGroup = element("fieldset", {id: "combined-candidates", "data-combined-candidates": ""}, group);
+        controls.add = element("button", {type: "button", "data-add-combined-candidate": ""}, candidatesGroup);
+        for (let index = 0; index < 6; index++) {
+            const prefix = "combined_candidate_" + index + "_";
+            const row = element("fieldset", {"data-combined-candidate": String(index),
+                "data-combined-active": String(index === 0)}, candidatesGroup);
+            const name = field(prefix + "name", "Design " + (index + 1), row);
+            element("p", {id: name.id + "-error", "data-error-for": name.id, hidden: ""}, row);
+            const sides = {};
+            for (const side of ["in_vitro", "in_vivo"]) {
+                const container = element("div", {"data-combined-candidate-side": side}, row);
+                const times = field(prefix + side + "_times", "0,4,8", container);
+                const replicates = field(prefix + side + "_replicates", "3", container);
+                sides[side] = {times, replicates};
+            }
+            const remove = element("button", {type: "button", "data-remove-combined-candidate": String(index)}, row);
+            controls.candidates.push({row, name, sides, remove});
+        }
+    }
     const errors = {};
     for (const field of [task, sourceField, environment, simulations, seed]) {
         errors[field.id] = element("p", {id: field.id + "-error", "data-error-for": field.id, hidden: ""}, inputs);
@@ -415,7 +561,7 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
     return {root, form, task, sourceField, sourceGroups, fileInputs, calibrationGroup, environment,
         calibrationFile, details, simulations, seed, inputs, results, content, summary,
         requestStatus, errors, requests, document, inputsButton, resultsButton, emit,
-        navigation, studySection, calibrationSection, commonSection, studyHeading, calibrationHeading,
+        navigation, studySection, calibrationSection, combinedSection, commonSection, studyHeading, calibrationHeading,
         calculationHeading, outerDetails, comparisonStatus, taskLabel, sectionSelect, sectionLinks, sectionControls, operationFeedback, operationText, resultsHeading,
         calculate, completed, planningGroup, observationKind, observationValue, minimumSd, profileFile,
         availability, successfulCalculation,
@@ -424,7 +570,7 @@ function fixture({planning = false, calibration = false, plots, inspection, reco
         measuredMode, completedError, completedFile, completedScaleHelp, firstMode, firstTime, futurePolicy, addTiming, timingRows,
         alternativesDetails, timingDetails, advancedTimeDetails, includeEven, manualSchedules,
         fixedTimes, baselineTime, excludedTimes, alternativeSummary, timingSummary, advancedSummary,
-        calibration: calibrationControls};
+        calibration: calibrationControls, combined: combinedControls};
 }
 
 test('explicit Calculate and implicit Enter submit only calculations at standalone and mounted URLs', async () => {
@@ -2112,4 +2258,475 @@ test("pair validation links target the active environment control without changi
     assert.equal(page.document.activeElement, cal.pair.in_vivo);
     assert.equal(cal.pair.in_vitro.value, "exponential_normalized");
     assert.equal(page.requests.length, 1);
+});
+
+test("combined task submits only selected assessments and retains files and values across tasks", async () => {
+    const page = fixture({planning: true, calibration: true, combined: true, mountPrefix: "/tools/design"});
+    const controls = page.combined;
+    const vivo = controls.sides.in_vivo;
+    const selectedFile = {name: "expected-vivo.csv", size: 42, lastModified: 8};
+    vivo.sourceFile.files = [selectedFile];
+    controls.candidates[0].name.value = "Retained draft";
+    assert.equal(vivo.mode.disabled, true);
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(page.calculate.disabled, false);
+    assert.equal(vivo.mode.disabled, false);
+    assert.equal(vivo.recoveryModel.disabled, false);
+    assert.equal(controls.sides.in_vitro.mode.disabled, true);
+    assert.equal(controls.approach.disabled, true);
+    assert.equal(controls.intervalDraws.disabled, true);
+    assert.equal(page.sourceField.disabled, true);
+    assert.equal(page.calibration.approach.disabled, true);
+    await page.successfulCalculation();
+    const entries = Array.from(page.requests.at(-1).options.body.entries());
+    assert.equal(page.requests.at(-1).url, "/tools/design/calculate");
+    assert(entries.some(([name, value]) => name === "combined_in_vivo_source" && value === "file"));
+    assert(entries.some(([name, value]) => name === "combined_in_vivo_source_file" && value === selectedFile));
+    assert(entries.some(([name, value]) => name === "combined_recover_in_vivo" && value === "on"));
+    assert(!entries.some(([name]) => name === "combined_recover_in_vitro" || name === "combined_ivivc"));
+    assert(!entries.some(([name]) => name.startsWith("combined_in_vitro_") || name.startsWith("cal_")));
+    assert(!entries.some(([name]) => name === "reference_source" || name === "combined_interval_draws"));
+    page.task.value = "calibration";
+    await page.emit(page.task, "change");
+    assert.equal(vivo.mode.disabled, true);
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(controls.candidates[0].name.value, "Retained draft");
+    assert.equal(vivo.sourceFile.files[0], selectedFile);
+    controls.recovery.in_vivo.checked = false;
+    await page.emit(controls.recovery.in_vivo, "change");
+    assert.equal(page.calculate.disabled, true);
+    assert.equal(controls.recovery.in_vivo.disabled, false);
+    assert.equal(controls.ivivc.disabled, false);
+    controls.recovery.in_vitro.checked = true;
+    await page.emit(controls.recovery.in_vitro, "change");
+    assert.equal(page.calculate.disabled, false);
+    assert.equal(controls.sides.in_vitro.mode.disabled, false);
+    assert.equal(vivo.mode.disabled, true);
+    assert.equal(page.requests.length, 1);
+});
+
+test("combined data modes and future-error choices submit only applicable data roles", async () => {
+    const page = fixture({combined: true});
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    const history = {name: "history.csv", size: 50, lastModified: 1};
+    const sourceFile = {name: "source.csv", size: 60, lastModified: 2};
+    const profileFile = {name: "sd-profile.csv", size: 20, lastModified: 3};
+    vivo.existing.files = [history];
+    vivo.sourceFile.files = [sourceFile];
+    vivo.profile.files = [profileFile];
+    assert.equal(vivo.existing.disabled, true);
+    assert.equal(vivo.source.querySelectorAll("option").find(option => option.value === "existing").disabled, true);
+    vivo.mode.value = "additions";
+    await page.emit(vivo.mode, "change");
+    vivo.source.value = "existing";
+    await page.emit(vivo.source, "change");
+    assert.equal(vivo.existing.disabled, false);
+    assert.equal(vivo.sourceFile.disabled, true);
+    assert.equal(vivo.history.disabled, false);
+    vivo.observation.value = "constant_cv";
+    await page.emit(vivo.observation, "change");
+    assert.equal(vivo.value.disabled, false);
+    assert.equal(vivo.minimum.disabled, false);
+    assert.equal(vivo.profile.disabled, true);
+    vivo.observation.value = "time_profile_sd";
+    await page.emit(vivo.observation, "change");
+    await page.successfulCalculation();
+    let entries = Array.from(page.requests.at(-1).options.body.entries());
+    assert(entries.some(([name, value]) => name === "combined_existing_in_vivo" && value === history));
+    assert(entries.some(([name, value]) => name === "combined_in_vivo_profile" && value === profileFile));
+    assert(!entries.some(([name]) => name === "combined_in_vivo_source_file"));
+    assert(!entries.some(([name]) => name === "combined_in_vivo_observation_value" || name === "combined_in_vivo_minimum_sd"));
+    vivo.mode.value = "fixed";
+    await page.emit(vivo.mode, "change");
+    vivo.source.value = "none";
+    await page.emit(vivo.source, "change");
+    assert.equal(vivo.existing.disabled, false);
+    assert.equal(vivo.model.disabled, true);
+    assert.equal(vivo.recoveryModel.disabled, false);
+    assert.equal(vivo.observation.disabled, true);
+    assert.equal(vivo.history.disabled, true);
+    assert.equal(controls.candidates[0].sides.in_vivo.times.disabled, true);
+    await page.successfulCalculation();
+    entries = Array.from(page.requests.at(-1).options.body.entries());
+    assert(!entries.some(([name]) => name === "combined_in_vivo_profile" || name === "combined_candidate_0_in_vivo_replicates"));
+    assert(entries.some(([name, value]) => name === "combined_existing_in_vivo" && value === history));
+    vivo.mode.value = "prospective";
+    await page.emit(vivo.mode, "change");
+    assert.equal(vivo.source.value, "file");
+    assert.equal(vivo.sourceFile.files[0], sourceFile);
+    assert.equal(vivo.profile.files[0], profileFile);
+    assert.equal(vivo.observation.value, "time_profile_sd");
+    assert.equal(vivo.existing.disabled, true);
+});
+
+test("combined optional IVIVC activates both datasets while keeping recovery models and target choices independent", async () => {
+    const page = fixture({combined: true});
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    const controls = page.combined;
+    const targetFile = {name: "target.csv", size: 32, lastModified: 4};
+    controls.targetFile.files = [targetFile];
+    controls.ivivc.checked = true;
+    await page.emit(controls.ivivc, "change");
+    assert.equal(controls.sides.in_vitro.mode.disabled, false);
+    assert.equal(controls.sides.in_vitro.recoveryModel.disabled, true);
+    assert.equal(controls.sides.in_vivo.recoveryModel.disabled, false);
+    assert.equal(controls.pair.in_vitro.disabled, false);
+    assert.equal(controls.pair.in_vivo.disabled, false);
+    assert.equal(controls.model.disabled, true);
+    assert.equal(controls.interpolation.disabled, true);
+    controls.pair.in_vitro.value = "exponential_normalized";
+    controls.pair.in_vivo.value = "stretched_exponential";
+    controls.sides.in_vivo.recoveryModel.value = "linear";
+    await page.emit(controls.pair.in_vivo, "change");
+    controls.method.value = "observed_response_inverse";
+    await page.emit(controls.method, "change");
+    assert.equal(controls.times.disabled, true);
+    assert.equal(controls.levels.disabled, false);
+    assert.equal(controls.targetFile.disabled, true);
+    controls.target.checked = true;
+    await page.emit(controls.target, "change");
+    await page.successfulCalculation();
+    let entries = Array.from(page.requests.at(-1).options.body.entries());
+    const submitted = new Map(entries.filter(([, value]) => typeof value === "string"));
+    assert.equal(submitted.get("combined_ivivc_in_vitro_model"), "exponential_normalized");
+    assert.equal(submitted.get("combined_ivivc_in_vivo_model"), "stretched_exponential");
+    assert.equal(submitted.get("combined_in_vivo_recovery_model"), "linear");
+    assert(!submitted.has("combined_in_vitro_recovery_model"));
+    assert(!submitted.has("combined_model"));
+    assert(!submitted.has("combined_evaluation_times"));
+    assert(entries.some(([name, value]) => name === "combined_prediction" && value === targetFile));
+    controls.approach.value = "approach1";
+    await page.emit(controls.approach, "change");
+    assert.equal(controls.method.value, "time_mapping");
+    assert.equal(controls.model.disabled, false);
+    assert.equal(controls.interpolation.disabled, false);
+    assert.equal(controls.pair.in_vitro.disabled, true);
+    assert.equal(controls.times.disabled, false);
+    assert.equal(controls.levels.disabled, true);
+    controls.approach.value = "approach2";
+    await page.emit(controls.approach, "change");
+    assert.equal(controls.pair.in_vitro.value, "exponential_normalized");
+    assert.equal(controls.pair.in_vivo.value, "stretched_exponential");
+    assert.equal(controls.sides.in_vivo.recoveryModel.value, "linear");
+    controls.ivivc.checked = false;
+    await page.emit(controls.ivivc, "change");
+    await page.successfulCalculation();
+    entries = Array.from(page.requests.at(-1).options.body.entries());
+    assert(!entries.some(([name]) => name === "combined_prediction" || name === "combined_interval_draws"));
+    assert(!entries.some(([name]) => name.startsWith("combined_ivivc_") || name.startsWith("combined_in_vitro_")));
+    assert.equal(controls.targetFile.files[0], targetFile);
+});
+
+test("combined candidate add and remove keep entered schedules while excluding inactive rows", async () => {
+    const page = fixture({combined: true});
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    const controls = page.combined;
+    assert.equal(controls.candidates[0].remove.disabled, true);
+    await page.emit(controls.add, "click");
+    const added = controls.candidates[1];
+    assert.equal(page.document.activeElement, added.name);
+    added.name.value = "Repeat and add";
+    added.sides.in_vivo.times.value = "4,12";
+    added.sides.in_vivo.replicates.value = "5";
+    await page.emit(added.sides.in_vivo.times, "change");
+    await page.successfulCalculation();
+    let submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_candidate_1_name"), "Repeat and add");
+    assert.equal(submitted.get("combined_candidate_1_in_vivo_times"), "4,12");
+    assert.equal(submitted.get("combined_candidate_1_in_vivo_replicates"), "5");
+    assert(!submitted.has("combined_candidate_1_in_vitro_times"));
+    await page.emit(added.remove, "click");
+    assert.equal(added.name.disabled, true);
+    assert.equal(page.comparisonStatus.dataset.state, "stale");
+    await page.successfulCalculation();
+    submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert(!submitted.has("combined_candidate_1_name"));
+    await page.emit(controls.add, "click");
+    assert.equal(added.name.value, "Repeat and add");
+    assert.equal(added.sides.in_vivo.times.value, "4,12");
+    for (let index = 2; index < 6; index++) await page.emit(controls.add, "click");
+    assert.equal(controls.add.disabled, true);
+    assert.equal(controls.candidates.filter(candidate => !candidate.name.disabled).length, 6);
+    await page.emit(controls.candidates[5].remove, "click");
+    assert.equal(controls.add.disabled, false);
+});
+
+test("combined comparison navigation follows retained results and edits never trigger a calculation", async () => {
+    const page = fixture({combined: true});
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    const html = '<h2 id="combined-summary-heading">Summary</h2>' +
+        '<h2 id="combined-schedules-heading">Schedules</h2>' +
+        '<h2 id="combined-recovery-heading">Recovery</h2>';
+    await page.successfulCalculation(html);
+    const visible = () => page.sectionLinks.querySelectorAll("button").filter(button => !button.hidden);
+    assert.deepEqual(visible().map(button => button.dataset.designSection),
+        ["combined-summary-heading", "combined-schedules-heading", "combined-recovery-heading"]);
+    assert(!visible().some(button => button.dataset.designSection === "combined-ivivc-heading"));
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    await page.emit(page.resultsButton, "click");
+    assert(visible().every(button => button.dataset.sectionTask === "combined"));
+    page.sectionSelect.value = "combined-recovery-heading";
+    await page.emit(page.sectionSelect, "change");
+    assert.equal(page.document.activeElement.id, "combined-recovery-heading");
+    assert.equal(page.comparisonStatus.dataset.state, "stale");
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    await page.emit(page.inputsButton, "click");
+    page.combined.candidates[0].sides.in_vivo.replicates.value = "7";
+    await page.emit(page.combined.candidates[0].sides.in_vivo.replicates, "input");
+    assert.equal(page.content.innerHTML, html);
+    assert.equal(page.comparisonStatus.dataset.state, "stale");
+    assert.equal(page.requests.length, 1);
+});
+
+test("combined derived sources submit only active generating inputs independently of IVIVC assessment", async () => {
+    const page = fixture({planning: true, calibration: true, combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo, reference = controls.reference;
+    const uploads = {};
+    for (const key of ["calibrationFile", "targetFile", "scalingFile", "ratioFile"]) {
+        uploads[key] = {name: key + ".csv", size: 40, lastModified: 1};
+        reference[key].files = [uploads[key]];
+    }
+    const assessmentTarget = {name: "independent-target.csv", size: 50, lastModified: 2};
+    controls.targetFile.files = [assessmentTarget];
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    vivo.source.value = "ivivc";
+    await page.emit(vivo.source, "change");
+    reference.pair.in_vitro.value = "exponential_normalized";
+    reference.pair.in_vivo.value = "stretched_exponential";
+    reference.method.value = "tau_ratio";
+    reference.last.value = "60";
+    assert.equal(controls.sides.in_vitro.source.disabled, true);
+    assert.equal(controls.targetFile.disabled, true);
+    assert.equal(reference.groups.scaling.hidden, true);
+    assert.equal(vivo.model.disabled, true);
+    assert.equal(vivo.sourceFile.disabled, true);
+    assert.equal(vivo.update.disabled, true);
+    await page.successfulCalculation();
+    let submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_reference_calibration_file"), uploads.calibrationFile);
+    assert.equal(submitted.get("combined_reference_target_file"), uploads.targetFile);
+    assert.equal(submitted.get("combined_reference_ivivc_in_vitro_model"), "exponential_normalized");
+    assert.equal(submitted.get("combined_reference_ivivc_in_vivo_model"), "stretched_exponential");
+    assert.equal(submitted.get("combined_reference_ivivc_method"), "tau_ratio");
+    assert.equal(submitted.get("combined_reference_first_time"), "0");
+    assert.equal(submitted.get("combined_reference_last_time"), "60");
+    for (const name of ["combined_in_vivo_source_file", "combined_in_vivo_model", "combined_in_vivo_allow_extrapolation",
+        "combined_reference_ivivc_model", "combined_reference_ivivc_interpolation", "combined_in_vivo_reference_update",
+        "combined_scaling_source_file", "combined_time_scale_file", "combined_prediction", "ivivc_approach"]) assert(!submitted.has(name), name);
+
+    controls.ivivc.checked = true;
+    controls.target.checked = true;
+    await page.emit(controls.ivivc, "change");
+    controls.pair.in_vivo.value = "exponential_normalized";
+    await page.successfulCalculation();
+    submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_prediction"), assessmentTarget);
+    assert.equal(submitted.get("combined_reference_target_file"), uploads.targetFile);
+    assert.equal(submitted.get("combined_ivivc_in_vivo_model"), "exponential_normalized");
+    assert.equal(submitted.get("combined_reference_ivivc_in_vivo_model"), "stretched_exponential");
+
+    vivo.source.value = "scaling";
+    reference.scalingModel.value = "linear";
+    reference.extrapolation.checked = true;
+    await page.emit(vivo.source, "change");
+    await page.successfulCalculation();
+    submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_scaling_source_file"), uploads.scalingFile);
+    assert.equal(submitted.get("combined_time_scale_file"), uploads.ratioFile);
+    assert.equal(submitted.get("combined_reference_scaling_model"), "linear");
+    assert.equal(submitted.get("combined_reference_scaling_allow_extrapolation"), "on");
+    assert.equal(submitted.get("combined_reference_last_time"), "60");
+    assert.equal(submitted.get("combined_prediction"), assessmentTarget);
+    assert(!Array.from(submitted.keys()).some(name => name.startsWith("combined_reference_ivivc_")));
+    assert(!submitted.has("combined_reference_calibration_file"));
+    assert(!submitted.has("combined_reference_target_file"));
+    assert.equal(reference.groups.ivivc.hidden, true);
+    assert.equal(reference.targetFile.files[0], uploads.targetFile);
+
+    vivo.source.value = "file";
+    await page.emit(vivo.source, "change");
+    await page.successfulCalculation();
+    submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert(!Array.from(submitted.keys()).some(name => name.startsWith("combined_reference_")));
+    assert(!submitted.has("combined_scaling_source_file"));
+    assert(!submitted.has("combined_time_scale_file"));
+    assert.equal(reference.last.value, "60");
+});
+
+test("combined generating approaches retain their choices across tasks without changing either IVIVC assessment", async () => {
+    const page = fixture({planning: true, combined: true});
+    page.sourceField.value = "ivivc";
+    page.ivivcApproach.value = "approach1";
+    await page.emit(page.sourceField, "change");
+    page.ivivcModel.value = "linear";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    const controls = page.combined, reference = controls.reference;
+    controls.sides.in_vivo.source.value = "ivivc";
+    controls.ivivc.checked = true;
+    await page.emit(controls.ivivc, "change");
+    reference.method.value = "tau_ratio";
+    reference.pair.in_vitro.value = "exponential_normalized";
+    reference.approach.value = "approach3";
+    await page.emit(reference.approach, "change");
+    reference.method.value = "time_scaling";
+    reference.interpolation.value = "none";
+    await page.successfulCalculation();
+    let submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_reference_ivivc_method"), "time_scaling");
+    assert.equal(submitted.get("combined_reference_ivivc_interpolation"), "none");
+    assert(!submitted.has("combined_reference_ivivc_model"));
+    assert(!submitted.has("combined_reference_ivivc_in_vitro_model"));
+    assert.equal(submitted.get("combined_approach"), "approach2");
+    assert.equal(submitted.get("combined_method"), "value_ratio");
+    assert.equal(submitted.get("combined_ivivc_in_vitro_model"), "exponential");
+
+    reference.approach.value = "approach1";
+    await page.emit(reference.approach, "change");
+    reference.model.value = "linear";
+    await page.successfulCalculation();
+    submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_reference_ivivc_model"), "linear");
+    assert.equal(submitted.get("combined_reference_ivivc_method"), "time_mapping");
+    assert(!submitted.has("combined_reference_ivivc_in_vivo_model"));
+    reference.approach.value = "approach2";
+    await page.emit(reference.approach, "change");
+    assert.equal(reference.method.value, "tau_ratio");
+    assert.equal(reference.pair.in_vitro.value, "exponential_normalized");
+    assert.equal(reference.interpolation.disabled, true);
+    reference.approach.value = "approach3";
+    await page.emit(reference.approach, "change");
+    assert.equal(reference.method.value, "time_scaling");
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    assert.equal(reference.method.disabled, true);
+    assert.equal(reference.calibrationFile.disabled, true);
+    assert.equal(page.ivivcModel.value, "linear");
+    assert.equal(page.ivivcMethod.value, "time_mapping");
+    await page.successfulCalculation();
+    assert(!Array.from(page.requests.at(-1).options.body.entries()).some(([name]) => name.startsWith("combined_")));
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(reference.approach.value, "approach3");
+    assert.equal(reference.method.value, "time_scaling");
+    assert.equal(reference.method.disabled, false);
+    assert.equal(controls.approach.value, "approach2");
+});
+
+test("combined retained updates require separate sources and fixed fallback never submits new measurements", async () => {
+    for (const side of ["in_vitro", "in_vivo"]) {
+        const page = fixture({combined: true});
+        const controls = page.combined, current = controls.sides[side], prefix = "combined_" + side + "_";
+        controls.recovery.in_vitro.checked = true;
+        page.task.value = "combined";
+        await page.emit(page.task, "change");
+        current.mode.value = "additions";
+        await page.emit(current.mode, "change");
+        await page.successfulCalculation();
+        let submitted = new Map(page.requests.at(-1).options.body.entries());
+        assert.equal(submitted.get(prefix + "reference_update"), "none");
+        current.update.value = "reweight_prior";
+        await page.emit(current.update, "change");
+        current.source.value = "existing";
+        await page.emit(current.source, "change");
+        await page.successfulCalculation();
+        submitted = new Map(page.requests.at(-1).options.body.entries());
+        assert.equal(submitted.get(prefix + "source"), "existing");
+        assert.equal(current.update.disabled, true);
+        assert(!submitted.has(prefix + "reference_update"));
+
+        current.mode.value = "fixed";
+        current.source.value = "file";
+        await page.emit(current.mode, "change");
+        assert.equal(current.update.value, "reweight_prior");
+        assert.equal(current.update.disabled, false);
+        assert.equal(current.history.disabled, false);
+        assert.equal(current.observation.disabled, true);
+        const schedule = controls.candidates[0].sides[side];
+        assert.equal(schedule.times.disabled, true);
+        assert.equal(schedule.replicates.disabled, true);
+        current.history.value = "future_model";
+        current.observation.value = "time_profile_sd";
+        const profile = {name: side + "-historical-sd.csv", size: 20, lastModified: 3};
+        current.profile.files = [profile];
+        await page.emit(current.history, "change");
+        await page.successfulCalculation();
+        submitted = new Map(page.requests.at(-1).options.body.entries());
+        assert.equal(submitted.get(prefix + "reference_update"), "reweight_prior");
+        assert.equal(submitted.get(prefix + "historical_error"), "future_model");
+        assert.equal(submitted.get(prefix + "profile"), profile);
+        assert(!submitted.has(prefix + "observation_value"));
+        assert(!submitted.has("combined_candidate_0_" + side + "_times"));
+        assert(!submitted.has("combined_candidate_0_" + side + "_replicates"));
+
+        current.update.value = "none";
+        await page.emit(current.update, "change");
+        await page.successfulCalculation();
+        submitted = new Map(page.requests.at(-1).options.body.entries());
+        assert.equal(submitted.get(prefix + "reference_update"), "none");
+        for (const suffix of ["historical_error", "observation_kind", "profile"]) assert(!submitted.has(prefix + suffix));
+        assert.equal(current.profile.files[0], profile);
+        current.update.value = "reweight_prior";
+        current.source.value = "none";
+        await page.emit(current.source, "change");
+        assert.equal(current.update.disabled, true);
+        assert.equal(current.history.disabled, true);
+        assert.equal(current.profile.disabled, true);
+    }
+});
+
+test("combined source choices survive study modes while derived ranges and uploads stay inactive when unused", async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo, reference = controls.reference;
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    vivo.source.value = "ivivc";
+    await page.emit(vivo.source, "change");
+    vivo.mode.value = "additions";
+    await page.emit(vivo.mode, "change");
+    vivo.source.value = "scaling";
+    vivo.update.value = "reweight_prior";
+    await page.emit(vivo.source, "change");
+    assert.equal(vivo.update.disabled, false);
+    assert.equal(reference.first.disabled, false);
+    vivo.mode.value = "fixed";
+    await page.emit(vivo.mode, "change");
+    vivo.source.value = "none";
+    await page.emit(vivo.source, "change");
+    assert.equal(reference.first.disabled, true);
+    assert.equal(reference.ratioFile.disabled, true);
+    for (const [mode, source] of [["prospective", "ivivc"], ["additions", "scaling"], ["fixed", "none"]]) {
+        vivo.mode.value = mode;
+        await page.emit(vivo.mode, "change");
+        assert.equal(vivo.source.value, source);
+    }
+    vivo.mode.value = "additions";
+    await page.emit(vivo.mode, "change");
+    controls.recovery.in_vivo.checked = false;
+    controls.recovery.in_vitro.checked = true;
+    await page.emit(controls.recovery.in_vivo, "change");
+    assert.equal(reference.first.disabled, true);
+    assert.equal(reference.ratioFile.disabled, true);
+    assert.equal(reference.groups.scaling.hidden, true);
+    await page.successfulCalculation();
+    const submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert(!submitted.has("combined_in_vivo_reference_update"));
+    assert(!submitted.has("combined_reference_first_time"));
+    assert(!submitted.has("combined_time_scale_file"));
+    assert.deepEqual(controls.sides.in_vitro.source.querySelectorAll("option").map(option => option.value), ["file", "existing", "none"]);
+    controls.recovery.in_vivo.checked = true;
+    await page.emit(controls.recovery.in_vivo, "change");
+    assert.equal(vivo.source.value, "scaling");
+    assert.equal(vivo.update.value, "reweight_prior");
+    assert.equal(reference.ratioFile.disabled, false);
 });

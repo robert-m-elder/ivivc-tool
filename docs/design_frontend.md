@@ -61,8 +61,8 @@ and settings are submitted each time.
 
 - `GET /` serves the input and comparison workspace.
 - `POST /calculate` imports and validates the current files and settings, then
-  completes prospective or adaptive study planning synchronously. It returns server-rendered
-  comparison HTML or field-linked errors.
+  completes the selected planning, calibration, or combined comparison synchronously.
+  It returns server-rendered comparison HTML or field-linked errors.
   The form declares this URL with `url_for`, and the controller reads its
   explicit `action` attribute to retain hosting prefixes. Calculate/Recalculate
   is the single submission action; Enter in a single-line input follows the
@@ -75,8 +75,10 @@ and settings are submitted each time.
   observations, using measured reference data, an IVIVC prediction, or empirical
   time scaling. Timing windows and deadlines can constrain proposed future times.
   The separate **Compare calibration sampling** task compares candidate in vitro
-  and in vivo calibration studies through the shared IVIVC workflow. Report
-  generation remains unavailable.
+  and in vivo calibration studies through the shared IVIVC workflow.
+  **Combined study design** assesses manual candidates for independent curve
+  recovery in either environment and optional IVIVC effects. Report generation
+  remains unavailable.
 
 JavaScript is required for the workspace. It leaves the input form mounted,
 including selected browser files, while a normal request runs to completion.
@@ -559,6 +561,138 @@ planning. Gap filling can be assessed without timing requirements; their
 combination is rejected explicitly because the shared timing scheduler defines
 new points as occurring after the latest completed time.
 
+## Combined study design
+
+Choose **Combined study design** to compare manual in vitro and/or in vivo
+sampling schedules for selected outcomes. It is a separate third task; the
+planning and calibration tasks retain their existing controls and calculations.
+
+1. **Assessments:** select in vitro curve recovery, in vivo curve recovery, and/or
+   IVIVC assessment. In vivo recovery is selected initially. Each recovery model
+   is independent of its generating-source model and any IVIVC model. Optional
+   IVIVC assessment supports Approach 1 and Approach 2, including different
+   Approach 2 models by environment and independent target predictions.
+2. **Data and expected behavior:** each required environment can be a new study,
+   additions to retained observations, or retained observations only. Expected
+   behavior can be fitted from a separate measured source or the retained observations.
+   In vivo behavior can also come from an IVIVC prediction or an in vitro source
+   scaled using empirical in vivo / in vitro time ratios.
+   A fixed environment can omit a generating reference. Source-only rows never
+   become study observations automatically. The common preprocessing controls
+   establish fixed source constants once, including the corresponding SD/SEM
+   transformation. Retained data for a derived in vivo reference must already
+   use its analyzed response scale. Source-model extrapolation requires explicit
+   selection; an IVIVC reference cannot extend beyond its supported domain.
+3. **Future measurements:** use the same compact SD, CV, or time-profile controls
+   as calibration sampling. Future variability is separate from generating-source
+   uncertainty. Historical SD/SEM remains fixed; any use of the future model for
+   missing historical precision must be explicitly selected.
+4. **Candidate designs:** enter up to six named manual candidates. Each candidate
+   has proposed times and one constant independent replicate count per time in
+   each environment receiving additions. Counts can differ between candidates
+   and environments. Blank times retain existing data without additions; a new
+   study requires proposed times. Sampling again at an existing time adds
+   measurements without adding a distinct time. A new baseline consumes a new
+   distinct time.
+5. **Calculation:** shared settings control reference draws, simulated studies,
+   and the seed. Optional IVIVC propagation has its own draw count. The same
+   existing workload bounds apply before fitting generating sources.
+
+Combined controls and upload roles have separate names. Switching tasks or
+hiding an environment preserves entered values and selected files while
+excluding inactive fields from the calculation. Mode-specific source choices
+are retained. The calculation reimports the active files directly; previews
+remain optional. The existing status bar, input/result navigation, stale-result
+handling, and field-linked validation also apply to this task.
+
+### Additional reference sources and completed observations
+
+For **IVIVC predictions**, supply separate calibration and target in vitro data.
+Choose the generating approach, models, and prediction method independently of
+the recovery models and the IVIVC assessed on the simulated studies. Approach 2
+supports different models by environment and the existing calibration/target
+uncertainty propagation. Approach 1 retains mapping-fit uncertainty. Approach 3
+provides a deterministic reference. These inputs do not become retained study
+observations or the independent assessment target automatically.
+
+For **empirical time scaling**, supply an in vitro curve and positive in vivo /
+in vitro time ratios with optional record weights. The source is evaluated at
+in vivo time divided by each ratio. Every positive-weight ratio is crossed with
+the source parameter draws, subject to the existing 2,000-trajectory limit.
+Duplicate and zero-weight records remain in the recorded inputs. Source-fit and
+ratio uncertainty are assumed independent. Fitted-source extrapolation requires
+explicit permission; unsupported ratios are not silently discarded.
+
+Both derived choices use an explicit in vivo reference range, initially 0 to
+52. It must include all retained and proposed in vivo times. The complete range
+must also be supported by the chosen IVIVC or scaling method. The app does not
+move observations, shorten the range, or invent a baseline to satisfy support.
+This range supplies the independent recovery evaluation grid.
+
+With retained observations and a separate source, **Reference update** offers
+an optional likelihood update. The default leaves the separate reference
+unchanged. Selecting an update reweights the original complete trajectories
+once using all retained observations; it does not refit their shapes. The prior
+must be independent of those observations. Selecting **Fit the retained
+observations** instead fits those data once and never applies their likelihood
+again. Retained observations remain fixed in every simulated study in either case.
+
+The update uses supplied individual SD or mean SEM directly. Historical count
+metadata never divides SEM again. If precision is missing, explicitly select
+the future-model assumption: its SD is evaluated once at the retained response
+values and times. For a fixed environment, those controls appear only when this
+fallback is requested for an update; they do not add future measurements.
+Unspecified precision remains permitted when no update requires it, with
+independent assessment availability reported as before.
+
+For a measured source, retained responses and SD/SEM receive the same fixed
+transformation as that source. For an IVIVC or time-scaled reference, enter
+retained responses and SD/SEM already on the analyzed reference scale. The app
+does not apply an in vitro source's transformation to them or normalize a partial
+completed dataset by its own baseline or extrema. Source, calibration, and target
+preprocessing occurs once, before constructing the reference.
+
+### Reading combined results
+
+The schedule table distinguishes retained distinct times, additional distinct
+times, repeated existing times, total distinct times, and new measurements for
+each environment. It does not infer historical sample counts from reported
+means without count metadata.
+
+Independent recovery sections use the actual selected recovery fits. They show
+integrated RMSE, normalized integrated RMSE, maximum absolute error, and fitted
+mean-curve interval width. Requested-study and metric-availability counts remain
+visible. The plots show pointwise medians across complete available recovered
+curves; each numerical error still uses that study's own generating trajectory.
+The central reference provides visual context. Covariance interval width
+describes uncertainty in a fitted mean curve, excluding future-observation
+scatter. It is distinct from variation across simulated studies.
+
+Optional IVIVC relationship and target sections retain the calibration assessor's
+point availability, interval availability, truth, error, and coverage conventions.
+Their plots show pointwise medians across available estimates; counts can differ
+by coordinate. Failed calculations remain in the requested-study denominators.
+An unavailable assessment does not discard a usable result in another assessment
+or environment. Missing truth remains unavailable rather than zero error.
+
+The source section records uploaded-file provenance, retained observations,
+generating fits, and fixed response transformations. Calculation details retain
+failure stages and examples. The outcomes are presented separately without an
+overall ranking.
+
+When a reference is updated, its original and updated central curves are shown
+together. Reference ranges use the current trajectory weights. Effective
+trajectory counts and continuous agreement diagnostics describe the update;
+they do not establish model adequacy or count independent experiments. Time
+scaling retains original and current record weights, including zero-weight
+records. Input curves are shown on their own environment's time axis. Reference
+ranges exclude future measurement scatter and retain each source's uncertainty
+scope; a deterministic reference cannot learn a new shape through reweighting.
+
+Combined currently uses manual schedules. Timing constraints, generated
+schedules, and replicate sweeps remain subsequent development steps. The
+planning and calibration tasks retain their existing controls throughout.
+
 ## Calibration-sampling comparison
 
 Choose **Compare calibration sampling** to assess how proposed measurements may
@@ -1000,7 +1134,7 @@ and prefixed URLs while retaining uploaded files and comparison freshness.
 They also check that the controller reads the declared URL even if a named
 control shadows the form's URL property.
 
-`test_design_navigation_markup.py` renders the actual shell for both tasks and
+`test_design_navigation_markup.py` renders the shared input shell and
 URL prefixes. It checks the persistent button's form ownership, focusable
 navigation targets, and live feedback outside the busy form and hidden views.
 The JS checks cover freshness, concurrent request cleanup, preserved editing,

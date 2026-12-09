@@ -1,0 +1,257 @@
+"""Present independent combined outcomes without refitting or resimulating."""
+
+from collections import Counter
+
+import numpy as np
+
+from study_design_core import time_scaling_weight_summary
+
+from .design_calibration_results import (
+    SIDE_LABELS, _existing_rows, _observation_description, _output_result, _source_previews,
+)
+from .design_planning_results import _number, _plot
+from .design_plotly import make_figure
+
+
+_COLORS = ('#296a83', '#a75328', '#557a46', '#8458a4', '#a32f48', '#487f77')
+_METRICS = (
+    ('integrated_rmse', 'Integrated RMSE'),
+    ('normalized_integrated_rmse', 'Normalized integrated RMSE'),
+    ('maximum_absolute_error', 'Maximum absolute error'),
+    ('mean_curve_interval_width', 'Mean-curve interval width'),
+)
+
+
+def _failures(error_rows):
+    stages, examples, seen = Counter(), [], set()
+    for errors in error_rows:
+        stages.update(errors.keys())
+        for stage, error in errors.items():
+            key = (stage, error.exception_type, error.message)
+            if key not in seen and len(examples) < 4:
+                examples.append(dict(stage=stage, type=error.exception_type, message=error.message))
+                seen.add(key)
+    return dict(stages=[dict(stage=key, count=count) for key, count in stages.items()],
+                examples=examples)
+
+
+def _median_by_point(values):
+    values = np.asarray(values, dtype=float)
+    available = np.isfinite(values)
+    result = np.full(values.shape[1], np.nan)
+    columns = available.any(axis=0)
+    if columns.any():
+        result[columns] = np.nanmedian(np.where(available, values, np.nan)[:, columns], axis=0)
+    return result
+
+
+def _chart(series, title, x_label, y_label, identifier):
+    return dict(figure=make_figure(series, title=title, x_label=x_label,
+                                  y_label=y_label, identifier=identifier),
+                plot=_plot(series), title=title, x_label=x_label,
+                y_label=y_label, identifier=identifier)
+
+
+def _recovery_sections(result):
+    sections = []
+    for side, model in result.settings['recovery_models'].items():
+        rows, series = [], []
+        reference = result.references.get(side)
+        if reference is not None:
+            series.append(dict(label='Central generating reference', color='#20313d',
+                               dash='6 4', join=True,
+                               values=list(zip(reference.time_grid, reference.central_curve))))
+        for index, (name, candidate) in enumerate(result.comparison.results.items()):
+            recovery = candidate.recovery[side]
+            summary = result.comparison.summaries[name]['recovery'][side]
+            metrics = {}
+            for key, label in _METRICS:
+                metric = summary['metrics'][key]
+                metrics[key] = dict(label=label, count=metric['n_available'],
+                                    **{stat: _number(metric[stat]) for stat in ('mean', 'median', 'p90', 'p95')})
+            rows.append(dict(name=name, total=summary['n_trials'],
+                             fits=summary['n_fit_available'], curves=summary['n_curve_available'],
+                             intervals=summary['n_interval_available'], truth=summary['n_truth_available'],
+                             metrics=metrics, failures=_failures(recovery.errors)))
+            if recovery.curve_available.any():
+                median = np.median(recovery.fitted_curves[recovery.curve_available], axis=0)
+                series.append(dict(label=name + ' — median recovered curve', color=_COLORS[index],
+                                   dash='', join=len(recovery.evaluation_times) > 1,
+                                   values=list(zip(recovery.evaluation_times, median))))
+        section = dict(side=side, label=SIDE_LABELS[side], model=model, rows=rows,
+                       confidence_level=_number(100 * next(iter(result.comparison.results.values())).recovery[side].confidence_level))
+        section.update(_chart(series, SIDE_LABELS[side] + ' recovered curves',
+                              SIDE_LABELS[side] + ' time', 'Analyzed response', 'combined-recovery-' + side))
+        sections.append(section)
+    return sections
+
+
+def _ivivc_sections(result):
+    if not result.settings['assess_ivivc']:
+        return [], []
+    fit_rows, outputs = [], []
+    for name, candidate in result.comparison.results.items():
+        simulated = candidate.ivivc
+        fit_rows.append(dict(name=name, total=simulated.n_simulations,
+                             fits=int(np.count_nonzero(simulated.fit_success)),
+                             failures=_failures([item.errors for item in simulated.assessments])))
+    for key, requested, title in (
+        ('relationship', result.settings['relationship'], 'IVIVC relationship'),
+        ('prediction', result.settings['assess_target'], 'Independent target predictions'),
+    ):
+        if not requested:
+            continue
+        rows, series = [], []
+        for index, (name, candidate) in enumerate(result.comparison.results.items()):
+            summary = result.comparison.summaries[name]['ivivc'].get(key)
+            if summary is None:
+                continue
+            rows.append(_output_result(name, key, summary, candidate.ivivc, result.settings['method']))
+            points = np.full((candidate.n_simulations, len(summary['coordinate'])), np.nan)
+            for trial, assessment in enumerate(candidate.ivivc.assessments):
+                output = getattr(assessment, key)
+                if output is not None:
+                    points[trial] = np.where(output.point_available, output.estimate, np.nan)
+            if np.isfinite(points).any():
+                series.append(dict(label=name, color=_COLORS[index], dash='',
+                                   join=len(summary['coordinate']) > 1,
+                                   values=list(zip(summary['coordinate'], _median_by_point(points)))))
+        if rows:
+            item = dict(key=key, title=title, candidates=rows,
+                        quantity_label=rows[0]['quantity_label'], coordinate_label=rows[0]['coordinate_label'])
+            item.update(_chart(series, title + ': median estimates', rows[0]['coordinate_label'],
+                               rows[0]['quantity_label'], 'combined-' + key))
+            outputs.append(item)
+    return fit_rows, outputs
+
+
+def _combined_sources(result):
+    """Show the generating sources and any update on their actual response scales."""
+    previews = _source_previews(result, identifier_prefix='combined-source-',
+        retained_label='Retained observations',
+        title_suffix='generating reference and retained observations',
+        include_prior=True, band_label='Pointwise 95% reference range')
+    by_label = {label: side for side, label in SIDE_LABELS.items()}
+    selected = []
+    for preview in previews:
+        side = by_label[preview['side']]
+        if side not in result.settings['active_sides']:
+            continue
+        details = result.source_details[side]
+        inputs = details.get('reference_source', {})
+        update = details.get('adaptive_update')
+        derived = details['source_kind'] in ('ivivc', 'scaling')
+        preview.update(source_rows=[], update_rows=[], ratios=[], source_charts=[],
+                       derived=derived, updated=update is not None,
+                       fitted_retained=details['source_kind'] == 'existing')
+        preview['source_kind'] = {
+            'file': 'Separate measured source', 'existing': 'Retained observations',
+            'none': 'None', 'ivivc': 'IVIVC prediction', 'scaling': 'Empirical time scaling',
+        }[details['source_kind']]
+        if derived:
+            preview['model'] = (inputs['selection'] if details['source_kind'] == 'ivivc'
+                                else details['source_fits']['In vitro source'].model_name)
+            preview['source_rows'] = [
+                (label, _number(value) if isinstance(value, (int, float, np.number)) else str(value))
+                for label, value in inputs.get('rows', ()) if not label.endswith(': parameters')]
+            preview['parameters'] = [dict(name=row['label'] + ': ' + row['parameter'],
+                                          value=_number(row['value']), se=_number(row['se']))
+                                     for row in inputs.get('fit_rows', ())]
+            for index, curve in enumerate(inputs.get('source_curves', ())):
+                series = [dict(label=curve['label'] + ' observations', color='#a75328',
+                               dash='', join=False, values=list(zip(curve['time'], curve['value'])))]
+                if 'fitted_time' in curve:
+                    series.append(dict(label='Fitted source curve', color='#24535c', dash='', join=True,
+                                       values=list(zip(curve['fitted_time'], curve['fitted_value']))))
+                preview['source_charts'].append(_chart(series, curve['label'],
+                    SIDE_LABELS[curve['environment']] + ' time', 'Analyzed response',
+                    'combined-source-input-' + side + '-' + str(index)))
+            for label, metadata in (
+                ('Source', details.get('source_preprocessing')),
+                ('Reference target', inputs.get('prediction_preprocessing')),
+            ):
+                if metadata is None:
+                    continue
+                for record in metadata.normalizations:
+                    for environment, constants in (('in vitro', record.in_vitro_parameters),
+                                                   ('in vivo', record.in_vivo_parameters)):
+                        if constants is not None:
+                            text = ', '.join(f'{key}={_number(value) if isinstance(value, (int, float, np.number)) else value}'
+                                             for key, value in constants.items())
+                            preview['source_rows'].append((label + ' ' + environment + ': ' + record.name, text))
+        if update is not None:
+            preview['update_rows'] = [
+                ('Prior positive-weight trajectories', str(np.count_nonzero(update.prior_weights))),
+                ('Effective trajectories after updating', _number(update.effective_sample_size)),
+                ('Largest updated trajectory weight', _number(float(np.max(update.posterior_weights)))),
+                ('Closest reference agreement: residual RMS / retained-observation SD or SEM',
+                 _number(update.metadata.get('best_standardized_residual_rms'))),
+            ]
+        if details['source_kind'] == 'scaling':
+            weights = time_scaling_weight_summary(result.references[side])
+            preview['ratios'] = [dict(record=index + 1,
+                source=weights['source_ids'][index] if weights['source_ids'] is not None else '—',
+                ratio=_number(ratio), prior=_number(weights['prior_weights'][index]),
+                current=_number(weights['current_weights'][index]))
+                for index, ratio in enumerate(weights['ratios'])]
+        selected.append(preview)
+    return selected
+
+
+def present_combined_result(result, *, source_summaries=None, profile_summaries=None):
+    """Retain candidate identities, per-environment counts, and availability."""
+    settings = result.settings
+    schedules = []
+    for name, candidate in result.comparison.results.items():
+        design = result.designs[name]
+        for side in settings['active_sides']:
+            counts = candidate.sampling_counts[side]
+            model = getattr(design, side + '_observation_model')
+            schedules.append(dict(
+                name=name, side=SIDE_LABELS[side],
+                times=', '.join(_number(value) for value in getattr(design, side + '_times')) or 'None',
+                replicates='—' if model is None else str(int(model.replicates_per_time)),
+                existing=counts.existing_distinct_times, proposed=counts.proposed_measurement_times,
+                additional=counts.additional_distinct_times, repeated=counts.repeated_existing_times,
+                total=counts.total_distinct_times, measurements=counts.new_measurements,
+                variability=_observation_description(model),
+                failures=_failures(candidate.observation_errors[side]),
+            ))
+    normalizations = {'none': 'None', 'initial_value': 'Fixed initial-value scaling',
+                      'min_max': 'Fixed min–max scaling'}
+    normalization = normalizations[settings['normalization']]
+    if settings['one_minus']:
+        normalization += '; then one minus response'
+    selected = [SIDE_LABELS[side] + ' curve recovery' for side in settings['recovery_models']]
+    if settings['assess_ivivc']:
+        selected.append('IVIVC assessment')
+    setting_rows = [('Selected outcomes', '; '.join(selected)),
+                    ('Candidates', str(len(result.designs))),
+                    ('Simulated studies per candidate', str(result.comparison.metadata['n_simulations'])),
+                    ('Response preprocessing', normalization),
+                    ('Requested source parameter draws (per ratio for time scaling)', str(settings['reference_draws'])),
+                    ('Random seed', str(settings['random_seed']))]
+    if settings['assess_ivivc']:
+        pair = settings.get('model_pair')
+        model_rows = ([('In vitro IVIVC model', pair['in_vitro_model'] if pair else settings['model_name']),
+                       ('In vivo IVIVC model', pair['in_vivo_model'] if pair else settings['model_name'])]
+                      if settings['approach_id'] == 'approach2' else [('Time-mapping model', settings['model_name'])])
+        setting_rows.extend([('IVIVC approach', settings['approach_id']), *model_rows,
+                             ('Prediction method', settings['method']),
+                             ('IVIVC interpolation', settings['interpolation']),
+                             ('Propagation draws per fitted IVIVC', str(settings['interval_draws']))])
+        if settings.get('target_normalization') is not None:
+            transform = settings['target_normalization']
+            setting_rows.append(('Fixed target response transformation',
+                                 'Analyzed response = ' + _number(transform['slope']) +
+                                 ' × supplied response + ' + _number(transform['intercept'])))
+    fit_rows, outputs = _ivivc_sections(result)
+    labels = {SIDE_LABELS[side] for side in settings['active_sides']}
+    return dict(settings_rows=setting_rows, schedules=schedules,
+                recovery_sections=_recovery_sections(result),
+                assess_ivivc=settings['assess_ivivc'], ivivc_fit_rows=fit_rows, output_sections=outputs,
+                source_previews=_combined_sources(result),
+                existing_rows=[row for row in _existing_rows(result.analyzed_existing) if row['side'] in labels],
+                warnings=list(result.warnings),
+                is_approach1=settings.get('approach_id') == 'approach1',
+                source_summaries=source_summaries or [], profile_summaries=profile_summaries or [])

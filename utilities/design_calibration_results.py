@@ -175,7 +175,10 @@ def _existing_rows(existing):
     return rows
 
 
-def _source_previews(result):
+def _source_previews(result, *, identifier_prefix='calibration-source-',
+                     retained_label='Fixed calibration observations',
+                     title_suffix='generating reference and calibration observations',
+                     include_prior=False, band_label='Pointwise 95% source-parameter range'):
     previews = []
     for side in SIDES:
         details = result.source_details.get(side, {})
@@ -183,19 +186,25 @@ def _source_previews(result):
         fixed = result.analyzed_existing.get(side)
         course = details.get('analyzed_source')
         series, band = [], None
+        prior = details.get('prior_reference') if include_prior else None
         if reference is not None:
-            series.append({'label': 'Central generating reference', 'color': '#24535c',
+            series.append({'label': ('Updated generating reference' if prior is not None
+                                     else 'Central generating reference'), 'color': '#24535c',
                            'dash': '', 'join': True,
                            'values': list(zip(reference.time_grid, reference.central_curve))})
             if np.count_nonzero(reference.valid_draws & (reference.draw_weights > 0)) > 1:
                 lower, upper = _reference_band(reference)
                 band = list(zip(reference.time_grid, lower, upper))
+        if prior is not None:
+            series.append({'label': 'Original prior reference', 'color': '#68747b',
+                           'dash': '6 4', 'join': True,
+                           'values': list(zip(prior.time_grid, prior.central_curve))})
         if fixed is not None:
-            series.append({'label': 'Fixed calibration observations', 'color': '#a75328',
+            series.append({'label': retained_label, 'color': '#a75328',
                            'dash': '', 'join': False, 'values': list(zip(fixed.time, fixed.value))})
         observations = (list(zip(course.time, course.value)) if course is not None
                         and details.get('source_kind') == 'file' else None)
-        normalization = details.get('normalization', {})
+        normalization = details.get('normalization') or {}
         fit = result.source_fits.get(side)
         parameters = []
         if fit is not None:
@@ -204,12 +213,12 @@ def _source_previews(result):
                 parameters.append({'name': name, 'value': _number(value),
                                    'se': _number(np.sqrt(variance) if np.isfinite(variance)
                                                  and variance >= 0 else None)})
-        identifier = 'calibration-source-' + side
+        identifier = identifier_prefix + side
         figure = make_figure(
             series, band=band, observations=observations,
-            title=SIDE_LABELS[side] + ' generating reference and calibration observations',
+            title=SIDE_LABELS[side] + ' ' + title_suffix,
             x_label=SIDE_LABELS[side] + ' time', y_label='Analyzed response',
-            identifier=identifier, band_label='Pointwise 95% source-parameter range',
+            identifier=identifier, band_label=band_label,
             observation_label='Source observations')
         if figure is not None and reference is not None:
             # In this view the source range belongs to the generating curve;

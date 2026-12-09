@@ -30,12 +30,14 @@ def existing_observations_from_time_course(
 
 
 def completed_observation_standard_deviation(
-    observations: ExistingObservations, expected_value, observation_model: ObservationModel,
+    observations: ExistingObservations, expected_value,
+    observation_model: ObservationModel | None = None,
 ) -> np.ndarray:
     """Use actual row precision, falling back to the assumed observation model.
 
     Expected values have shape ``(..., reported rows)``. Supplied individual SD
     or mean SEM is used directly, independently of future replicate allocation.
+    An observation model is needed only when that row precision is absent.
     """
     expected = np.asarray(expected_value, dtype=float)
     if expected.ndim < 1 or expected.shape[-1] != observations.n_observations:
@@ -43,6 +45,8 @@ def completed_observation_standard_deviation(
     uncertainty = observations.observation_uncertainty
     if uncertainty is not None:
         return np.broadcast_to(uncertainty.sigma, expected.shape).copy()
+    if observation_model is None:
+        raise ValueError('Completed observations without supplied SD/SEM require an observation model.')
     return observation_model.standard_deviation(expected, times=observations.time)
 
 

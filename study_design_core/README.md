@@ -474,8 +474,12 @@ is excluded from the relationship/prediction intervals.
 
 `CombinedStudyRequest` defines the prepared inputs for a separate combined
 study-design task. It validates inputs and counts sampling;
-`compare_combined_designs()` runs the selected assessments. The combined task
-is currently available through the Python API.
+`compare_combined_designs()` runs the selected assessments. The study-design
+frontend also exposes these assessments as **Combined study design**, with
+measured generating sources, IVIVC-derived or empirically time-scaled in vivo
+references, and explicit manual candidate schedules. Separate priors can be
+updated once from cumulative retained observations before comparing candidates.
+Fitting retained observations directly does not also apply a likelihood update.
 
 Each candidate has an explicit string identity and reuses `CalibrationDesign`
 for its proposed times and future `ObservationModel` in each environment.
@@ -489,6 +493,13 @@ recovery for that environment. The generating reference retains its own source
 metadata and can come from any supported source. Optional `ivivc_options` uses
 the calibration assessor's existing settings, including Approach 2 model pairs
 and an independent target prediction dataset.
+
+The frontend source adapter preserves fixed measured-source transformations.
+Retained observations for derived in vivo references are supplied on the
+analyzed reference scale and are not normalized again. Generating-source and
+assessment IVIVCs have separate models and inputs. Their conversion and update
+reuse the existing reference APIs; the Combined simulation contracts do not
+change. Reference ensembles in the two environments remain independent.
 
 ```python
 from study_design_core import (
@@ -1160,6 +1171,11 @@ completed observations. Generic and empirical-scale updates reject an
 already-updated reference, preventing repeated application of cumulative data.
 The supplied SD/SEM determines the likelihood; a future replicate allocation
 does not change the precision of observations already collected.
+Both `reweight_reference_ensemble()` and `reweight_time_scaled_reference()`
+allow `observation_model=None` when every completed row has supplied precision.
+This supports a fixed dataset without inventing future variability assumptions.
+When precision is absent, an observation model remains required. The browser
+resolves any explicitly selected historical fallback before calling these APIs.
 
 The backend therefore supports two distinct adaptive use cases:
 
