@@ -587,18 +587,20 @@ planning and calibration tasks retain their existing controls and calculations.
    as calibration sampling. Future variability is separate from generating-source
    uncertainty. Historical SD/SEM remains fixed; any use of the future model for
    missing historical precision must be explicitly selected.
-4. **Candidate designs:** enter up to six named candidates. Specify times or
+4. **Candidate designs:** enter up to six named schedule specifications. Specify times or
    request a generated schedule independently in each varied environment. Each
-   candidate has one constant independent replicate count per time in each
-   environment receiving additions. Counts can differ between candidates and
-   environments. Blank manual times retain existing data without additions; a
+   replicate field accepts one count or a list to compare. Choose how to combine
+   lists within that specification, with at most 24 expanded candidates across
+   all rows. Each expanded candidate uses one constant count per proposed time
+   in each environment. Blank manual times retain existing data without additions; a
    new study requires proposed times. Sampling again at an existing time adds
    measurements without adding a distinct time. Generated schedules request
    additional distinct times; retained times are excluded, and a mandatory new
    baseline consumes one of the requested additions.
 5. **Calculation:** shared settings control reference draws, simulated studies,
    and the seed. Optional IVIVC propagation has its own draw count. The same
-   existing workload bounds apply before fitting generating sources.
+   existing workload bounds apply to the expanded candidate count before
+   fitting generating sources.
 
 Combined controls and upload roles have separate names. Switching tasks or
 hiding an environment preserves entered values and selected files while
@@ -696,18 +698,22 @@ requires supplied historical precision or an explicit future-model assumption.
 Select **Generate and preview candidate times** to inspect schedules before
 running studies. Preview and comparison use the same source and generation
 path. The preview needs sources, retained observations, future variability, and
-generation settings only for environments that contain generated requests. It
-does not require a fixed or manual-only companion environment, an independent
-assessment target, or simulation and IVIVC-assessment settings. Preview resource
-totals cover only its displayed environments. Each named candidate explicitly
-combines its selected in vitro and in vivo schedules; no Cartesian product is
-created.
+generation settings only for environments that contain generated requests.
+Replicate choices for both varied environments still define the candidate
+combinations, even when one environment has only manual schedules. That
+companion's uploaded data and source settings, independent assessment targets,
+and simulation/IVIVC-assessment settings are not required for preview. Preview
+resource totals cover only the displayed generated schedules.
 
-Copying an available candidate changes its generated sides to editable manual
-times and activates manual constraints for those environments. Other inputs and
-manual companion schedules remain intact. Leaving a side in generated mode
-makes comparison generate it again from the current inputs. Input changes mark
-the preview out of date and disable copying until it is regenerated.
+For a specification with one allocation, copying changes its generated sides
+to editable manual times. For a sweep, **Add editable copy** creates a separate
+named row for the selected variant and preserves the original sweep. It copies
+the resolved counts for both environments and leaves the manual companion's
+times intact. This requires an unused row and room within the 24-candidate limit.
+Both actions activate manual constraints for the copied generated environments.
+Leaving a side in generated mode makes comparison generate it again from the
+current inputs. Input changes mark the preview out of date and disable copying
+until it is regenerated.
 
 Manual schedules are unconstrained unless **Apply sampling constraints to
 manually specified schedules** is selected. With this option, proposed
@@ -717,6 +723,59 @@ requirements are inspected without moving the entered times. An unmet timing
 requirement does not suppress a manual candidate's selected assessments.
 Deadline eligibility alone does not establish latestness or a distinct
 assignment across multiple latest-before requests.
+
+### Replicate sweeps and explicit combinations
+
+Enter one independent replicate count or up to six distinct choices separated
+by commas or spaces, such as `2, 4, 6`. Counts must be integers from 1 to 100.
+The entered order is retained. Each count applies at every proposed time within
+that environment and candidate; historical values, SEM, and independent-count
+metadata remain unchanged.
+
+When both environments have lists, choose their combination rule within the
+named specification:
+
+| In vitro counts | In vivo counts | Rule | Candidate allocations (in vitro, in vivo) |
+| --- | --- | --- | --- |
+| `3` | `2, 4, 6` | Pair entries in order | `(3, 2)`, `(3, 4)`, `(3, 6)` |
+| `2, 4` | `3, 6` | Pair entries in order | `(2, 3)`, `(4, 6)` |
+| `2, 4` | `3, 6` | All combinations | `(2, 3)`, `(2, 6)`, `(4, 3)`, `(4, 6)` |
+
+Pairing is the default. A single count is reused against every entry in the
+other list. Two longer lists must have equal lengths for pairing; unequal
+lengths produce a linked error and are never truncated. **All combinations**
+explicitly requests the Cartesian product of the two replicate lists within
+that row. Different named schedule specifications are kept separate.
+
+Each row shows its resolved count combinations before calculation. Expanded
+candidate names record their actual replicate allocations. Results retain the
+entered lists, combination rule, and original specification name separately
+from the number of requested and assessed candidates. Single-allocation rows
+retain their existing names and behavior. Fixed and inactive environments
+ignore replicate controls. A manual row with no proposed measurements cannot
+use a replicate sweep in that environment, because it would duplicate the same
+retained-data baseline.
+
+Manual schedules hold the entered times constant across replicate choices.
+Generated schedules are calculated using each distinct allocation: changing
+future replication relative to fixed historical information can change the
+preferred sampling times. The app reuses a generated environment schedule when
+its time count and replicate count recur within the same request, while
+retaining every candidate's separate identity and diagnostics. To isolate the
+effect of replication at unchanged times, use a manual schedule or add an
+editable copy of a generated variant and enter the desired replicate list there.
+
+There are at most 24 expanded candidates per request, including unavailable
+generated candidates. The existing limits of 1,200 candidate-study simulations,
+100,000 IVIVC propagation draws, and 10 million point draws also apply after
+expansion. Exceeding a limit produces a linked error before source fitting;
+the app does not silently remove combinations or reduce simulation settings.
+
+Within a comparison, alternatives share reference selections and measurement
+errors at common times. An allocation with fewer replicates uses the initial
+replicate draws from the same plan. Changing the candidate set between requests
+can change the shared time grid and largest replicate count, so an unchanged
+seed alone does not guarantee identical measurements across different sets.
 
 ### Reading combined results
 
@@ -764,9 +823,8 @@ records. Input curves are shown on their own environment's time axis. Reference
 ranges exclude future measurement scatter and retain each source's uncertainty
 scope; a deterministic reference cannot learn a new shape through reweighting.
 
-Replicate sweeps remain a subsequent development step; compare explicit named
-candidates to vary their replicate counts. The planning and calibration tasks
-retain their existing controls throughout.
+The planning and calibration tasks retain their existing controls and
+calculations. Replicate-list expansion applies to the Combined task.
 
 ## Calibration-sampling comparison
 

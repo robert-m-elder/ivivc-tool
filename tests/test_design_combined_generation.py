@@ -6,6 +6,7 @@ its own tests; no substitute optimizer or web framework is used here.
 """
 
 from pathlib import Path
+import re
 import unittest
 import warnings
 from unittest.mock import patch
@@ -297,8 +298,11 @@ class CombinedGenerationRendering(unittest.TestCase):
         self.assertIn('Candidate &lt;tag-marker&gt;', html)
         self.assertNotIn('<tag-marker>', html)
         self.assertIn('infeasible', html.lower())
-        self.assertNotIn('data-copy-generated-candidate="0"', html)
-        self.assertIn('data-copy-generated-candidate="1"', html)
+        copy_ids = set(re.findall(r'data-copy-generated-candidate="([^"]+)"', html))
+        expected = {variant['variant_id']
+                    for name, variant in result.settings['candidate_manifest']['variants'].items()
+                    if name in result.designs}
+        self.assertEqual(copy_ids, expected)
         self.assertNotRegex(html, r'>\s*(?:nan|[-+]?inf(?:inity)?)\s*<')
 
     def test_all_failed_preview_and_comparison_render_diagnostics_without_substitute_schedules(self):

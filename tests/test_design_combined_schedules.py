@@ -11,6 +11,7 @@ from utilities.design_calibration import PreparedCalibrationEnvironment
 from utilities.design_combined_schedules import (
     generate_combined_schedules, parse_combined_sampling,
 )
+from utilities import design_combined_schedules as schedules
 from utilities.design_planning import PlanningInputError
 
 
@@ -272,3 +273,64 @@ class CombinedScheduleNumerics(unittest.TestCase):
         assert {item['side']: item['status'] for item in outcomes} == {
             'in_vivo': 'available', 'in_vitro': 'infeasible'}
         assert row['sides']['in_vivo']['kind'] == row['sides']['in_vitro']['kind'] == 'generated'
+
+    def test_generated_search_reuses_side_allocations_across_combinations_without_mixing_replicates(self):
+        settings = dict(active_sides=('in_vitro', 'in_vivo'),
+            modes={'in_vitro': 'prospective', 'in_vivo': 'prospective'},
+            generation_models={'in_vitro': 'linear', 'in_vivo': 'linear'}, random_seed=19)
+        rows = []
+        for vitro, vivo in ((2, 3), (2, 5), (4, 3), (4, 5)):
+            row = candidate(f'Allocation {vitro}/{vivo}', replicates=vivo, index=len(rows))
+            row['sides']['in_vitro'] = candidate(replicates=vitro, side='in_vitro')['sides']['in_vitro']
+            rows.append(row)
+        form = controls(combined_in_vitro_first_time='0', combined_in_vitro_last_time='10',
+                        combined_in_vitro_time_step='1')
+        specs = parse_combined_sampling(form, settings, rows)
+        with patch('utilities.design_combined_schedules.optimize_local_i_optimal_designs',
+                   wraps=schedules.optimize_local_i_optimal_designs) as optimize:
+            resolved, outcomes, _ = generate_combined_schedules(form, settings, rows,
+                {'in_vitro': environment(), 'in_vivo': environment()}, specs)
+        self.assertEqual(optimize.call_count, 4)
+        self.assertEqual(len(resolved), 4)
+        self.assertEqual(len(outcomes), 8)
+        by_name = {(outcome['candidate'], outcome['side']): outcome for outcome in outcomes}
+        first = by_name[('Allocation 2/3', 'in_vivo')]
+        reused = by_name[('Allocation 4/3', 'in_vivo')]
+        changed = by_name[('Allocation 2/5', 'in_vivo')]
+        np.testing.assert_array_equal(first['times'], reused['times'])
+        self.assertEqual(first['information_criterion'], reused['information_criterion'])
+        self.assertLess(changed['information_criterion'], first['information_criterion'])
+        self.assertEqual(changed['new_units'], 3 * 5)
+        first['times'][0] = 99.
+        self.assertNotEqual(reused['times'][0], 99.)
+
+    def test_timing_cache_keeps_counts_and_diagnostic_containers_independent(self):
+        rows = [candidate('First'), candidate('Same allocation', index=1),
+                candidate('More replicates', replicates=5, index=2),
+                candidate('More times', count=4, index=3)]
+        with patch('utilities.design_combined_schedules.optimize_timing_constrained_designs',
+                   wraps=schedules.optimize_timing_constrained_designs) as optimize:
+            (resolved, outcomes, _), _ = run(rows, controls(combined_in_vivo_fixed_times='0',
+                **timing(kind='latest_before', upper_time='5')))
+        self.assertEqual(optimize.call_count, 3)
+        self.assertEqual([row['name'] for row in resolved], [row['name'] for row in rows])
+        self.assertEqual([row['additional_times'] for row in outcomes], [3, 3, 3, 4])
+        self.assertTrue(all(row['status'] == 'available' for row in outcomes))
+        self.assertTrue(all(row['requirement_evaluation'].status == 'satisfied' for row in outcomes))
+        np.testing.assert_array_equal(outcomes[0]['times'], outcomes[1]['times'])
+        outcomes[0]['timing_details']['requirements'][0]['message'] = 'Changed by caller'
+        outcomes[0]['anchors'][0]['selected_time'] = 99.
+        self.assertNotEqual(outcomes[1]['timing_details']['requirements'][0]['message'], 'Changed by caller')
+        self.assertNotEqual(outcomes[1]['anchors'][0]['selected_time'], 99.)
+        np.testing.assert_array_equal(outcomes[1]['times'], resolved[1]['sides'][SIDE]['times'])
+
+    def test_cached_search_failure_remains_a_separate_unavailable_candidate_outcome(self):
+        rows = [candidate('First'), candidate('Same allocation', index=1),
+                candidate('Different replicate count', replicates=5, index=2)]
+        with patch('utilities.design_combined_schedules.optimize_local_i_optimal_designs',
+                   side_effect=ValueError('Numerical search failed.')) as optimize:
+            (resolved, outcomes, _), _ = run(rows)
+        self.assertEqual(optimize.call_count, 2)
+        self.assertEqual(resolved, [])
+        self.assertEqual([row['candidate'] for row in outcomes], [row['name'] for row in rows])
+        self.assertTrue(all(row['status'] == 'failed' and row['times'].size == 0 for row in outcomes))

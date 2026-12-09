@@ -14,6 +14,7 @@
             <caption>Inputs used for this comparison</caption>
             <tbody>{% for label, value in settings_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
         </table></div>
+        {% include 'design/_combined_candidate_specifications.html' %}
         {% if warnings %}<details class="design-notice" open><summary>Calculation notes</summary><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></details>{% endif %}
     </section>
 

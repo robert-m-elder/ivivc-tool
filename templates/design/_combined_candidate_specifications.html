@@ -1,0 +1,11 @@
+{% if candidate_specifications %}
+<details>
+    <summary>Replicate choices and candidate combinations</summary>
+    <div class="design-preview-table"><table>
+        <caption>Independent replicates per proposed time in each named schedule specification</caption>
+        <thead><tr><th scope="col">Specification</th><th scope="col">In vitro counts</th><th scope="col">In vivo counts</th><th scope="col">Combination rule</th><th scope="col">Expanded candidates</th></tr></thead>
+        <tbody>{% for row in candidate_specifications %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.in_vitro }}</td><td>{{ row.in_vivo }}</td><td>{{ row.combination }}</td><td>{{ row.variant_count }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="design-help">Replicate choices combine within each named specification. Counts are constant across its proposed times and leave retained observations unchanged. Manual schedules keep the same times across replicate choices. Generated schedules use each allocation and may select different times.</p>
+</details>
+{% endif %}

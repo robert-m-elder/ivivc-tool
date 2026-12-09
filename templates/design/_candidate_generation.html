@@ -1,8 +1,9 @@
 {% set generation_task = generation_task|default('calibration') %}
 <section class="design-section" aria-label="Generated candidate schedules">
     <h4>Generated candidate schedules</h4>
+    {% if generation_task == 'combined' and candidate_specifications|default([]) %}{% include 'design/_combined_candidate_specifications.html' %}{% endif %}
     <p>These times use the local I-optimal curve-recovery heuristic in each environment. They are not optimized for IVIVC performance, and a globally optimal schedule is not guaranteed. No {% if generation_task == 'combined' %}study simulations, recovery assessments, or IVIVC assessments{% else %}calibration-study simulations or target-prediction assessments{% endif %} have been run in this preview.</p>
-    <p class="design-help">Copy a complete available candidate to the editable schedule fields to keep these exact times. Calculate comparison then assesses {% if generation_task == 'combined' %}the selected recovery and IVIVC outcomes{% else %}its IVIVC effects{% endif %}. Leaving a schedule set to generated makes Calculate comparison generate it again from the current inputs.</p>
+    <p class="design-help">Copy a complete available candidate to the editable schedule fields to keep these exact times.{% if generation_task == 'combined' %} A sweep variant is added as a separate editable specification when an unused row is available; the original sweep remains included.{% endif %} Calculate comparison then assesses {% if generation_task == 'combined' %}the selected recovery and IVIVC outcomes{% else %}its IVIVC effects{% endif %}. Leaving a schedule set to generated makes Calculate comparison generate it again from the current inputs.</p>
     {% for candidate in generation_candidates %}
     <h5>{{ candidate.name }}</h5>
     <div class="design-preview-table"><table>
@@ -15,7 +16,7 @@
     <p class="design-help"><strong>{{ row.side }}:</strong> {{ row.observation }} on the analyzed response scale. Existing measurements remain fixed: {{ row.existing_rows }} rows, {{ row.existing_units }} reported independent units, at times {{ row.fixed_times }}. {{ row.existing_precision }}. Curve-recovery assessment range: {{ row.range }}. Generated additions use unmeasured opportunities; existing observations are counted once.</p>
     {% endfor %}
     {% if candidate.generation_diagnostics|default([]) %}<ul>{% for diagnostic in candidate.generation_diagnostics %}<li><strong>{{ diagnostic.side }}{% if diagnostic.label %} · {{ diagnostic.label }}{% endif %}:</strong> {{ diagnostic.status|replace('_', ' ') }}{% if diagnostic.message %} — {{ diagnostic.message }}{% endif %}</li>{% endfor %}</ul>{% endif %}
-    {% if candidate.copyable|default(true) %}<button type="button" data-copy-generated-candidate="{{ candidate.index }}" aria-label="Copy {{ candidate.name }} to editable schedule">Copy to editable schedule</button>{% endif %}
+    {% if candidate.copyable|default(true) %}{% set sweep_copy = generation_task == 'combined' and candidate.is_sweep|default(false) %}<button type="button" data-copy-generated-candidate="{{ candidate.variant_id if generation_task == 'combined' and candidate.variant_id|default('') else candidate.index }}" aria-label="{{ 'Add editable copy of ' if sweep_copy else 'Copy ' }}{{ candidate.name }}{{ '' if sweep_copy else ' to editable schedule' }}">{{ 'Add editable copy' if sweep_copy else 'Copy to editable schedule' }}</button>{% endif %}
     {% endfor %}
     {% if generation_task == 'combined' and schedule_sections|default([]) %}{% include 'design/_combined_schedule_details.html' %}{% endif %}
     <details><summary>Generation inputs and assumptions</summary>

@@ -142,7 +142,7 @@
 {% macro combined_candidates() -%}
 <fieldset id="combined-candidates" class="design-comparison-options" tabindex="-1" data-combined-candidates>
     <legend>Named candidate designs</legend>
-    <p class="design-help">Compare up to six candidates, specifying times directly or generating a curve-recovery schedule in either environment. Generated schedules use a local information heuristic and do not optimize IVIVC performance. The additional distinct-time count excludes retained times and includes any mandatory new baseline.</p>
+    <p class="design-help">Enter up to six named specifications, with at most 24 candidates after replicate choices are combined. Specify times directly or generate a curve-recovery schedule in either environment. The additional distinct-time count excludes retained times and includes any mandatory new baseline.</p>
     {{ field_error('combined-candidates') }}
     {% for index in range(6) %}{% set prefix = 'combined_candidate_' ~ index ~ '_' %}
     <fieldset class="design-comparison-options" data-combined-candidate="{{ index }}" data-combined-active="{{ 'true' if index == 0 else 'false' }}"{% if index != 0 %} hidden{% endif %}>
@@ -173,14 +173,30 @@
                 <div data-combined-schedule-side="{{ side }}" data-combined-schedule-kind="generated" hidden>
                     {{ number_field(prefix ~ side ~ '_number_of_times', 'Number of additional distinct times', 3, 1, '1', 'Includes every mandatory new time, including a new baseline. Generated schedules exclude retained times; specify times manually to add independent replicates at those times.', 20) }}
                 </div>
-                {{ number_field(prefix ~ side ~ '_replicates', 'Independent replicates per proposed time', 3, 1, '1', 'One constant count for this candidate and environment. Other candidates may use a different count. Historical replicate counts remain unchanged.', 100) }}
+                <div class="design-field">
+                    <label for="{{ prefix }}{{ side }}_replicates">Independent replicates per proposed time</label>
+                    <input id="{{ prefix }}{{ side }}_replicates" name="{{ prefix }}{{ side }}_replicates" type="text" value="3" aria-describedby="{{ prefix }}{{ side }}_replicates-help"{% if index != 0 %} disabled{% endif %}>
+                    <p id="{{ prefix }}{{ side }}_replicates-help" class="design-help">One count, or up to six choices separated by commas or spaces, such as 3, 6, 9. Use distinct integers from 1 to 100. Each candidate uses one constant count in this environment; historical counts stay unchanged.</p>
+                    {{ field_error(prefix ~ side ~ '_replicates') }}
+                </div>
             </fieldset>
             {% endfor %}
         </div>
+        <div class="design-field" data-combined-replicate-combinations hidden>
+            <label for="{{ prefix }}replicate_combinations">Combine replicate choices</label>
+            <select id="{{ prefix }}replicate_combinations" name="{{ prefix }}replicate_combinations" disabled>
+                <option value="corresponding" selected>Pair entries in order</option>
+                <option value="all">All combinations within this specification</option>
+            </select>
+            <p class="design-help">Pairing requires equal-length lists when both environments have multiple choices. A single count is reused for each choice in the other environment. Different named specifications are never combined automatically.</p>
+            {{ field_error(prefix ~ 'replicate_combinations') }}
+        </div>
+        <p class="design-help" data-combined-replicate-summary></p>
         <button type="button" data-remove-combined-candidate="{{ index }}">Remove this candidate</button>
     </fieldset>
     {% endfor %}
     <button type="button" data-add-combined-candidate>Add a candidate design</button>
+    <p class="design-help" data-combined-expansion-summary></p>
 </fieldset>
 {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
 {% set prefix = 'combined_' ~ side ~ '_' %}
@@ -237,7 +253,7 @@
         <button id="generate-combined-candidates" type="button" data-generation-url="{{ url_for('generate_candidates') }}" aria-describedby="combined-generation-help" disabled>Generate and preview candidate times</button>
         <button id="toggle-combined-generation-preview" type="button" aria-controls="combined-generation-content" aria-expanded="false" hidden>Show preview</button>
     </div>
-    <p id="combined-generation-help" class="design-help">Preview uses the current inputs for environments with generated schedules, including retained observations and their timing rules. It does not run simulated studies or require data used only for another environment or an assessment target. Copy a complete available candidate to edit its generated times; leaving time selection as “Generate” makes Calculate run the search again.</p>
+    <p id="combined-generation-help" class="design-help">Preview uses the current inputs for environments with generated schedules, including retained observations and their timing rules. It does not run simulated studies or require data used only for another environment or an assessment target. A replicate sweep can add an available variant as an editable copy in an unused specification, retaining the original sweep. Leaving time selection as “Generate” makes Calculate run the search again.</p>
     <p id="combined-generation-status" class="design-help" role="status" aria-live="polite"></p>
     <div id="combined-generation-content" tabindex="-1" hidden></div>
 </div>

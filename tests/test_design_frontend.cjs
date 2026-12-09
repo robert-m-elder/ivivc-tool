@@ -529,9 +529,15 @@ function fixture({planning = false, calibration = false, combined = false, plots
                 const replicates = field(prefix + side + "_replicates", "3", container);
                 sides[side] = {kind, times, count, replicates};
             }
+            const combinationsGroup = element("div", {"data-combined-replicate-combinations": ""}, row);
+            const combinations = field(prefix + "replicate_combinations", "corresponding", combinationsGroup, "select");
+            element("option", {value: "corresponding"}, combinations);
+            element("option", {value: "all"}, combinations);
+            const replicateSummary = element("p", {"data-combined-replicate-summary": ""}, row);
             const remove = element("button", {type: "button", "data-remove-combined-candidate": String(index)}, row);
-            controls.candidates.push({row, name, sides, remove});
+            controls.candidates.push({row, name, sides, combinations, replicateSummary, remove});
         }
+        controls.expansionSummary = element("p", {"data-combined-expansion-summary": ""}, candidatesGroup);
         controls.generate = element("button", {id: "generate-combined-candidates", type: "button",
             "data-generation-url": mountPrefix + "/generate-candidates"}, group);
         controls.generationToggle = element("button", {id: "toggle-combined-generation-preview", type: "button",
@@ -3007,4 +3013,196 @@ test("combined incomplete or superseded generation cannot overwrite a retained p
     assert.equal(candidate.sides.in_vivo.kind.value, "generated");
     assert.equal(candidate.sides.in_vivo.count.value, "4");
     assert.equal(controls.generate.disabled, false);
+});
+
+function combinedVariant(index, replicateCounts, times, {name = "Resolved variant", sweep = true, id} = {}) {
+    const identity = id || "c" + index + Object.entries(replicateCounts).map(([side, count]) =>
+        "_" + side.replace("in_", "") + count).join("");
+    return Object.entries(times).map(([side, values]) => ({candidate_index: index,
+        variant_id: identity, candidate_name: name, replicate_counts: replicateCounts,
+        is_sweep: sweep, side, times: values}));
+}
+
+test("combined replicate choices preserve pairing policy while submitting only relevant axes", async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, candidate = controls.candidates[0];
+    controls.ivivc.checked = true;
+    candidate.sides.in_vitro.replicates.value = "2, 4";
+    candidate.sides.in_vivo.replicates.value = "3, 6";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(candidate.combinations.disabled, false);
+    assert.equal(candidate.replicateSummary.dataset.expandedCount, "2");
+    candidate.combinations.value = "all";
+    await page.emit(candidate.combinations, "change");
+    assert.equal(candidate.replicateSummary.dataset.expandedCount, "4");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "4");
+    assert.equal(page.requests.length, 0);
+    await page.successfulCalculation();
+    let submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_candidate_0_replicate_combinations"), "all");
+    assert.equal(submitted.get("combined_candidate_0_in_vitro_replicates"), "2, 4");
+    assert.equal(submitted.get("combined_candidate_0_in_vivo_replicates"), "3, 6");
+
+    candidate.sides.in_vitro.replicates.value = "2";
+    await page.emit(candidate.sides.in_vitro.replicates, "input");
+    assert.equal(candidate.combinations.disabled, true);
+    assert.equal(candidate.replicateSummary.dataset.expandedCount, "2");
+    await page.successfulCalculation();
+    submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert(!submitted.has("combined_candidate_0_replicate_combinations"));
+    candidate.sides.in_vitro.replicates.value = "2, 4";
+    await page.emit(candidate.sides.in_vitro.replicates, "input");
+    assert.equal(candidate.combinations.value, "all");
+    assert.equal(candidate.combinations.disabled, false);
+    controls.sides.in_vivo.mode.value = "fixed";
+    await page.emit(controls.sides.in_vivo.mode, "change");
+    assert.equal(candidate.combinations.disabled, true);
+    assert.equal(candidate.replicateSummary.dataset.expandedCount, "2");
+    await page.successfulCalculation();
+    submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert(!submitted.has("combined_candidate_0_in_vivo_replicates"));
+    assert.equal(candidate.sides.in_vivo.replicates.value, "3, 6");
+});
+
+test("copying a replicate variant adds a scalar candidate and preserves the original sweep and manual companion", async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, original = controls.candidates[0];
+    controls.ivivc.checked = true;
+    original.name.value = "A".repeat(80);
+    original.sides.in_vitro.replicates.value = "3, 6";
+    original.sides.in_vitro.times.value = "1, 2, 4";
+    original.sides.in_vivo.replicates.value = "2, 4";
+    original.sides.in_vivo.kind.value = "generated";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    await page.emit(controls.add, "click");
+    const suffix = " — copy 1";
+    controls.candidates[1].name.value = original.name.value.slice(0, 80 - suffix.length) + suffix;
+    await page.successfulCalculation("<p>Prior comparison</p>");
+    const first = combinedVariant(0, {in_vitro: 3, in_vivo: 2}, {in_vivo: [0, 4]});
+    const selected = combinedVariant(0, {in_vitro: 6, in_vivo: 4}, {in_vivo: [0, 8]});
+    const pending = page.emit(controls.generate, "click");
+    page.requests.at(-1).resolve({ok: true, json: async () => generationPayload([...first, ...selected])});
+    await pending;
+    const copy = controls.copyButton(selected[0].variant_id);
+    await page.emit(copy, "click");
+    const added = controls.candidates[2];
+    assert.equal(added.row.dataset.combinedActive, "true");
+    assert.equal(added.name.value.length, 80);
+    assert.notEqual(added.name.value, controls.candidates[1].name.value);
+    assert.notEqual(added.name.value, original.name.value);
+    assert.equal(original.sides.in_vitro.replicates.value, "3, 6");
+    assert.equal(original.sides.in_vivo.replicates.value, "2, 4");
+    assert.equal(original.sides.in_vivo.kind.value, "generated");
+    assert.equal(added.sides.in_vitro.replicates.value, "6");
+    assert.equal(added.sides.in_vivo.replicates.value, "4");
+    assert.equal(added.sides.in_vitro.times.value, "1, 2, 4");
+    assert.equal(added.sides.in_vivo.times.value, "0, 8");
+    assert.equal(added.sides.in_vitro.kind.value, "manual");
+    assert.equal(added.sides.in_vivo.kind.value, "manual");
+    assert.equal(added.combinations.disabled, true);
+    assert.equal(controls.sides.in_vivo.sampling.constraints.checked, true);
+    assert.equal(controls.sides.in_vitro.sampling.constraints.checked, false);
+    assert.equal(page.comparisonStatus.dataset.state, "stale");
+    assert.equal(page.content.innerHTML, "<p>Prior comparison</p>");
+    assert.equal(page.document.activeElement, added.sides.in_vivo.times);
+    assert.equal(copy.disabled, true);
+    await page.successfulCalculation();
+    const submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_candidate_0_in_vivo_replicates"), "2, 4");
+    assert.equal(submitted.get("combined_candidate_2_in_vivo_replicates"), "4");
+    assert.equal(submitted.get("combined_candidate_2_in_vitro_times"), "1, 2, 4");
+});
+
+test("a sweep copy cannot replace a draft or exceed the row and expanded-candidate limits", async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, candidate = controls.candidates[0];
+    candidate.sides.in_vivo.kind.value = "generated";
+    candidate.sides.in_vivo.replicates.value = "3, 6";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    for (let index = 1; index < 6; index++) await page.emit(controls.add, "click");
+    const rows = combinedVariant(0, {in_vivo: 3}, {in_vivo: [0, 4, 8]});
+    const pending = page.emit(controls.generate, "click");
+    page.requests.at(-1).resolve({ok: true, json: async () => generationPayload(rows)});
+    await pending;
+    const copy = controls.copyButton(rows[0].variant_id);
+    await page.emit(candidate.name, "change"); // Synchronize the newly inserted test button without changing values.
+    assert.equal(copy.disabled, true);
+    assert(copy.title.length > 0);
+    const before = controls.candidates.map(row => [row.name.value, row.sides.in_vivo.times.value,
+        row.sides.in_vivo.kind.value, row.sides.in_vivo.replicates.value]);
+    await page.emit(copy, "click");
+    assert.deepEqual(controls.candidates.map(row => [row.name.value, row.sides.in_vivo.times.value,
+        row.sides.in_vivo.kind.value, row.sides.in_vivo.replicates.value]), before);
+
+    const bounded = fixture({combined: true});
+    const full = bounded.combined, sweep = full.candidates[0];
+    full.ivivc.checked = true;
+    sweep.sides.in_vitro.replicates.value = "1,2,3,4,5,6";
+    sweep.sides.in_vivo.replicates.value = "1,2,3,4";
+    sweep.sides.in_vivo.kind.value = "generated";
+    sweep.combinations.value = "all";
+    bounded.task.value = "combined";
+    await bounded.emit(bounded.task, "change");
+    assert.equal(full.expansionSummary.dataset.expandedCount, "24");
+    assert.equal(full.candidates[1].row.dataset.combinedActive, "false");
+    const variant = combinedVariant(0, {in_vitro: 1, in_vivo: 1}, {in_vivo: [0, 4, 8]});
+    const request = bounded.emit(full.generate, "click");
+    bounded.requests.at(-1).resolve({ok: true, json: async () => generationPayload(variant)});
+    await request;
+    const blocked = full.copyButton(variant[0].variant_id);
+    await bounded.emit(sweep.name, "change");
+    assert.equal(blocked.disabled, true);
+    assert(blocked.title.length > 0);
+    await bounded.emit(blocked, "click");
+    assert.equal(full.candidates[1].row.dataset.combinedActive, "false");
+    assert.equal(sweep.sides.in_vivo.replicates.value, "1,2,3,4");
+});
+
+test("malformed or incomplete replicate variants retain the prior preview and cannot change the draft", async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, candidate = controls.candidates[0];
+    controls.ivivc.checked = true;
+    for (const side of ["in_vitro", "in_vivo"]) {
+        candidate.sides[side].kind.value = "generated";
+        candidate.sides[side].replicates.value = "3, 6";
+    }
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    const first = combinedVariant(0, {in_vitro: 3, in_vivo: 3}, {in_vitro: [0, 2], in_vivo: [0, 4]});
+    const second = combinedVariant(0, {in_vitro: 6, in_vivo: 6}, {in_vitro: [0, 3], in_vivo: [0, 6]});
+    let pending = page.emit(controls.generate, "click");
+    page.requests.at(-1).resolve({ok: true, json: async () => ({...generationPayload([...first, ...second]), html: "<p>Valid variants</p>"})});
+    await pending;
+    const mismatched = [first[0], {...second[1], variant_id: first[0].variant_id}];
+    const crossed = combinedVariant(0, {in_vitro: 3, in_vivo: 6}, {in_vitro: [0, 2], in_vivo: [0, 4]});
+    const legacy = first.map(({candidate_index, side, times}) => ({candidate_index, side, times}));
+    for (const invalid of [[first[0]], mismatched, crossed, legacy]) {
+        pending = page.emit(controls.generate, "click");
+        page.requests.at(-1).resolve({ok: true, json: async () => ({...generationPayload(invalid), html: "<p>Invalid variants</p>"})});
+        await pending;
+        assert.equal(controls.generationContent.innerHTML, "<p>Valid variants</p>");
+        assert.equal(candidate.sides.in_vivo.kind.value, "generated");
+        assert.equal(candidate.sides.in_vivo.times.value, "0,4,8");
+        assert.equal(candidate.sides.in_vivo.replicates.value, "3, 6");
+    }
+    // A prospective manual companion need not yet supply its schedule for a
+    // generation-only request; its valid replicate axis still defines identity.
+    candidate.sides.in_vitro.kind.value = "manual";
+    candidate.sides.in_vitro.times.value = "";
+    candidate.sides.in_vitro.replicates.value = "3.0 6e0";
+    candidate.sides.in_vivo.replicates.value = "+3, 6";
+    await page.emit(candidate.sides.in_vitro.kind, "change");
+    assert.equal(candidate.combinations.disabled, false);
+    assert.equal(candidate.replicateSummary.dataset.expandedCount, "2");
+    const oneGeneratedSide = combinedVariant(0, {in_vitro: 3, in_vivo: 3}, {in_vivo: [0, 4]});
+    pending = page.emit(controls.generate, "click");
+    page.requests.at(-1).resolve({ok: true, json: async () => ({...generationPayload(oneGeneratedSide), html: "<p>Companion axis retained</p>"})});
+    await pending;
+    assert.equal(controls.generationContent.innerHTML, "<p>Companion axis retained</p>");
+    controls.sides.in_vitro.mode.value = "additions";
+    await page.emit(controls.sides.in_vitro.mode, "change");
+    assert.equal(candidate.replicateSummary.dataset.expandedCount, "");
 });

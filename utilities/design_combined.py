@@ -18,11 +18,12 @@ from study_design_core import (
 
 from .design_calibration import (
     SIDES, CalibrationComparisonResult, _assessment_options,
-    _build_calibration_candidates, _candidate_budget, _candidate_requests,
+    _build_calibration_candidates, _candidate_budget,
     _seed, _settings as _calibration_settings, _validate_prediction_and_workload,
 )
 from .design_planning import PlanningInputError, _checked, _number
 from .design_combined_references import prepare_combined_environments
+from .design_combined_candidates import expand_combined_candidates
 from .design_combined_schedules import parse_combined_sampling, generate_combined_schedules
 
 
@@ -41,9 +42,10 @@ def combined_input_settings(form: Mapping, *, generation_only=False) -> dict:
     if not active:
         raise PlanningInputError('Select curve recovery for an environment or an IVIVC assessment.',
                                  'combined-assessments')
-    generated = tuple(side for side in active
-        if form.get('combined_' + side + '_mode', 'prospective') != 'fixed'
-        and any(f'combined_candidate_{index}_name' in form
+    candidate_sides = tuple(side for side in active
+                           if form.get('combined_' + side + '_mode', 'prospective') != 'fixed')
+    generated = tuple(side for side in candidate_sides
+        if any(f'combined_candidate_{index}_name' in form
                 and form.get(f'combined_candidate_{index}_{side}_kind', 'manual') == 'generated'
                 for index in range(6)))
     if generation_only:
@@ -84,6 +86,7 @@ def combined_input_settings(form: Mapping, *, generation_only=False) -> dict:
         active_sides=active, modes=modes, sources=sources,
         reference_updates=updates, future_required_sides=tuple(future_required),
         generated_sides=generated, generation_only=generation_only,
+        candidate_sides=candidate_sides,
         recover_in_vitro=recover['in_vitro'], recover_in_vivo=recover['in_vivo'],
         assess_ivivc=ivivc and not generation_only,
         varied_environment='both' if len(varied) == 2 else varied[0] if varied else 'none',
@@ -196,7 +199,9 @@ def _prepare_combined_candidates(form, *, generation_only=False, **inputs):
     canonical = _canonical_form(form, choices)
     try:
         settings = _settings(form, canonical, choices)
-        candidates = _candidate_requests(canonical, settings, generation_only=True)
+        candidates, manifest = expand_combined_candidates(form, canonical, settings)
+        settings['candidate_manifest'] = manifest
+        settings['requested_specification_count'] = manifest['specification_count']
         settings['requested_candidate_count'] = len(candidates)
         for candidate in candidates:
             for side, request in candidate['sides'].items():
@@ -224,8 +229,11 @@ def _prepare_combined_candidates(form, *, generation_only=False, **inputs):
         for row in outcomes:
             key = (row['candidate'], row['side'])
             combined[key] = {**combined.get(key, {}), **row}
+        order = {row['name']: index for index, row in enumerate(candidates)}
+        for outcome in combined.values():
+            outcome.update(manifest['variants'][outcome['candidate']])
         prepared.generation_outcomes = sorted(combined.values(),
-            key=lambda row: (row['candidate_index'], SIDES.index(row['side'])))
+            key=lambda row: (order[row['candidate']], SIDES.index(row['side'])))
         prepared.warnings = list(dict.fromkeys(prepared.warnings + warnings))
         if len(prepared.designs) < len(candidates):
             prepared.warnings.append(

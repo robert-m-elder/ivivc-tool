@@ -337,7 +337,9 @@ def create_app(config=None):
                                                              profile_summaries=profile_summaries)
                 html = render_template('design/_candidate_generation.html', **context)
                 schedules = [dict(candidate_index=row['candidate_index'], side=row['side'],
-                                  times=[float(time) for time in row['times']])
+                                  times=[float(time) for time in row['times']],
+                                  variant_id=row['variant_id'], candidate_name=row['candidate'],
+                                  replicate_counts=dict(row['replicate_counts']), is_sweep=row['is_sweep'])
                              for row in result.generation_outcomes
                              if row['kind'] == 'generated' and row['status'] == 'available'
                              and row['candidate'] in result.designs]

@@ -501,10 +501,34 @@ while retaining the generation diagnostics. Manual timing inspection does not
 certify latestness or suppress assessment of a candidate that misses a timing
 requirement. Generation and IVIVC assessment remain separate calculations.
 
-Each candidate has an explicit string identity and reuses `CalibrationDesign`
+The Combined frontend also expands replicate-count lists into explicit
+`CalibrationDesign` candidates. Its adapter supports corresponding entries
+(with a single value reused) or an explicitly selected Cartesian product within
+each named schedule specification. It accepts at most six specifications, six
+replicate choices per environment, and 24 expanded candidates. Existing
+simulation and propagation workload limits apply after expansion and before
+source fitting. Fixed/inactive environments do not define replicate axes, and
+a no-additions manual schedule cannot sweep an unused replicate count.
+
+The request manifest records each original specification, entered lists,
+combination rule, resolved allocation, and variant identity. Single-allocation
+rows preserve their existing names. Generated side searches are reused within
+the request for matching environment, additional-time count, and replicate
+count; different replicate counts retain their own numerical generation call.
+Manual times stay unchanged across allocations. Generation previews resolve
+the same candidate identities as full comparison while preparing sources only
+for environments containing generated requests.
+
+Each core candidate has an explicit string identity and reuses `CalibrationDesign`
 for its proposed times and future `ObservationModel` in each environment.
-Identities remain independent of candidate order, schedules, and replicate
-counts. Candidates with matching schedules remain separate entries.
+The core retains caller-supplied identities and does not merge candidates
+because their schedules or replicate counts match.
+
+The simulation core receives only the expanded explicit candidates. Its common
+plan supplies the first requested number of independent replicate draws to
+each alternative at common times, with historical precision unchanged. This
+sharing applies within a comparison; a different candidate set can change the
+plan's time grid and replicate dimension even with the same random seed.
 
 `CombinedEnvironment` keeps three roles separate: retained `existing`
 observations, the generating `reference`, and an optional

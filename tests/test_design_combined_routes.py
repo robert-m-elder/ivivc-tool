@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from test_design_combined import CANDIDATE, course, form, ivivc_form
+from test_design_combined import CANDIDATE, RenderedResult, course, form, ivivc_form
 from test_design_combined_generation import generated_form, partly_feasible_form, timing_window
 from test_design_combined_references import source_form
 from utilities.design_combined import run_combined_comparison, run_combined_generation
@@ -112,6 +112,13 @@ class CombinedDesignRoutes(unittest.TestCase):
             self.assertTrue(np.isfinite(row['times']).all())
             self.assertEqual(len(row['times']), len(set(row['times'])))
         return payload
+
+    @staticmethod
+    def copy_ids(html):
+        rendered = RenderedResult()
+        rendered.feed(html)
+        return {attrs['data-copy-generated-candidate'] for tag, attrs in rendered.elements
+                if tag == 'button' and 'data-copy-generated-candidate' in attrs}
 
     def success(self, response):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
@@ -412,7 +419,7 @@ class CombinedDesignRoutes(unittest.TestCase):
         self.assertEqual(len(row['times']), 3)
         self.assertIn('Candidate &lt;tag-marker&gt;', payload['html'])
         self.assertNotIn('<tag-marker>', payload['html'])
-        self.assertIn('data-copy-generated-candidate="0"', payload['html'])
+        self.assertEqual(self.copy_ids(payload['html']), {row['variant_id']})
 
     def test_generation_uses_the_current_request_upload_and_mapping_without_state(self):
         first = self.generation_success(self.generate())
@@ -452,8 +459,8 @@ class CombinedDesignRoutes(unittest.TestCase):
         payload = self.generation_success(self.generate(partly_feasible_form(), source_vitro=VITRO))
         self.assertEqual({(row['candidate_index'], row['side']) for row in payload['schedules']},
                          {(1, 'in_vitro'), (1, 'in_vivo')})
-        self.assertNotIn('data-copy-generated-candidate="0"', payload['html'])
-        self.assertIn('data-copy-generated-candidate="1"', payload['html'])
+        self.assertEqual(self.copy_ids(payload['html']),
+                         {row['variant_id'] for row in payload['schedules']})
         self.assertIn('Candidate &lt;tag-marker&gt;', payload['html'])
         self.assertIn('infeasible', payload['html'].lower())
 
@@ -477,6 +484,65 @@ class CombinedDesignRoutes(unittest.TestCase):
         self.error(self.generate(combined_in_vivo_mode='additions',
                                 existing_vivo='time,response\n0,1\n2,.82\n'),
                    'combined_in_vivo_historical_error')
+
+    def test_generated_sweep_payload_preserves_full_combination_identity_without_companion_uploads(self):
+        retained = []
+
+        def record(*args, **kwargs):
+            result = run_combined_generation(*args, **kwargs)
+            retained.append(result)
+            return result
+
+        values = generated_form(
+            combined_recover_in_vitro='on', combined_in_vitro_mode='prospective',
+            combined_in_vitro_source='file', combined_in_vitro_model='unused invalid model',
+            combined_in_vitro_observation_kind='time_profile_sd',
+            combined_candidate_0_in_vitro_kind='manual', combined_candidate_0_in_vitro_times='0,2,4,8',
+            combined_candidate_0_in_vitro_replicates='2,5',
+            combined_candidate_0_in_vivo_replicates='1,3',
+            combined_candidate_0_replicate_combinations='all', n_simulations='unused invalid count')
+        with patch('utilities.design_combined.run_combined_generation', side_effect=record) as generate:
+            payload = self.generation_success(self.generate(
+                values, source_vitro=b'\xff\x00', profile_vitro=b'\xff\x00', target=b'\xff\x00'))
+        self.assertEqual(set(generate.call_args.kwargs), {'in_vivo_source'})
+        result, = retained
+        variants = result.settings['candidate_manifest']['variants']
+        self.assertEqual(len(payload['schedules']), 4)
+        self.assertEqual({row['candidate_name'] for row in payload['schedules']}, set(variants))
+        self.assertEqual(self.copy_ids(payload['html']), {row['variant_id'] for row in variants.values()})
+        for row in payload['schedules']:
+            variant = variants[row['candidate_name']]
+            self.assertEqual(row['variant_id'], variant['variant_id'])
+            self.assertEqual(row['replicate_counts'], variant['replicate_counts'])
+            self.assertTrue(row['is_sweep'])
+            self.assertEqual((row['candidate_index'], row['side']), (0, 'in_vivo'))
+            np.testing.assert_array_equal(row['times'], result.designs[row['candidate_name']].in_vivo_times)
+
+    def test_sweep_calculation_and_validation_use_expanded_workload_and_current_counts(self):
+        retained = []
+
+        def record(*args, **kwargs):
+            result = run_combined_comparison(*args, **kwargs)
+            retained.append(result)
+            return result
+
+        with patch('utilities.design_combined.run_combined_comparison', side_effect=record):
+            payload = self.success(self.calculate(combined_candidate_0_in_vivo_replicates='2,4'))
+        result, = retained
+        self.assertEqual(result.settings['requested_candidate_count'], 2)
+        self.assertEqual({design.in_vivo_observation_model.replicates_per_time
+                          for design in result.designs.values()}, {2, 4})
+        for name in result.designs:
+            self.assertIn(name.replace('<', '&lt;').replace('>', '&gt;'), payload['html'])
+        self.error(self.calculate(combined_candidate_0_in_vivo_replicates='2,1.5'),
+                   'combined_candidate_0_in_vivo_replicates')
+        with patch('utilities.design_combined.prepare_combined_environments',
+                   side_effect=AssertionError('An oversized expanded request must fail before fitting')):
+            self.error(self.calculate(
+                combined_candidate_0_in_vivo_replicates='1,2,3,4',
+                combined_candidate_1_name='Second specification',
+                combined_candidate_1_in_vivo_times='0,4,8',
+                combined_candidate_1_in_vivo_replicates='1,2,3,4', n_simulations='200'), 'n_simulations')
 
 
 if __name__ == '__main__':

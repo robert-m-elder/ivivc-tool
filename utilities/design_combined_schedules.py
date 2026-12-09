@@ -6,6 +6,7 @@ The returned explicit requests reuse the ordinary candidate assembly path.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import replace
 import re
 
@@ -251,6 +252,94 @@ def _inspect_manual(row, side, request, environment, spec, history):
     return outcome
 
 
+def _generate_schedule(row, side, request, environment, spec, history, settings, fitted_models):
+    """Calculate one side allocation; caller-specific identities are attached later."""
+    old = environment.analyzed_existing
+    outcome = _base_outcome(row, side, request, environment, history)
+    mandatory = _without(spec['fixed_times'], history)
+    outcome.update(required_times=mandatory.copy(), fixed_times=np.union1d(history, mandatory))
+    reference = environment.reference
+    if reference is None or environment.future_model is None:
+        outcome.update(status='unavailable', message='Schedule generation requires a reference and a future variability model.')
+    else:
+        fixed = np.union1d(history, _without(spec['fixed_times'], history))
+        available = _without(_opportunities(spec, history), fixed)
+        size = len(history) + request['number_of_times']
+        if len(fixed) > size:
+            outcome.update(status='infeasible', message='Mandatory new times exceed the requested additional distinct-time count.')
+        elif len(np.union1d(available, fixed)) < size:
+            outcome.update(status='infeasible', message='The requested additional distinct times exceed the available unmeasured opportunities.')
+        else:
+            try:
+                constraints = _constraints(reference, available, fixed, size, request['replicates'])
+                observation = replace(environment.future_model, replicates_per_time=request['replicates'])
+                historical = None if old is None else existing_observations_from_time_course(old)
+                future_times = _without(constraints.all_available_times, history)
+                sigma = observation.standard_deviation(reference.evaluate_central(future_times), times=future_times)
+                if not np.isfinite(sigma).all() or np.any(sigma <= 0):
+                    raise ValueError('Future individual SD must be positive at every selectable time.')
+                if side not in fitted_models:
+                    model_name = settings['generation_models'][side]
+                    seed_fit = environment.fit
+                    try:
+                        fitted_models[side] = fit_reference_model_ensemble(
+                            reference, model_name=model_name,
+                            initial_parameters=(seed_fit.parameter_vector if seed_fit is not None
+                                                and seed_fit.model_name == model_name else None),
+                            fallback_grid_search=True,
+                            grid_search_config=dict(num_points=25, num_cores=1,
+                                                    random_state=_seed(settings['random_seed'], 60 + SIDES.index(side))),
+                        )
+                    except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
+                        fitted_models[side] = error
+                fitted = fitted_models[side]
+                if isinstance(fitted, Exception):
+                    raise ValueError(f'The selected generation model could not represent the reference: {fitted}')
+                outcome['generation_model'] = fitted.model_name
+                if spec['requirements']:
+                    resolved, details = _resolve(spec, reference, constraints, history)
+                    outcome['timing_details'] = details
+                    constrained = optimize_timing_constrained_designs(
+                        fitted, observation, constraints, resolved, number_of_times=size,
+                        existing_observations=historical, refine=True, max_exchange_iterations=10,
+                        max_search_states=MAX_TIMING_SEARCH_STATES,
+                        max_anchor_search_states=MAX_TIMING_SEARCH_STATES)
+                    selected = constrained.result_for_n(size)
+                    anchors = [] if selected.latest_before_selection is None else [
+                        dict(label=point.label, selected_time=point.selected_time, deadline=point.deadline,
+                             deadline_slack=point.deadline_slack, priority=point.priority,
+                             status=point.status, message=point.message)
+                        for point in selected.latest_before_selection.points]
+                    details['constrained'] = constrained
+                    details['outcomes'].append(dict(number_of_times=size, status=selected.status,
+                        message=selected.message, optimization_status=selected.optimization_status,
+                        times=selected.times, anchors=anchors, evaluation=selected.requirement_evaluation))
+                    outcome.update(anchors=anchors, requirement_evaluation=selected.requirement_evaluation,
+                        optimization_status=selected.optimization_status, feasibility_status=selected.status,
+                        message=selected.message)
+                    if selected.status != 'feasible':
+                        outcome['status'] = selected.status
+                else:
+                    optimized = optimize_local_i_optimal_designs(
+                        fitted, observation, constraints, existing_observations=historical,
+                        refine=True, max_exchange_iterations=10)
+                    selected = optimized.design_for_n(size, refined=True)
+                    outcome.update(feasibility_status='feasible', optimization_status=(
+                        'complete' if selected.metadata.get('converged', True) else 'exchange_limit'))
+                if outcome['status'] == 'available':
+                    times = _without(np.asarray(selected.times), history)
+                    if len(times) != request['number_of_times']:
+                        raise RuntimeError('Generated schedule did not preserve the requested additional distinct-time count.')
+                    _record_times(outcome, times, history)
+                    criterion = float(selected.score.criterion)
+                    outcome.update(criterion=criterion, information_criterion=criterion)
+                    outcome['message'] = (outcome['message'] + ' Generated using a curve-recovery information heuristic; '
+                                          'IVIVC performance is assessed separately.').strip()
+            except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
+                outcome.update(status='failed', message=f'Curve-recovery schedule generation failed: {error}')
+    return outcome
+
+
 def generate_combined_schedules(form, settings, candidates, environments, sampling):
     """Return explicit available combinations, rich side outcomes, and warnings.
 
@@ -259,7 +348,7 @@ def generate_combined_schedules(form, settings, candidates, environments, sampli
     Original requests and prepared observations are never mutated.
     """
     resolved_candidates, outcomes, warnings = [], [], []
-    fitted_models = {}
+    fitted_models, generated = {}, {}
     for side, spec in sampling.items():
         old = environments[side].analyzed_existing
         if spec['generated_requested'] and old is not None and old.observation_uncertainty is None:
@@ -279,93 +368,20 @@ def generate_combined_schedules(form, settings, candidates, environments, sampli
                 if spec['manual_constraints_enabled']:
                     outcomes.append(_inspect_manual(row, side, request, environment, spec, history))
                 continue
-            outcome = _base_outcome(row, side, request, environment, history)
-            mandatory = _without(spec['fixed_times'], history)
-            outcome.update(required_times=mandatory.copy(), fixed_times=np.union1d(history, mandatory))
+            key = (side, request['number_of_times'], request['replicates'])
+            if key not in generated:
+                generated[key] = _generate_schedule(
+                    row, side, request, environment, spec, history, settings, fitted_models)
+            # An allocation may appear in several explicit combinations. Reuse
+            # its numerical search, not its identity or mutable diagnostics.
+            outcome = deepcopy(generated[key])
+            outcome.update(candidate=row['name'], candidate_index=row['index'])
             outcomes.append(outcome)
-            reference = environment.reference
-            if reference is None or environment.future_model is None:
-                outcome.update(status='unavailable', message='Schedule generation requires a reference and a future variability model.')
-            else:
-                fixed = np.union1d(history, _without(spec['fixed_times'], history))
-                available = _without(_opportunities(spec, history), fixed)
-                size = len(history) + request['number_of_times']
-                if len(fixed) > size:
-                    outcome.update(status='infeasible', message='Mandatory new times exceed the requested additional distinct-time count.')
-                elif len(np.union1d(available, fixed)) < size:
-                    outcome.update(status='infeasible', message='The requested additional distinct times exceed the available unmeasured opportunities.')
-                else:
-                    try:
-                        constraints = _constraints(reference, available, fixed, size, request['replicates'])
-                        observation = replace(environment.future_model, replicates_per_time=request['replicates'])
-                        historical = None if old is None else existing_observations_from_time_course(old)
-                        future_times = _without(constraints.all_available_times, history)
-                        sigma = observation.standard_deviation(reference.evaluate_central(future_times), times=future_times)
-                        if not np.isfinite(sigma).all() or np.any(sigma <= 0):
-                            raise ValueError('Future individual SD must be positive at every selectable time.')
-                        if side not in fitted_models:
-                            model_name = settings['generation_models'][side]
-                            seed_fit = environment.fit
-                            try:
-                                fitted_models[side] = fit_reference_model_ensemble(
-                                    reference, model_name=model_name,
-                                    initial_parameters=(seed_fit.parameter_vector if seed_fit is not None
-                                                        and seed_fit.model_name == model_name else None),
-                                    fallback_grid_search=True,
-                                    grid_search_config=dict(num_points=25, num_cores=1,
-                                                            random_state=_seed(settings['random_seed'], 60 + SIDES.index(side))),
-                                )
-                            except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
-                                fitted_models[side] = error
-                        fitted = fitted_models[side]
-                        if isinstance(fitted, Exception):
-                            raise ValueError(f'The selected generation model could not represent the reference: {fitted}')
-                        outcome['generation_model'] = fitted.model_name
-                        if spec['requirements']:
-                            resolved, details = _resolve(spec, reference, constraints, history)
-                            outcome['timing_details'] = details
-                            constrained = optimize_timing_constrained_designs(
-                                fitted, observation, constraints, resolved, number_of_times=size,
-                                existing_observations=historical, refine=True, max_exchange_iterations=10,
-                                max_search_states=MAX_TIMING_SEARCH_STATES,
-                                max_anchor_search_states=MAX_TIMING_SEARCH_STATES)
-                            selected = constrained.result_for_n(size)
-                            anchors = [] if selected.latest_before_selection is None else [
-                                dict(label=point.label, selected_time=point.selected_time, deadline=point.deadline,
-                                     deadline_slack=point.deadline_slack, priority=point.priority,
-                                     status=point.status, message=point.message)
-                                for point in selected.latest_before_selection.points]
-                            details['constrained'] = constrained
-                            details['outcomes'].append(dict(number_of_times=size, status=selected.status,
-                                message=selected.message, optimization_status=selected.optimization_status,
-                                times=selected.times, anchors=anchors, evaluation=selected.requirement_evaluation))
-                            outcome.update(anchors=anchors, requirement_evaluation=selected.requirement_evaluation,
-                                optimization_status=selected.optimization_status, feasibility_status=selected.status,
-                                message=selected.message)
-                            if selected.status != 'feasible':
-                                outcome['status'] = selected.status
-                        else:
-                            optimized = optimize_local_i_optimal_designs(
-                                fitted, observation, constraints, existing_observations=historical,
-                                refine=True, max_exchange_iterations=10)
-                            selected = optimized.design_for_n(size, refined=True)
-                            outcome.update(feasibility_status='feasible', optimization_status=(
-                                'complete' if selected.metadata.get('converged', True) else 'exchange_limit'))
-                        if outcome['status'] == 'available':
-                            times = _without(np.asarray(selected.times), history)
-                            if len(times) != request['number_of_times']:
-                                raise RuntimeError('Generated schedule did not preserve the requested additional distinct-time count.')
-                            _record_times(outcome, times, history)
-                            criterion = selected.score.criterion
-                            outcome.update(criterion=criterion, information_criterion=criterion)
-                            outcome['message'] = (outcome['message'] + ' Generated using a curve-recovery information heuristic; '
-                                                  'IVIVC performance is assessed separately.').strip()
-                            clone['sides'][side] = dict(request, kind='manual', times=times.copy())
-                            if not np.isfinite(criterion):
-                                warnings.append(f'{row["name"]} ({side}): the generated schedule has rank-deficient local information. '
-                                                'Its times remain available for comparison; consider more distinct times or another curve model.')
-                    except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
-                        outcome.update(status='failed', message=f'Curve-recovery schedule generation failed: {error}')
+            if outcome['status'] == 'available':
+                clone['sides'][side] = dict(request, kind='manual', times=outcome['times'].copy())
+                if not np.isfinite(outcome['information_criterion']):
+                    warnings.append(f'{row["name"]} ({side}): the generated schedule has rank-deficient local information. '
+                                    'Its times remain available for comparison; consider more distinct times or another curve model.')
             if outcome['status'] != 'available':
                 complete = False
         if complete:

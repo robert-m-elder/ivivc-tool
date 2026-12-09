@@ -15,6 +15,7 @@ from .design_plotly import make_figure
 
 
 _COLORS = ('#296a83', '#a75328', '#557a46', '#8458a4', '#a32f48', '#487f77')
+_DASHES = ('', '5 3', '2 3', '8 3 2 3')
 _METRICS = (
     ('integrated_rmse', 'Integrated RMSE'),
     ('normalized_integrated_rmse', 'Normalized integrated RMSE'),
@@ -53,6 +54,12 @@ def _chart(series, title, x_label, y_label, identifier):
                 y_label=y_label, identifier=identifier)
 
 
+def _candidate_style(index):
+    """Keep every expanded candidate renderable and distinguish palette cycles."""
+    return dict(color=_COLORS[index % len(_COLORS)],
+                dash=_DASHES[(index // len(_COLORS)) % len(_DASHES)])
+
+
 def _recovery_sections(result):
     sections = []
     if result.comparison is None:
@@ -78,8 +85,8 @@ def _recovery_sections(result):
                              metrics=metrics, failures=_failures(recovery.errors)))
             if recovery.curve_available.any():
                 median = np.median(recovery.fitted_curves[recovery.curve_available], axis=0)
-                series.append(dict(label=name + ' — median recovered curve', color=_COLORS[index],
-                                   dash='', join=len(recovery.evaluation_times) > 1,
+                series.append(dict(label=name + ' — median recovered curve', **_candidate_style(index),
+                                   join=len(recovery.evaluation_times) > 1,
                                    values=list(zip(recovery.evaluation_times, median))))
         section = dict(side=side, label=SIDE_LABELS[side], model=model, rows=rows,
                        confidence_level=_number(100 * next(iter(result.comparison.results.values())).recovery[side].confidence_level))
@@ -116,7 +123,7 @@ def _ivivc_sections(result):
                 if output is not None:
                     points[trial] = np.where(output.point_available, output.estimate, np.nan)
             if np.isfinite(points).any():
-                series.append(dict(label=name, color=_COLORS[index], dash='',
+                series.append(dict(label=name, **_candidate_style(index),
                                    join=len(summary['coordinate']) > 1,
                                    values=list(zip(summary['coordinate'], _median_by_point(points)))))
         if rows:
@@ -242,6 +249,17 @@ def _schedule_sections(result):
     return sections
 
 
+def _candidate_specifications(result):
+    """Record the entered counts and explicit expansion policy beside outcomes."""
+    return [dict(
+        name=spec['name'], variant_count=spec['variant_count'],
+        combination=('All combinations' if spec['combination_mode'] == 'all'
+                     else 'Corresponding entries; a single value is reused'),
+        in_vitro=', '.join(str(value) for value in spec['replicate_options'].get('in_vitro', ())) or '—',
+        in_vivo=', '.join(str(value) for value in spec['replicate_options'].get('in_vivo', ())) or '—',
+    ) for spec in result.settings.get('candidate_manifest', {}).get('specifications', ())]
+
+
 def present_combined_generation_result(result, *, source_summaries=None, profile_summaries=None):
     """Present complete and unavailable schedule requests without any assessment."""
     candidates = {}
@@ -252,7 +270,9 @@ def present_combined_generation_result(result, *, source_summaries=None, profile
         name, side = outcome['candidate'], outcome['side']
         candidate = candidates.setdefault(name, dict(
             name=name, index=int(outcome['candidate_index']), rows=[], total_new_units=0,
-            copyable=name in result.designs, generation_diagnostics=[]))
+            copyable=name in result.designs, generation_diagnostics=[],
+            variant_id=outcome.get('variant_id', str(outcome['candidate_index'])),
+            is_sweep=outcome.get('is_sweep', False)))
         available = outcome['status'] == 'available'
         fixed = existing[SIDE_LABELS[side]]
         observation = outcome.get('observation_model')
@@ -311,7 +331,7 @@ def present_combined_generation_result(result, *, source_summaries=None, profile
         generation_sources=sources, generation_warnings=list(result.warnings),
         generation_settings=dict(random_seed=result.settings['random_seed'],
                                  reference_draws=result.settings['reference_draws']),
-        schedule_sections=_schedule_sections(result),
+        schedule_sections=_schedule_sections(result), candidate_specifications=_candidate_specifications(result),
         source_summaries=list(source_summaries or []), profile_summaries=list(profile_summaries or []),
     )
 
@@ -345,7 +365,8 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
     if settings['assess_ivivc']:
         selected.append('IVIVC assessment')
     setting_rows = [('Selected outcomes', '; '.join(selected)),
-                    ('Requested candidates', str(settings.get('requested_candidate_count', len(result.designs)))),
+                    ('Named schedule specifications', str(settings.get('requested_specification_count', len(result.designs)))),
+                    ('Expanded candidates requested', str(settings.get('requested_candidate_count', len(result.designs)))),
                     ('Candidates assessed', str(len(compared))),
                     ('Simulated studies per assessed candidate',
                      str(0 if result.comparison is None else result.comparison.metadata['n_simulations'])),
@@ -370,6 +391,7 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
     labels = {SIDE_LABELS[side] for side in settings['active_sides']}
     return dict(settings_rows=setting_rows, schedules=schedules,
                 has_comparison=bool(compared), schedule_sections=_schedule_sections(result),
+                candidate_specifications=_candidate_specifications(result),
                 recovery_sections=_recovery_sections(result),
                 assess_ivivc=settings['assess_ivivc'], ivivc_fit_rows=fit_rows, output_sections=outputs,
                 source_previews=_combined_sources(result),

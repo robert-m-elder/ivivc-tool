@@ -229,11 +229,80 @@
             });
         }
 
-        function copyableSchedules(preview, index) {
-            const requested = generatedSides(preview, index);
-            const schedules = preview.schedules.filter(row => String(row.candidate_index) === String(index));
+        function replicateChoices(value) {
+            const entries = String(value).trim().split(/[\s,]+/);
+            const numeric = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
+            if (!entries.length || entries.length > 6 || entries.some(entry => !numeric.test(entry))) return null;
+            const values = entries.map(Number);
+            return values.every(value => Number.isInteger(value) && value >= 1 && value <= 100) &&
+                new Set(values).size === values.length ? values : null;
+        }
+
+        function combinedReplicateVariants(index) {
+            const prefix = 'combined_candidate_' + index + '_';
+            const sides = ['in_vitro', 'in_vivo'].filter(combinedSideVaries);
+            const choices = sides.map(side => replicateChoices(document.getElementById(prefix + side + '_replicates')?.value || ''));
+            if (choices.some(values => values === null)) return null;
+            if (sides.some((side, position) => choices[position].length > 1 &&
+                    document.getElementById('combined_' + side + '_mode')?.value === 'additions' &&
+                    document.getElementById(prefix + side + '_kind')?.value === 'manual' &&
+                    !String(document.getElementById(prefix + side + '_times')?.value || '').trim())) return null;
+            if (!sides.length) return [{}];
+            const policy = document.getElementById(prefix + 'replicate_combinations')?.value || 'corresponding';
+            if (sides.length === 2 && choices.every(values => values.length > 1) && policy === 'all') {
+                return choices[0].flatMap(first => choices[1].map(second => ({[sides[0]]: first, [sides[1]]: second})));
+            }
+            const count = Math.max(...choices.map(values => values.length));
+            if (choices.some(values => values.length !== 1 && values.length !== count)) return null;
+            return Array.from({length: count}, (_, position) => Object.fromEntries(
+                sides.map((side, axis) => [side, choices[axis][choices[axis].length === 1 ? 0 : position]])));
+        }
+
+        function generatedIdentity(preview, row) {
+            return String(preview.task === 'combined' && row.variant_id !== undefined ? row.variant_id : row.candidate_index);
+        }
+
+        function copyableSchedules(preview, identity) {
+            const schedules = preview.schedules.filter(row => generatedIdentity(preview, row) === String(identity));
+            const requested = schedules.length ? generatedSides(preview, schedules[0].candidate_index) : [];
             return requested.length && schedules.length === requested.length &&
                 requested.every(side => schedules.some(row => row.side === side)) ? schedules : [];
+        }
+
+        function unusedCombinedCandidate() {
+            return combinedCandidates.find(row => row.dataset.combinedActive !== 'true');
+        }
+
+        function sweepCopyProblem() {
+            if (!unusedCombinedCandidate()) return 'All six specifications are in use. Remove one before adding an editable copy; the original sweep will remain included.';
+            const variants = combinedCandidates.filter(row => row.dataset.combinedActive === 'true')
+                .map(row => combinedReplicateVariants(row.dataset.combinedCandidate));
+            if (variants.some(items => items === null)) return 'Resolve the replicate choices before adding an editable copy.';
+            if (variants.reduce((total, items) => total + items.length, 0) >= 24) {
+                return 'The 24-candidate limit is reached. Reduce the current combinations before adding an editable copy; the original sweep will remain included.';
+            }
+            return '';
+        }
+
+        function validateCombinedVariant(row) {
+            const variants = combinedReplicateVariants(row.candidate_index);
+            const metadata = ['variant_id', 'candidate_name', 'replicate_counts', 'is_sweep'];
+            if (metadata.every(key => row[key] === undefined)) {
+                if (!variants || variants.length !== 1) throw new Error('Replicate sweep metadata is missing.');
+                return 'legacy';
+            }
+            const counts = row.replicate_counts;
+            if (!variants || typeof row.variant_id !== 'string' || !row.variant_id.trim() ||
+                    typeof row.candidate_name !== 'string' || !row.candidate_name.trim() ||
+                    row.is_sweep !== (variants.length > 1) || !counts || typeof counts !== 'object' || Array.isArray(counts)) {
+                throw new Error('Invalid replicate variant.');
+            }
+            const sides = ['in_vitro', 'in_vivo'].filter(combinedSideVaries);
+            if (Object.keys(counts).length !== sides.length || !variants.some(variant =>
+                    sides.every(side => Number.isInteger(counts[side]) && counts[side] === variant[side]))) {
+                throw new Error('Unrequested replicate combination.');
+            }
+            return JSON.stringify([row.candidate_index, row.candidate_name, row.is_sweep, ...sides.map(side => counts[side])]);
         }
 
         function syncButtons() {
@@ -248,8 +317,11 @@
                     generatedSides(preview, row.getAttribute('data-' + preview.hooks + '-candidate')).length);
                 preview.button.disabled = pending || generating || !preview.available() || !requested;
                 preview.content.querySelectorAll('[data-copy-generated-candidate]').forEach(button => {
+                    const schedules = copyableSchedules(preview, button.dataset.copyGeneratedCandidate);
+                    const copyProblem = preview.task === 'combined' && schedules[0]?.is_sweep ? sweepCopyProblem() : '';
                     button.disabled = pending || generating || !preview.available() || preview.signature === null ||
-                        signature() !== preview.signature || !copyableSchedules(preview, button.dataset.copyGeneratedCandidate).length;
+                        signature() !== preview.signature || !schedules.length || Boolean(copyProblem);
+                    if (preview.task === 'combined') button.title = copyProblem;
                 });
                 preview.content.hidden = preview.signature === null || !preview.visible;
                 if (preview.toggle) {
@@ -525,6 +597,41 @@
             return combinedSideVaries(side) && (combinedHasGenerated(side) || Boolean(constraints && constraints.checked));
         }
 
+        function syncCombinedReplicates() {
+            let total = 0, valid = true;
+            const sides = ['in_vitro', 'in_vivo'].filter(combinedSideVaries);
+            combinedCandidates.forEach(row => {
+                const enabled = combinedAvailable() && row.dataset.combinedActive === 'true';
+                const index = row.dataset.combinedCandidate;
+                const bothLists = sides.length === 2 && sides.every(side =>
+                    String(document.getElementById('combined_candidate_' + index + '_' + side + '_replicates')?.value || '').trim().split(/[\s,]+/).length > 1);
+                row.querySelectorAll('[data-combined-replicate-combinations]').forEach(group => setActive(group, enabled && bothLists));
+                if (!enabled) return;
+                const variants = combinedReplicateVariants(index);
+                valid = valid && variants !== null;
+                total += variants ? variants.length : 0;
+                row.querySelectorAll('[data-combined-replicate-summary]').forEach(summary => {
+                    summary.dataset.expandedCount = variants ? String(variants.length) : '';
+                    if (!variants) {
+                        summary.textContent = 'Check replicate counts and pairing: use distinct integer choices, matching list lengths for pairing, and one count when no new measurements are proposed.';
+                    } else if (variants.length > 24) {
+                        summary.textContent = variants.length + ' candidates exceed the 24-candidate limit. Reduce replicate choices or pair entries in order.';
+                    } else {
+                        const label = sides.length === 2 ? 'In vitro / in vivo' : sides.length ? sides[0].replaceAll('_', ' ') : '';
+                        const pairs = variants.map(variant => sides.map(side => variant[side]).join(' / ')).join('; ');
+                        summary.textContent = variants.length + ' candidate' + (variants.length === 1 ? '' : 's') +
+                            (label ? ': ' + label + ' replicates per proposed time = ' + pairs + '.' : '; retained observations only.');
+                    }
+                });
+            });
+            root.querySelectorAll('[data-combined-expansion-summary]').forEach(summary => {
+                summary.dataset.expandedCount = valid ? String(total) : '';
+                summary.textContent = valid ? total + ' candidates after combining replicate choices' +
+                    (total > 24 ? '; reduce the total to at most 24.' : '. Simulation and propagation limits also apply.') :
+                    'Resolve the replicate-choice inputs to review the complete candidate count.';
+            });
+        }
+
         function syncCombined(available) {
             for (const side of ['in_vitro', 'in_vivo']) {
                 const selected = available && combinedSideActive(side);
@@ -615,6 +722,7 @@
             syncAssessment(ivivc, 'combined', 'combined');
             root.querySelectorAll('[data-combined-candidates]').forEach(group => setActive(group, available));
             syncCandidateRows(combinedCandidates, available, 'combined', 'combined_candidate_', combinedSideVaries);
+            syncCombinedReplicates();
         }
 
         function syncInputs() {
@@ -709,6 +817,7 @@
         }
 
         function updateDraftStatus() {
+            syncCombinedReplicates();
             updateSamplingSummaries();
             updateCalculationSummaries();
             updateGenerationStatus();
@@ -939,9 +1048,40 @@
             if (!preview || button.disabled || pending || generating || !preview.available() ||
                     preview.signature === null || signature() !== preview.signature) return;
             event.preventDefault();
-            const index = button.dataset.copyGeneratedCandidate;
-            const schedules = copyableSchedules(preview, index);
+            const schedules = copyableSchedules(preview, button.dataset.copyGeneratedCandidate);
             if (!schedules.length) return;
+            let index = String(schedules[0].candidate_index);
+            const swept = preview.task === 'combined' && schedules[0].is_sweep;
+            if (swept) {
+                if (sweepCopyProblem()) return;
+                const original = combinedCandidates.find(row => row.dataset.combinedCandidate === index);
+                const added = unusedCombinedCandidate();
+                if (!original || !added) return;
+                const oldPrefix = preview.prefix + index + '_';
+                index = added.dataset.combinedCandidate;
+                const newPrefix = preview.prefix + index + '_';
+                original.querySelectorAll('input, select, textarea').forEach(field => {
+                    if (!field.name.startsWith(oldPrefix)) return;
+                    const target = document.getElementById(newPrefix + field.name.slice(oldPrefix.length));
+                    if (target) target.value = field.value;
+                });
+                const usedNames = new Set(combinedCandidates.filter(row => row.dataset.combinedActive === 'true')
+                    .map(row => String(document.getElementById(preview.prefix + row.dataset.combinedCandidate + '_name').value).trim()));
+                const parentName = String(document.getElementById(oldPrefix + 'name').value).trim();
+                let counter = 1, name;
+                do {
+                    const suffix = ' — copy ' + counter++;
+                    name = Array.from(parentName).slice(0, 80 - suffix.length).join('') + suffix;
+                } while (usedNames.has(name));
+                document.getElementById(newPrefix + 'name').value = name;
+                document.getElementById(newPrefix + 'replicate_combinations').value = 'corresponding';
+                added.dataset.combinedActive = 'true';
+            }
+            if (preview.task === 'combined' && schedules[0].replicate_counts) {
+                for (const [side, count] of Object.entries(schedules[0].replicate_counts)) {
+                    document.getElementById(preview.prefix + index + '_' + side + '_replicates').value = String(count);
+                }
+            }
             for (const schedule of schedules) {
                 const prefix = preview.prefix + index + '_' + schedule.side + '_';
                 document.getElementById(prefix + 'times').value = schedule.times.join(', ');
@@ -952,7 +1092,8 @@
                 }
             }
             syncInputs();
-            preview.notice = 'Copied times are now explicitly specified and can be edited. ' +
+            preview.notice = (swept ? 'Added an editable candidate with this variant\'s replicate counts. The original sweep remains included. ' :
+                'Copied times are now explicitly specified and can be edited. ') +
                 (preview.task === 'combined' ? 'Their sampling constraints remain active. ' : '') + 'Calculate to assess them.';
             noteInputChange();
             focusTarget(document.getElementById(preview.prefix + index + '_' + schedules[0].side + '_times'));
@@ -1011,13 +1152,19 @@
                                 !generatedSides(preview, row.candidate_index).includes(row.side)) {
                             throw new Error('Invalid generation response.');
                         }
-                        const index = String(row.candidate_index);
-                        if (!returned.has(index)) returned.set(index, new Set());
-                        if (returned.get(index).has(row.side)) throw new Error('Duplicate generated environment.');
-                        returned.get(index).add(row.side);
+                        const identity = generatedIdentity(preview, row);
+                        const metadata = preview.task === 'combined' ? validateCombinedVariant(row) : 'legacy';
+                        if (!returned.has(identity)) returned.set(identity, {
+                            index: String(row.candidate_index), sides: new Set(), metadata,
+                        });
+                        const variant = returned.get(identity);
+                        if (variant.index !== String(row.candidate_index) || variant.metadata !== metadata || variant.sides.has(row.side)) {
+                            throw new Error('Inconsistent generated variant.');
+                        }
+                        variant.sides.add(row.side);
                     }
-                    for (const [index, sides] of returned) {
-                        if (generatedSides(preview, index).some(side => !sides.has(side))) {
+                    for (const variant of returned.values()) {
+                        if (generatedSides(preview, variant.index).some(side => !variant.sides.has(side))) {
                             throw new Error('Incomplete generated candidate.');
                         }
                     }
