@@ -7,6 +7,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../static/js/design-combined-comparison.js'), 'utf8');
 const views = fs.readFileSync(path.join(__dirname, '../static/js/design-combined-views.js'), 'utf8');
 const renderer = fs.readFileSync(path.join(__dirname, '../static/js/design-plots.js'), 'utf8');
+const inspection = fs.readFileSync(path.join(__dirname, '../static/js/design-combined-inspection.js'), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -39,15 +40,29 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
     class Element {
         constructor(attribute = '') {
             this.attributes = {[attribute]: ''}; this.children = []; this.listeners = {};
-            this.parentElement = null; this.textContent = ''; this.value = ''; this.hidden = false; this.disabled = true;
+            this.dataset = {}; this.parentElement = null; this.textContent = ''; this.value = '';
+            this.hidden = false; this.disabled = true; this.checked = false;
         }
+        get textContent() { return this._text + this.children.map(child => child.textContent).join(''); }
+        set textContent(value) { this._text = String(value); this.children = []; this._html = ''; }
+        get innerHTML() { return this._html || this.textContent; }
+        set innerHTML(value) { this._html = String(value); this._text = ''; this.children = []; }
         append(child) { child.parentElement = this; this.children.push(child); return child; }
-        matches(selector) { return Object.hasOwn(this.attributes, selector.slice(1, -1)); }
+        matches(selector) {
+            const match = selector.match(/^\[([^=\]]+)(?:=["']([^"']*)["'])?\]$/);
+            return !!match && Object.hasOwn(this.attributes, match[1]) &&
+                (match[2] === undefined || this.attributes[match[1]] === match[2]);
+        }
         querySelectorAll(selector) {
             return this.children.flatMap(child => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]);
         }
         querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
-        setAttribute(key, value) { this.attributes[key] = String(value); }
+        getAttribute(key) { return this.attributes[key] ?? null; }
+        setAttribute(key, value) {
+            this.attributes[key] = String(value);
+            if (key.startsWith('data-')) this.dataset[key.slice(5).replace(/-([a-z])/g,
+                (_, letter) => letter.toUpperCase())] = String(value);
+        }
         addEventListener(type, listener) { (this.listeners[type] ||= new Set()).add(listener); }
         removeEventListener(type, listener) { this.listeners[type]?.delete(listener); }
         dispatchEvent(event) {
@@ -56,11 +71,25 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
             if (event.bubbles && this.parentElement) this.parentElement.dispatchEvent(event);
         }
     }
-    const holder = new Element(), root = holder.append(new Element('data-combined-comparison'));
+    const holder = new Element('data-combined-result'), root = holder.append(new Element('data-combined-comparison'));
     const add = (attribute, parent = root) => parent.append(new Element(attribute));
     const encoded = add('data-combined-comparison-data'); encoded.textContent = JSON.stringify(data);
     const environment = add('data-combined-effort-environment'), metric = add('data-combined-effort-metric');
     const axis = add('data-combined-effort-axis'), scope = add('data-combined-view-scope');
+    const screening = add('data-combined-screening');
+    const screeningHeading = add('data-combined-screening-heading', screening);
+    const screeningAvailabilityHeading = add('data-combined-screening-availability-heading', screening);
+    const screeningRows = new Map();
+    for (const candidate of data.candidates) {
+        const row = add('data-combined-screening-row', screening);
+        row.setAttribute('data-combined-screening-row', candidate.id);
+        const name = add('data-screening-name', row); name.textContent = candidate.name;
+        const control = add('data-combined-inspection-select', row);
+        control.setAttribute('data-combined-inspection-select', candidate.id);
+        screeningRows.set(candidate.id, {row, control,
+            value: add('data-combined-screening-value', row),
+            availability: add('data-combined-screening-availability', row)});
+    }
     const matrix = add('data-combined-matrix'), controls = add('data-combined-matrix-controls', matrix);
     const matrixEnvironmentField = add('data-combined-matrix-environment-field', controls);
     const matrixEnvironment = add('data-combined-matrix-environment', matrixEnvironmentField);
@@ -75,26 +104,46 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
     const calls = {draws: [], purges: [], resizes: [], fail: false};
     const window = {fetch() { throw new Error('Changing a result view must not request a calculation.'); }};
     if (!missingRenderer) {
+        const rendered = new WeakMap();
+        const cleanup = target => {
+            // Plotly 3.0.1 uses old UIDs in unescaped .cb<uid> cleanup selectors.
+            for (const trace of rendered.get(target) || [])
+                if (!/^[A-Za-z0-9_-]+$/.test(trace.uid))
+                    throw new SyntaxError('Invalid cleanup selector: .cb' + trace.uid);
+        };
         const draw = (target, traces, layout) => {
             calls.draws.push(plain({data: traces, layout}));
-            return calls.fail ? Promise.reject(new Error('Plot renderer failed')) : Promise.resolve();
+            cleanup(target);
+            if (calls.fail) return Promise.reject(new Error('Plot renderer failed'));
+            rendered.set(target, traces);
+            return Promise.resolve();
         };
-        window.Plotly = {react: draw, newPlot: draw, purge: target => calls.purges.push(target),
+        window.Plotly = {react: draw, newPlot: draw, purge: target => {
+            calls.purges.push(target); cleanup(target); rendered.delete(target);
+        },
             Plots: {resize: target => { calls.resizes.push(target); return Promise.resolve(); }}};
         vm.runInNewContext(renderer, {window, console: {warn() {}}});
     }
     vm.runInNewContext(views, {window});
     vm.runInNewContext(source, {window});
+    vm.runInNewContext(inspection, {window});
     window.DesignCombinedComparison.initialize(holder);
+    window.DesignCombinedInspection.initialize(holder);
     // Same initialization order as the calculation controller, with the real
     // shared renderer handling queueing, replacement, and fallback behavior.
     window.DesignPlots?.initialize(holder);
     return {holder, root, environment, metric, axis, scope, matrix, matrixEnvironment, companion,
         matrixTable, panel, target, fallback, status, encoded, availability, calls, window,
+        screening, screeningHeading, screeningAvailabilityHeading, screeningRows,
+        selection: () => plain(window.DesignCombinedInspection.getSelection(holder)),
+        screeningIds: () => screening.querySelectorAll('[data-combined-screening-row]')
+            .map(row => row.getAttribute('data-combined-screening-row')),
         latest: () => calls.draws.at(-1),
         points: () => calls.draws.at(-1).data.flatMap(trace => trace.x.map((x, index) =>
             [trace.meta.candidate_ids[index], x, trace.y[index], trace.customdata[index].slice(0, 2)])),
         cells: () => [...(matrixTable.innerHTML || '').matchAll(/data-combined-matrix-candidate="([^"]*)"/g)].map(match => match[1]),
+        select(id, checked) { const control = screeningRows.get(id).control;
+            control.checked = checked; control.dispatchEvent({type: 'change', bubbles: true}); },
         change(field, value) { field.value = value; field.dispatchEvent({type: 'change', bubbles: true}); }};
 }
 
@@ -116,6 +165,49 @@ function independentPayload() {
         }
     data.candidates.push(named);
     return data;
+}
+
+function visibleScreening(row) {
+    return [row.value, row.availability].filter(cell => !cell.hidden).map(cell => cell.textContent).join(' ');
+}
+
+function screeningDescription(row, attribute) {
+    return [row.row, row.value, row.availability].map(element =>
+        element.getAttribute(attribute) || (attribute === 'title' && element.title) || '').join(' ');
+}
+
+function matrixCell(fixture, id) {
+    const cell = [...fixture.matrixTable.innerHTML.matchAll(/<td data-combined-matrix-candidate="([^"]*)"([^>]*)>(.*?)<\/td>/gs)]
+        .find(match => match[1] === id);
+    assert.ok(cell, 'Requested matrix candidate remains present: ' + id);
+    return {description: cell[2], visible: cell[3].replace(/<[^>]*>/g, '')};
+}
+
+for (const [control, values] of [['axis', ['replicates', 'measurements', 'additional']], ['scope', ['all', 'slice']]]) {
+    test(control + ' dropdown round trips keep the plot visible and retain candidate values', async () => {
+        const data = independentPayload(), before = JSON.stringify(data), f = fixture(data);
+        const check = () => {
+            assert.equal(f.target.hidden, false);
+            assert.equal(f.fallback.hidden, true);
+            const selected = data.candidates.filter(candidate => f.scope.value === 'all' ||
+                candidate.origin !== 'systematic' || f.cells().includes(candidate.id));
+            const expected = selected.map(candidate => {
+                const value = candidate.metrics[f.metric.value];
+                return [candidate.id, candidate.effort.in_vivo[f.axis.value], value.value, [value.count, value.total]];
+            });
+            const byId = ([a], [b]) => a.localeCompare(b);
+            assert.deepEqual(f.points().sort(byId), expected.sort(byId));
+        };
+        await settle();
+        check();
+        for (const value of values) {
+            f.change(f[control], value);
+            await settle();
+            check();
+        }
+        assert.equal(f.encoded.textContent, before);
+        assert.equal(JSON.stringify(data), before);
+    });
 }
 
 test('plot retains candidate identity, native values, and study or point counts when axes change', async () => {
@@ -244,6 +336,10 @@ test('numerical matrix remains available without plotting and distinguishes true
     const cell = id => f.matrixTable.innerHTML.match(new RegExp('<td data-combined-matrix-candidate="' + id + '"[^>]*>(.*?)</td>'))[1];
     assert.match(cell(zero.id), /<strong>0<\/strong>/);
     assert.match(cell(unavailable.id), /<strong>—<\/strong>/);
+    assert.equal(f.screeningRows.get(zero.id).value.textContent, '0');
+    assert.equal(f.screeningRows.get(unavailable.id).value.textContent, '—');
+    assert.match(visibleScreening(f.screeningRows.get(unavailable.id)), /not simulated/i);
+    assert.deepEqual(f.screeningIds(), data.candidates.map(candidate => candidate.id));
     assert.equal(f.matrixTable.innerHTML.includes('<img>'), false);
     assert.equal(f.target.hidden, true);
     assert.equal(f.fallback.hidden, false);
@@ -251,4 +347,147 @@ test('numerical matrix remains available without plotting and distinguishes true
     f.window.DesignCombinedComparison.dispose(f.holder);
     f.change(f.companion, '7:4');
     assert.equal(f.matrixTable.innerHTML, retained);
+});
+
+test('the server-selected outcome is shared by the compact table, matrix, and effort plot', async () => {
+    const data = independentPayload();
+    const metric = {key: 'ivivc.relationship.rmse', label: 'Relationship RMSE',
+        quantity_label: 'Response', denominator: 'estimate/truth pairs'};
+    data.metrics.push(metric);
+    for (const candidate of data.candidates) candidate.metrics[metric.key] = {value: .125, count: 3, total: 4};
+    data.default_metric_key = metric.key;
+    const f = fixture(data);
+    await settle();
+    const first = data.candidates[0];
+    assert.equal(f.metric.value, metric.key);
+    assert.ok(f.screeningHeading.textContent.includes(metric.label));
+    assert.ok(f.screeningHeading.textContent.includes(metric.quantity_label));
+    assert.ok(f.matrixTable.innerHTML.includes(metric.label));
+    assert.equal(Number(f.screeningRows.get(first.id).value.textContent),
+        Number(first.metrics[metric.key].value.toPrecision(6)));
+    assert.match(visibleScreening(f.screeningRows.get(first.id)), /3\s*\/\s*4.*estimate\/truth pairs/i);
+    assert.equal(f.points().find(point => point[0] === first.id)[2], first.metrics[metric.key].value);
+
+    // Old saved payloads and an unknown preference still choose a usable error.
+    for (const defaultKey of [undefined, 'no-longer-present']) {
+        const legacy = payload();
+        if (defaultKey !== undefined) legacy.default_metric_key = defaultKey;
+        const older = fixture(legacy);
+        await settle();
+        assert.equal(older.metric.value, legacy.metrics[0].key);
+        assert.ok(older.screeningHeading.textContent.includes(legacy.metrics[0].label));
+    }
+});
+
+test('outcome and view changes preserve every screening row and the real inspection selection', async () => {
+    const data = independentPayload();
+    data.metrics[0].quantity_label = 'Fraction dissolved';
+    data.metrics[1].quantity_label = 'Concentration (mg/L)';
+    const failed = data.candidates[1];
+    failed.simulated = false; failed.status = 'Not simulated';
+    failed.effort = {in_vitro: null, in_vivo: null};
+    for (const metric of data.metrics) failed.metrics[metric.key] = {value: null, count: 0, total: 0};
+    const before = JSON.stringify(data), f = fixture(data);
+    await settle();
+    f.select(failed.id, true);
+    f.select(data.candidates.at(-1).id, true);
+    const selection = f.selection(), rows = [...f.screeningRows.values()];
+    const ids = data.candidates.map(candidate => candidate.id);
+    const initialValue = rows[0].value.textContent;
+    const checkStable = () => {
+        assert.deepEqual(f.screeningIds(), ids);
+        assert.deepEqual(f.selection(), selection);
+        for (const row of rows) {
+            assert.equal(f.screening.querySelector('[data-combined-screening-row="' +
+                row.row.getAttribute('data-combined-screening-row') + '"]'), row.row);
+            assert.equal(row.row.querySelector('[data-combined-inspection-select]'), row.control);
+            assert.equal(row.row.hidden, false);
+            assert.equal(row.control.checked, selection.selectedIds.includes(row.control.dataset.combinedInspectionSelect));
+        }
+        assert.equal(f.matrix.hidden, false);
+        assert.equal(f.target.hidden, false);
+        assert.equal(f.encoded.textContent, before);
+        assert.equal(JSON.stringify(data), before);
+    };
+    checkStable();
+    f.change(f.metric, data.metrics[1].key);
+    await settle();
+    assert.ok(f.screeningHeading.textContent.includes(data.metrics[1].label));
+    assert.ok(f.screeningHeading.textContent.includes('Concentration (mg/L)'));
+    assert.equal(f.screeningHeading.textContent.includes('Fraction dissolved'), false);
+    assert.notEqual(rows[0].value.textContent, initialValue);
+    assert.match(visibleScreening(rows[0]), /2\s*\/\s*3.*interval points/i);
+    assert.match(visibleScreening(f.screeningRows.get(failed.id)), /not simulated/i);
+    checkStable();
+    for (const [control, value] of [[f.companion, '7:4'], [f.axis, 'replicates'],
+        [f.scope, 'all'], [f.matrixEnvironment, 'in_vitro'], [f.scope, 'slice'],
+        [f.metric, data.metrics[0].key]]) {
+        f.change(control, value);
+        await settle();
+        checkStable();
+    }
+    assert.equal(rows[0].value.textContent, initialValue);
+    assert.match(visibleScreening(rows[0]), /2\s*\/\s*3.*studies/i);
+    assert.ok(f.cells().length < f.screeningIds().length);
+});
+
+test('complete counts stay accessible while zero, partial, missing, and empty outcomes remain distinct', async () => {
+    const data = independentPayload(), [complete, incomplete] = data.metrics;
+    for (const candidate of data.candidates) candidate.metrics[complete.key] = {value: .5, count: 3, total: 3};
+    const [zero, countZero, missing, empty] = data.candidates;
+    zero.metrics[complete.key].value = 0;
+    zero.metrics[incomplete.key] = {value: 0, count: 1234567, total: 2345678};
+    countZero.metrics[incomplete.key] = {value: 0, count: 0, total: 8};
+    delete missing.metrics[incomplete.key];
+    empty.metrics[incomplete.key] = {value: 0, count: 0, total: 0};
+    const f = fixture(data);
+    await settle();
+    const assertComplete = () => {
+        assert.equal(f.screeningAvailabilityHeading.hidden, true);
+        for (const row of f.screeningRows.values()) {
+            assert.equal(row.availability.hidden, true);
+            assert.equal(row.row.getAttribute('data-combined-availability-state'), 'complete');
+            assert.doesNotMatch(visibleScreening(row), /3\s*\/\s*3/);
+            for (const attribute of ['title', 'aria-label'])
+                assert.match(screeningDescription(row, attribute), /3\s*\/\s*3.*studies/i);
+        }
+        for (const id of f.cells()) {
+            const cell = matrixCell(f, id);
+            assert.doesNotMatch(cell.visible, /3\s*\/\s*3/);
+            for (const attribute of ['title', 'aria-label'])
+                assert.match(cell.description.match(new RegExp(attribute + '="([^"]*)"'))?.[1] || '',
+                    /3\s*\/\s*3.*studies/i);
+        }
+        assert.equal(f.screeningRows.get(zero.id).value.textContent, '0');
+        assert.equal(matrixCell(f, zero.id).visible.trim(), '0');
+    };
+    assertComplete();
+    f.change(f.metric, incomplete.key);
+    await settle();
+    assert.equal(f.screeningAvailabilityHeading.hidden, false);
+    assert.equal(f.screeningRows.get(zero.id).value.textContent, '0');
+    const exactCounts = /1234567\s*\/\s*2345678.*interval points/i;
+    const zeroRow = f.screeningRows.get(zero.id), zeroCell = matrixCell(f, zero.id);
+    assert.match(visibleScreening(zeroRow), exactCounts);
+    assert.match(zeroCell.visible, exactCounts);
+    for (const attribute of ['title', 'aria-label']) {
+        assert.match(screeningDescription(zeroRow, attribute), exactCounts);
+        assert.match(zeroCell.description.match(new RegExp(attribute + '="([^"]*)"'))?.[1] || '', exactCounts);
+    }
+    for (const candidate of [countZero, missing, empty]) {
+        const row = f.screeningRows.get(candidate.id);
+        assert.equal(row.value.textContent, '—');
+        assert.equal(row.row.getAttribute('data-combined-availability-state'), 'unavailable');
+        assert.equal(row.availability.hidden, false);
+        assert.ok(row.availability.textContent.trim().length > 0);
+        assert.ok(matrixCell(f, candidate.id).visible.includes('—'));
+        // Connected systematic series may retain this ID as a gap, but never
+        // turn an unavailable value into a plotted zero.
+        assert.equal(f.points().some(point => point[0] === candidate.id && Number.isFinite(point[2])), false);
+    }
+    assert.match(visibleScreening(f.screeningRows.get(countZero.id)), /0\s*\/\s*8.*interval points/i);
+    assert.match(visibleScreening(f.screeningRows.get(empty.id)), /unavailable/i);
+    f.change(f.metric, complete.key);
+    await settle();
+    assertComplete();
 });

@@ -139,11 +139,24 @@ There is no overall score or automatic preferred candidate. Additional times,
 repeated retained times, new measurements, and historical observations have
 separate counts; unknown historical replicate totals are not inferred.
 
-In **Candidate comparison**, choose an outcome. Recovery options
+In **Candidate comparison**, choose one outcome for the compact screening
+table, systematic matrix, and performance plot. Recovery options
 include mean integrated RMSE, mean normalized RMSE, mean maximum absolute error,
 and mean curve-interval width. Selected IVIVC relationship and independent
-target outputs offer RMSE and mean interval width. Each value retains its own
-availability count and units.
+target outputs offer RMSE and mean interval width. The selected outcome and its
+units appear in the table heading. Each value retains its own availability
+count and denominator.
+
+**Screen candidates** keeps every requested candidate in entered order,
+including generation failures, with concise effort for each environment and
+the selected outcome. The table scrolls within a bounded area and can be reached
+by keyboard. Complete outcomes show the value without repeating their counts.
+Partial outcomes show the available count and denominator; unavailable outcomes
+show a dash and their availability status. If every result is complete, the
+availability column is hidden. Exact counts remain in each value's hover and
+accessible description and in **All outcomes** below. The simulated-study count
+is stated once when available; IVIVC counts can instead refer to point
+calculations or estimate/truth pairs.
 
 For systematic sweeps, the **Systematic sweep matrix** places additional
 distinct times in rows and replicates per time in columns. Matched sweeps use
@@ -163,18 +176,18 @@ outcomes. Generated times can change with replicate count, so these comparisons
 do not isolate replication at unchanged sampling times. Named designs remain
 separate markers and are not added to matrix cells.
 
-**All candidate designs** keeps every requested candidate in entered order,
-including generation failures, with each environment's effort and all selected
-outcomes. It starts collapsed for comparisons with more than 12 candidates.
-Changing result selectors only changes the display. Counts from the two
+**All outcomes** retains the full comparison with each environment's effort,
+all selected outcomes and counts, and generation reasons. It starts collapsed
+for every comparison below the matrix and plot. Changing result
+selectors only changes the display. Counts from the two
 environments are not added into a common cost; candidates without a usable
 metric remain in the table even if they have no plot marker. A retained-only
 baseline can appear at zero new measurements or additional times; it has no
 future replicate count.
 
-Use the **Inspect** checkboxes in **All candidate designs** to compare up to
-three designs in the detailed sections below. **Choose designs to inspect**
-opens that table when it is collapsed. The first requested candidate is
+Use the **Inspect** checkboxes in **Screen candidates** to compare up to
+five designs in the detailed sections below. **Choose designs to inspect**
+returns to the screening table and focuses an available checkbox. The first requested candidate is
 selected initially; this is an input-order default, not a performance ranking.
 Colors stay consistent across the selected schedules, recovery curves, and
 IVIVC details. Deselect a design to make room for another, or use **Clear
@@ -186,7 +199,7 @@ diagnostics in the following **Candidate schedules**, **Independent curve
 recovery**, and **IVIVC assessment** sections. Failed candidates remain
 selectable. If no selected recovery curve is available, any remaining dashed
 generating reference is identified as an
-assumption. The matrix, performance plot, full comparison table, and source
+assumption. The screening table, matrix, performance plot, full outcome table, and source
 information remain available independently of this selection. Inspection uses
 the completed results and does not run another calculation.
 
@@ -198,8 +211,8 @@ the completed results and does not run another calculation.
 | Variation across simulated studies | Variation arising from the reference draws and simulated measurements under the supplied assumptions. |
 | Error or coverage without assumed truth | Unavailable; a narrow interval alone cannot establish accuracy. |
 
-Metric summaries use available calculations. Read their counts alongside the
-values: a smaller error based on a few successful calculations may not be
+Metric summaries use available calculations. Review any incomplete availability
+and the full counts in **All outcomes**: a smaller error based on a few successful calculations may not be
 preferable to a slightly larger error with reliable availability. Recovery
 availability uses requested studies as its denominator. IVIVC summaries also
 identify coordinate-level counts. Coverage over all known truth counts an

@@ -85,10 +85,12 @@ function fixture(data = payload(), {missingRenderer = false, fail = false} = {})
     const status = add('data-combined-inspection-status');
     const clear = add('data-combined-inspection-clear', root, '', 'button'); clear.disabled = true;
     const choose = add('data-combined-inspection-choose', root, '', 'button');
-    const all = add('data-combined-all-designs', root, '', 'details');
+    const screening = add('data-combined-screening');
+    screening.setAttribute('id', 'combined-screening-table'); screening.setAttribute('tabindex', '0');
+    const all = add('data-combined-all-outcomes', root, '', 'details');
     const controls = new Map(), details = new Map(), swatches = new Map(), overviewRows = [];
     for (const candidate of [...data.candidates].reverse()) {
-        const overviewRow = add('data-overview-candidate', all, candidate.id); overviewRows.push(overviewRow);
+        const overviewRow = add('data-overview-candidate', screening, candidate.id); overviewRows.push(overviewRow);
         const control = add('data-combined-inspection-select', overviewRow, candidate.id, 'input'); control.disabled = true;
         controls.set(candidate.id, control);
         swatches.set(candidate.id, add('data-combined-inspection-swatch', overviewRow, candidate.id));
@@ -129,7 +131,7 @@ function fixture(data = payload(), {missingRenderer = false, fail = false} = {})
     vm.runInNewContext(source, context);
     const initialize = () => {window.DesignCombinedInspection.initialize(holder); window.DesignPlots?.initialize(holder);};
     initialize();
-    return {holder, root, encoded, status, clear, choose, all, controls, details, swatches, overviewRows, empty,
+    return {holder, root, encoded, status, clear, choose, screening, all, controls, details, swatches, overviewRows, empty,
         matrix, sourcePanel, charts, calls, window, initialize,
         selection: () => plain(window.DesignCombinedInspection.getSelection(root)),
         latest: kind => calls.draws.filter(call => call.target === charts[kind].target).at(-1),
@@ -161,29 +163,45 @@ test('inspection uses stable IDs, preserves native values, and leaves the comple
     assert.equal(f.matrix.textContent, 'Complete matrix retained'); assert.equal(f.matrix.hidden, false);
     assert.equal(f.sourcePanel.hidden, false);
     assert.deepEqual(candidateIds(f.latest('performance')), ['design-0', 'design-2', 'design-4']);
-    f.click(f.choose); assert.equal(f.all.open, true);
+    f.click(f.choose);
+    assert.equal(f.screening.scrolled, true);
+    assert.equal([...f.controls.values()].find(control => !control.disabled).focused, true);
+    assert.equal(f.all.open, false);
     for (const [key, chart] of Object.entries(f.charts)) assert.equal(chart.encoded.textContent, original[key]);
     assert.equal(f.encoded.textContent, before); assert.equal(JSON.stringify(data), before);
 });
 
-test('selection is limited to three with stable retained colors and permits an empty selection', async () => {
-    const f = fixture(); await settle();
-    f.change('design-1', true); f.change('design-2', true); await settle();
+test('selection is limited to five with stable retained colors, reusable slots, and an empty selection', async () => {
+    const data = payload();
+    data.candidates.push({...data.candidates[0], id: 'design-5', name: 'Sixth requested design'});
+    const f = fixture(data); await settle();
+    for (const id of ['design-1', 'design-2', 'design-3', 'design-4']) f.change(id, true);
+    await settle();
     const before = f.selection();
-    assert.equal(new Set(Object.values(before.colors)).size, 3);
-    assert.equal(f.controls.get('design-3').disabled, true);
-    f.change('design-3', true); await settle();
-    assert.deepEqual(f.selection(), before); assert.equal(f.controls.get('design-3').checked, false);
-    f.change('design-0', false); f.change('design-4', true); await settle();
-    assert.deepEqual(f.selection().selectedIds.sort(), ['design-1', 'design-2', 'design-4']);
-    for (const id of ['design-1', 'design-2']) assert.equal(f.selection().colors[id], before.colors[id]);
+    assert.deepEqual(before.selectedIds, ['design-0', 'design-1', 'design-2', 'design-3', 'design-4']);
+    assert.equal(new Set(Object.values(before.colors)).size, 5);
+    assert.equal(f.controls.get('design-3').checked, true);
+    assert.equal(f.details.get('design-3').hidden, false);
+    assert.equal(f.controls.get('design-5').disabled, true);
+    f.change('design-5', true); await settle();
+    assert.deepEqual(f.selection(), before); assert.equal(f.controls.get('design-5').checked, false);
+    f.change('design-0', false); f.change('design-5', true); await settle();
+    assert.deepEqual(f.selection().selectedIds, ['design-1', 'design-2', 'design-3', 'design-4', 'design-5']);
+    for (const id of ['design-1', 'design-2', 'design-3', 'design-4']) assert.equal(f.selection().colors[id], before.colors[id]);
+    assert.equal(f.selection().colors['design-5'], before.colors['design-0']);
     assert.deepEqual(f.latest('recovery').data.find(trace => trace.meta?.candidate_id === 'design-4').y, [0, 0, 0]);
+    const afterReplacement = f.selection();
     f.click(f.clear); await settle();
     assert.deepEqual(f.selection().selectedIds, []);
-    assert.ok([...f.controls.values()].every(control => !control.checked));
+    assert.ok([...f.controls.values()].every(control => !control.checked && !control.disabled));
     assert.ok([...f.details.values()].every(row => row.hidden));
     assert.equal(f.empty.hidden, false);
     for (const kind of ['recovery', 'ivivc']) assert.deepEqual(f.latest(kind).data, []);
+    for (const id of [...afterReplacement.selectedIds].reverse()) f.change(id, true);
+    await settle();
+    assert.deepEqual(f.selection(), afterReplacement);
+    assert.equal(f.empty.hidden, true);
+    assert.equal(f.controls.get('design-0').disabled, true);
 });
 
 test('a failed first candidate stays selected and assessment failures do not hide other usable outcomes', async () => {

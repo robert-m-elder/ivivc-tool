@@ -18,6 +18,12 @@
     const pairKey = pair => pair.number_of_times + ':' + pair.replicates;
     const pairLabel = pair => 'N = ' + pair.number_of_times + ', n = ' + pair.replicates;
 
+    function traceUid(key) {
+        // Plotly inserts UIDs into CSS selectors when cleaning up old traces.
+        // Encoding preserves distinct keys even when names contain punctuation.
+        return 'combined-' + Array.from(key, character => character.codePointAt(0).toString(16)).join('-');
+    }
+
     function matrix(overview, {environment, companion} = {}) {
         const empty = {available: false, mode: null, environment: null, environments: [],
             companionSide: null, companions: [], companion: null, candidates: [],
@@ -137,7 +143,7 @@
             if (!rows.some(item => finite(item.y))) continue;
             const color = colors[data.length % colors.length];
             data.push({type: 'scatter', mode: connected ? 'lines+markers' : 'markers',
-                name: escape(group.label), uid: group.key, legendgroup: group.key, connectgaps: false,
+                name: escape(group.label), uid: traceUid(group.key), legendgroup: group.key, connectgaps: false,
                 x: rows.map(item => item.x), y: rows.map(item => item.y),
                 line: {color, width: 2}, marker: {color, size: 9,
                     symbol: group.key.startsWith('named:') ? 'diamond' : 'circle'},

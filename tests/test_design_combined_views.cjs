@@ -44,6 +44,33 @@ function named(id = 'named-0', changes = {}) {
 }
 function plottedIds(result) { return result.specification.data.flatMap(trace => trace.meta.candidate_ids); }
 
+test('trace UIDs are selector-safe, unique, and stable across axes and scopes without changing group keys', () => {
+    const data = overview('independent', [3, 4], [1, 2]);
+    const schedules = [named(), ...['Plan:early', 'Plan-early', 'Plan_early', 'Δόση💊:早い'].map((name, index) =>
+        named('fallback-' + index, {specification_index: undefined,
+            specification_name: index === 3 ? undefined : name, name}))];
+    data.candidates.push(...schedules);
+    freeze(data);
+    const view = matrix(data), seen = new Map();
+    for (const axis of ['additional', 'replicates', 'measurements']) for (const scope of ['slice', 'all']) {
+        const traces = performance(data, {environment: 'in_vivo', metric, axis, scope, matrix: view}).specification.data;
+        assert.equal(new Set(traces.map(trace => trace.uid)).size, traces.length);
+        for (const trace of traces) {
+            assert.match(trace.uid, /^[A-Za-z0-9_-]+$/);
+            if (seen.has(trace.legendgroup)) assert.equal(trace.uid, seen.get(trace.legendgroup));
+            else {
+                assert.ok(![...seen.values()].includes(trace.uid));
+                seen.set(trace.legendgroup, trace.uid);
+            }
+        }
+        for (const candidate of schedules) {
+            const trace = traces.find(item => item.meta.candidate_ids.includes(candidate.id));
+            assert.equal(trace.legendgroup, 'named:' +
+                (candidate.specification_index ?? candidate.specification_name ?? candidate.name));
+        }
+    }
+});
+
 test('matched grids use requested joint counts, sort irregular choices, and keep named schedules separate', () => {
     const data = overview('matched', [7, 3, 5], [4, 1, 2]);
     data.candidates.push(named());

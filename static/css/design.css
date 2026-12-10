@@ -532,9 +532,9 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
 }
 .design-page .design-combined-performance,
-.design-page .design-combined-all-designs { margin-top: 1rem; }
+.design-page .design-combined-all-outcomes { margin-top: 1rem; }
 .design-page .design-combined-performance > summary,
-.design-page .design-combined-all-designs > summary {
+.design-page .design-combined-all-outcomes > summary {
     font-weight: 600;
     cursor: pointer;
     margin-bottom: .75rem;
@@ -552,6 +552,30 @@
 }
 .design-page .design-combined-inspection-controls > p { flex: 1 1 20rem; margin: 0; }
 .design-page .design-combined-inspection-controls > button { width: auto; }
+.design-page .design-combined-screening-heading { margin: .25rem 0 .5rem; }
+.design-page .design-preview-table.design-combined-screening {
+    max-height: 24rem;
+    margin-top: .75rem;
+    overflow: auto;
+    border: 1px solid var(--design-border);
+    border-radius: var(--app-radius-small);
+}
+.design-page .design-preview-table.design-combined-screening table {
+    min-width: 42rem;
+    font-size: 1rem;
+}
+.design-page .design-combined-screening thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--design-panel);
+    box-shadow: 0 1px 0 var(--design-border);
+}
+.design-page .design-combined-screening thead th:first-child { width: 4.5rem; }
+.design-page .design-combined-screening tbody th { min-width: 11rem; max-width: 20rem; }
+.design-page .design-combined-screening [data-combined-screening-heading] { min-width: 12rem; max-width: 20rem; }
+.design-page .design-combined-screening-effort { min-width: 11rem; }
+.design-page .design-combined-screening [data-combined-screening-availability] { min-width: 9rem; }
 
 /* Four shared rows keep a row's labels, controls, help, and errors independent.
    Auto-sized label tracks follow wrapping/zoom; one-column grids naturally

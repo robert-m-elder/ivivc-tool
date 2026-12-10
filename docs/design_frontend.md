@@ -889,11 +889,15 @@ retained observations before the candidate outcomes. Schedules, Recovery, and IV
 show details for the inspection selection described below. The other
 sections remain available independently of that selection.
 
-**Candidate comparison** places measurement effort beside the selected
-assessment outcomes. Every requested expanded candidate appears in entered
-order, including generated variants that could not be simulated. Each
-environment has its own additional-distinct-time and new-measurement counts;
-the app does not add those measurement counts into a common cost.
+**Candidate comparison** begins with a compact **Screen candidates** table
+placing measurement effort beside one selected assessment outcome. Every
+requested expanded candidate appears in entered order, including generated
+variants that could not be simulated. Each environment has its own
+additional-distinct-time, replication, and new-measurement entries. Repeated
+existing times and retained-only environments remain explicit; failed schedules
+do not acquire assumed effort. The app does not add measurement counts into a
+common cost. The table uses normal text size, a keyboard-reachable scrolling
+region, and a header that stays visible while scrolling.
 
 The overview uses the stored means for integrated RMSE, normalized integrated
 RMSE, maximum absolute error, and curve-interval width for each selected
@@ -905,11 +909,22 @@ point-calculation or estimate/truth-pair counts. Missing truth leaves error
 unavailable even when a fit and its intervals are usable. Generation failure,
 assessment failure, and unavailable truth do not become zero-valued outcomes.
 
-One **Outcome** selector updates both the systematic matrix and performance
-plot. The **Systematic sweep matrix** uses requested additional-time counts as
+One **Outcome** selector updates the screening table, systematic matrix, and
+performance plot. The initial server-rendered table and browser controls use
+the same selected outcome. The screening heading states its label and units
+once. Complete values omit a repeated count; partial values show their actual
+availability denominator, and unavailable values retain a dash and an explicit
+status. The Availability column is hidden only when every requested candidate
+has complete availability for that outcome. Exact counts remain in hover and
+accessible descriptions and in the full **All outcomes** table. The shared
+simulated-study count is stated once when available and is separate from
+IVIVC coordinate-level denominators.
+
+The **Systematic sweep matrix** uses requested additional-time counts as
 rows and replicate counts as columns, sorted numerically. It uses systematic
 candidate allocations, so a generation failure retains its requested cell.
-Each cell retains its metric value and availability count. An unavailable
+Each cell retains its metric value and availability count, with complete counts
+available in its description rather than repeated beneath every value. An unavailable
 value is a dash; a real zero remains zero. Candidate identity and generation
 diagnostics are available on the cell and in the full comparison. An
 unrequested cell is distinct from an unavailable requested result. If multiple
@@ -944,20 +959,24 @@ systematic candidates only as gaps; they do not supply simulated outcomes.
 Generated schedules can change with replication, so connected points compare
 complete designs rather than replication at unchanged actual times.
 
-The numerical **All candidate designs** table retains entered order and every
-outcome, including candidates without plot markers. It starts collapsed for
-more than 12 candidates. The matrix remains usable if interactive plotting
-fails, and the full table remains available if browser scripting fails.
+The numerical **All outcomes** table retains entered order and every
+outcome with its full count, including candidates without plot markers and
+the reasons for generation failures. It starts collapsed for every candidate
+count and remains near the comparison visuals. The matrix and performance plot
+remain displayed; the plot starts open. The screening table and matrix remain
+usable if interactive plotting fails, and the initial screening values and
+full outcome table remain available if browser scripting fails.
 Changing selectors does not fit, simulate, or request new calculations. There
 is no overall ranking, combined score, or automatic best candidate. Compare
 availability and the other environment's effort before interpreting a lower
 error or narrower interval as a preferable design.
 
-**Inspect** checkboxes in **All candidate designs** select up to three designs
-for the detailed sections. **Choose designs to inspect** opens the table, and
+**Inspect** checkboxes in **Screen candidates** select up to five designs
+for the detailed sections. **Choose designs to inspect** scrolls to the compact
+table and focuses an available checkbox, and
 **Clear selection** removes the current selection. The first requested
 candidate is selected initially, including when its generation failed. This
-default does not rank outcomes or substitute a successful design. At three
+default does not rank outcomes or substitute a successful design. At five
 selections, unchecked controls are disabled until a design is deselected.
 Keeping a design selected preserves its assigned color.
 
@@ -968,7 +987,8 @@ existing numerical summaries and failure counts. A failure in one assessment
 does not hide a usable selected outcome in another. Stable manifest IDs link
 rows and traces; displayed names are not used to infer identity. All requested
 candidates, including generation failures and retained-only designs, remain
-selectable from the full comparison.
+selectable from the screening table. The full outcome table does not duplicate
+the selection controls.
 
 Selected recovery plots retain the medians over complete usable recovered
 curves, and IVIVC plots retain pointwise median estimates at their native
@@ -979,7 +999,7 @@ remaining curve, the display identifies it as an assumption rather than a
 recovered fit. Clearing every selection removes candidate curves and references
 and displays selection prompts.
 
-Inspection leaves the matrix, performance plot, full comparison table, and
+Inspection leaves the screening table, matrix, performance plot, full outcome table, and
 source/reference panels unchanged. Replacing a completed comparison disposes
 the old selection and pending plot state before initializing the new result.
 The browser filters stored figure specifications without altering their

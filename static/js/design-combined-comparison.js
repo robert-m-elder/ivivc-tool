@@ -24,23 +24,62 @@
         select.disabled = rows.length < 2;
     }
 
+    function metricResult(candidate, metric) {
+        const value = candidate.metrics[metric.key];
+        const available = candidate.simulated && finite(value?.value) && value.count > 0;
+        const complete = available && value.total > 0 && value.count === value.total;
+        const state = !candidate.simulated ? 'not_simulated' :
+            !available ? 'unavailable' : complete ? 'complete' : 'partial';
+        const result = available ? (value.display ?? number(value.value)) : '—';
+        const counts = candidate.simulated ?
+            (value?.count ?? '—') + ' / ' + (value?.total ?? '—') + ' ' + metric.denominator : 'Not simulated';
+        const note = state === 'not_simulated' ? 'Not simulated' :
+            state === 'unavailable' ? 'Unavailable' + (value?.total > 0 ? ' · ' + counts : '') :
+                complete ? '' : counts;
+        const details = [candidate.name, candidate.status,
+            ...(candidate.problems || []).map(problem => problem.side + ': ' + (problem.message || problem.status))];
+        return {state, result, note,
+            description: details.join('\n') + '\n' + metric.label +
+                (metric.quantity_label ? ' (' + metric.quantity_label + ')' : '') + ': ' + result + '\n' + counts};
+    }
+
+    function renderScreening(state, metric) {
+        if (state.screeningHeading) state.screeningHeading.textContent = metric.label +
+            (metric.quantity_label ? ' (' + metric.quantity_label + ')' : '');
+        let exceptions = false;
+        for (const row of state.screeningRows) {
+            const candidate = state.byId.get(row.getAttribute('data-combined-screening-row'));
+            if (!candidate) continue;
+            const shown = metricResult(candidate, metric);
+            row.setAttribute('data-combined-availability-state', shown.state);
+            const value = row.querySelector('[data-combined-screening-value]');
+            const availability = row.querySelector('[data-combined-screening-availability]');
+            if (value) value.textContent = shown.result;
+            if (availability) availability.textContent = shown.note;
+            for (const cell of [value, availability]) if (cell) {
+                cell.setAttribute('title', shown.description);
+                cell.setAttribute('aria-label', shown.description);
+            }
+            exceptions ||= shown.state !== 'complete';
+        }
+        if (state.screeningAvailabilityHeading) state.screeningAvailabilityHeading.hidden = !exceptions;
+        for (const row of state.screeningRows) {
+            const availability = row.querySelector('[data-combined-screening-availability]');
+            if (availability) availability.hidden = !exceptions;
+        }
+    }
+
     function matrixCell(candidates, metric) {
         if (!candidates.length) return '<td>Not requested</td>';
         if (candidates.length > 1) {
             return '<td title="' + escape(candidates.map(candidate => candidate.name).join('\n')) +
-                '">' + candidates.length + ' candidates; see all candidate results</td>';
+                '">' + candidates.length + ' candidates; see screening table</td>';
         }
-        const candidate = candidates[0], value = candidate.metrics[metric.key];
-        const available = candidate.simulated && finite(value?.value) && value.count > 0;
-        const details = [candidate.name, candidate.status,
-            ...(candidate.problems || []).map(problem => problem.side + ': ' + (problem.message || problem.status))];
-        const result = available ? (value.display ?? number(value.value)) : '—';
-        const counts = candidate.simulated ? number(value?.count) + ' / ' + number(value?.total) + ' ' + metric.denominator :
-            'Not simulated';
-        const description = details.join('\n') + '\n' + metric.label + ': ' + result + '\n' + counts;
-        return '<td data-combined-matrix-candidate="' + escape(candidate.id) + '" title="' + escape(description) +
-            '" aria-label="' + escape(description) + '"><strong>' + escape(result) + '</strong>' +
-            '<span class="design-combined-cell-count">' + escape(counts) + '</span></td>';
+        const candidate = candidates[0], shown = metricResult(candidate, metric);
+        return '<td data-combined-matrix-candidate="' + escape(candidate.id) +
+            '" data-combined-availability-state="' + shown.state + '" title="' + escape(shown.description) +
+            '" aria-label="' + escape(shown.description) + '"><strong>' + escape(shown.result) + '</strong>' +
+            (shown.note ? '<span class="design-combined-cell-count">' + escape(shown.note) + '</span>' : '') + '</td>';
     }
 
     function renderMatrix(state, metric) {
@@ -77,7 +116,7 @@
             const available = view.candidates.filter(candidate => candidate.simulated &&
                 finite(candidate.metrics[metric.key]?.value) && candidate.metrics[metric.key].count > 0).length;
             state.matrixStatus.textContent = available + ' of ' + view.candidates.length +
-                ' systematic candidates in this view have an available value. Each cell retains its calculation count; a dash means unavailable.';
+                ' systematic candidates in this view have an available value. Counts are shown for incomplete results; full counts remain in All outcomes.';
         }
         return view;
     }
@@ -88,13 +127,14 @@
         const status = state.plot.querySelector('[data-design-plot-status]');
         if (target) target.hidden = true;
         if (values) values.hidden = false;
-        if (status) status.textContent = 'Interactive plot unavailable. Numerical values and availability remain in the matrix and all candidate results.';
+        if (status) status.textContent = 'Interactive plot unavailable. Numerical values and availability remain in the matrix and candidate tables.';
     }
 
     function render(state) {
         const environment = state.overview.environments.find(item => item.key === state.environment.value);
         const metric = state.overview.metrics.find(item => item.key === state.metric.value);
         if (!environment || !metric) return;
+        renderScreening(state, metric);
         const view = renderMatrix(state, metric);
         const version = ++state.version;
         const {specification, xLabel, yLabel, availableCount, requestedCount} = window.DesignCombinedViews.performance(
@@ -103,7 +143,7 @@
         const target = state.plot.querySelector('[data-design-plot-target]');
         if (target) target.setAttribute('aria-label', yLabel + ' versus ' + xLabel + '.');
         state.availability.textContent = availableCount + ' of ' + requestedCount + ' candidates in this plot selection have a value (' +
-            state.overview.candidates.length + ' requested overall). All candidate results retain the full comparison and calculation counts.';
+            state.overview.candidates.length + ' requested overall). The candidate tables retain the full comparison.';
         if (typeof window.DesignPlots?.update !== 'function') {
             fallback(state);
             return;
@@ -126,6 +166,10 @@
         if (!Array.isArray(overview?.candidates) || !overview.environments?.length || !overview.metrics?.length) return;
         const find = hook => root.querySelector('[data-combined-' + hook + ']');
         const state = {overview, version: 0, disposed: false, companionChoices: new Map(),
+            byId: new Map(overview.candidates.map(candidate => [candidate.id, candidate])),
+            screeningRows: Array.from(root.querySelectorAll('[data-combined-screening-row]')),
+            screeningHeading: find('screening-heading'),
+            screeningAvailabilityHeading: find('screening-availability-heading'),
             environment: find('effort-environment'), metric: find('effort-metric'),
             axis: find('effort-axis'), scope: find('view-scope'), panel: find('effort-panel'),
             plot: find('effort-plot'), availability: find('effort-availability'),
@@ -141,7 +185,8 @@
         const view = window.DesignCombinedViews.matrix(overview, {environment: environment.key});
         const usableMetric = item => overview.candidates.some(candidate => candidate.simulated &&
             finite(candidate.metrics[item.key]?.value) && candidate.metrics[item.key].count > 0);
-        const metric = overview.metrics.find(item => /\.(integrated_rmse|rmse)$/.test(item.key) && usableMetric(item)) ||
+        const metric = overview.metrics.find(item => item.key === overview.default_metric_key) ||
+            overview.metrics.find(item => /\.(integrated_rmse|rmse)$/.test(item.key) && usableMetric(item)) ||
             overview.metrics.find(usableMetric) || overview.metrics[0];
         state.environment.value = view.available ? view.environment : environment.key;
         if (state.matrixEnvironment) state.matrixEnvironment.value = view.environment || environment.key;

@@ -103,6 +103,18 @@ def _candidate_metrics(candidate, summary, settings):
     return values
 
 
+def _default_metric_key(metrics, candidates):
+    """Use one initial outcome for the rendered table and interactive views."""
+    usable = [metric for metric in metrics if any(
+        candidate['simulated'] and candidate['metrics'][metric['key']]['value'] is not None
+        and candidate['metrics'][metric['key']]['count'] > 0 for candidate in candidates
+    )]
+    for metric in usable:
+        if metric['key'].endswith(('.integrated_rmse', '.rmse')):
+            return metric['key']
+    return (usable or metrics)[0]['key'] if metrics else None
+
+
 def build_combined_comparison(result):
     """Return JSON-safe candidate data in requested order, including exclusions.
 
@@ -154,5 +166,8 @@ def build_combined_comparison(result):
             status='Simulated' if simulated else 'Not simulated', problems=problems,
             effort=effort, metrics=values, ivivc_fits=fits))
     return dict(environments=environments, metrics=metrics, groups=groups, candidates=candidates,
+                default_metric_key=_default_metric_key(metrics, candidates),
+                studies_per_candidate=(int(result.comparison.metadata['n_simulations'])
+                                       if compared else None),
                 specifications=settings.get('candidate_manifest', {}).get('specifications', []),
                 workload=settings.get('workload'))

@@ -4,8 +4,8 @@
     if (window.DesignCombinedInspection) return;
 
     const states = new WeakMap();
-    const palette = ['#24535c', '#b34f00', '#7550a2'];
-    const maximum = 3;
+    const palette = ['#24535c', '#b34f00', '#7550a2', '#0077b6', '#a13462'];
+    const maximum = 5;
     const finite = value => typeof value === 'number' && Number.isFinite(value);
 
     function roots(container) {
@@ -39,7 +39,7 @@
         const available = new Set(data.filter(trace => trace.meta?.role === 'candidate' && hasPoints(trace))
             .map(trace => trace.meta.candidate_id)).size;
         const reference = data.some(trace => trace.meta?.role === 'reference' && hasPoints(trace));
-        const message = !chosen.selectedIds.length ? 'Choose up to three designs in All candidate designs.' :
+        const message = !chosen.selectedIds.length ? 'Choose up to ' + maximum + ' designs in the comparison table.' :
             available ? available + ' of ' + chosen.selectedIds.length + ' selected designs have a usable curve in this view. Read their calculation counts below.' :
                 reference ? 'No selected recovered curve is available. Only the central generating reference is shown; it is an assumption, not a recovered fit.' :
                     'No estimates are available for the selected designs in this view. Their calculation counts and diagnostics remain available.';
@@ -101,11 +101,9 @@
             if (!element.hidden) element.style.setProperty('--schedule-color', chosen.colors[id]);
         });
         state.root.querySelectorAll('[data-combined-inspection-empty]').forEach(element => { element.hidden = count > 0; });
-        const names = state.candidates.filter(candidate => state.selected.has(candidate.id))
-            .map(candidate => candidate.name + (candidate.simulated ? '' : ' (not simulated)'));
-        const message = count ? count + ' of ' + maximum + ' designs selected: ' + names.join('; ') + '.' +
+        const message = count ? count + ' of ' + maximum + ' designs selected.' +
             (count === maximum ? ' Deselect a design to choose another.' : '') :
-            'No designs selected. Choose up to three in All candidate designs.';
+            'No designs selected. Choose up to ' + maximum + ' in the comparison table.';
         state.statuses.forEach(element => { element.textContent = message; });
         state.clearButtons.forEach(button => { button.disabled = !count; });
         state.charts.forEach(chart => renderChart(state, chart, chosen, version));
@@ -154,9 +152,10 @@
             const choose = event.target.closest?.('[data-combined-inspection-choose]') || event.target;
             if (state.clearButtons.includes(clear)) { state.selected.clear(); render(state); }
             if (state.chooseButtons.includes(choose)) {
-                const table = root.querySelector('[data-combined-all-designs]');
-                if (table) { table.open = true; table.scrollIntoView?.({block: 'start'}); }
-                state.controls.find(control => !control.disabled)?.focus?.();
+                const table = root.querySelector('[data-combined-screening]');
+                table?.scrollIntoView?.({block: 'start'});
+                const target = state.controls.find(control => !control.disabled) || table;
+                target?.focus?.();
             }
         };
         state.chooseButtons.forEach(button => { button.disabled = false; });

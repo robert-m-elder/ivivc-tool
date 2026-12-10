@@ -99,6 +99,14 @@ class CombinedIntegratedComparison(unittest.TestCase):
             'ivivc.prediction.rmse', 'ivivc.prediction.mean_interval_width',
         })
         self.assertEqual(len({row['id'] for row in overview['candidates']}), len(variants))
+        default_key = overview['default_metric_key']
+        self.assertIn(default_key, {metric['key'] for metric in overview['metrics']})
+        self.assertTrue(default_key.endswith(('.integrated_rmse', '.rmse')))
+        self.assertTrue(any(row['metrics'][default_key]['value'] is not None and
+                            row['metrics'][default_key]['count'] > 0
+                            for row in overview['candidates']))
+        self.assertEqual(overview['studies_per_candidate'], result.comparison.results[
+            next(iter(variants))].ivivc.n_simulations)
         for row in overview['candidates']:
             actual = result.comparison.results[row['name']]
             self.assertTrue(row['simulated'])
@@ -195,6 +203,10 @@ class CombinedIntegratedComparison(unittest.TestCase):
             self.assertGreater(row['metrics'][key]['value'], 0.)
             self.assertGreater(row['metrics'][key]['count'], 0)
         self.assertEqual(row['ivivc_fits'], {'count': 2, 'total': 2})
+        first_usable = next(metric['key'] for metric in overview['metrics']
+                            if row['metrics'][metric['key']]['value'] is not None and
+                            row['metrics'][metric['key']]['count'] > 0)
+        self.assertEqual(overview['default_metric_key'], first_usable)
         json.dumps(overview, allow_nan=False)
 
     def test_unavailable_generated_variants_stay_in_requested_order_with_unknown_effort(self):
@@ -224,6 +236,9 @@ class CombinedIntegratedComparison(unittest.TestCase):
                 self.assertEqual([row['name'] for row in overview['candidates']], list(variants))
                 compared = {} if result.comparison is None else result.comparison.results
                 self.assertEqual(sum(row['simulated'] for row in overview['candidates']), len(compared))
+                if not compared:
+                    self.assertEqual(overview['default_metric_key'], overview['metrics'][0]['key'])
+                    self.assertIsNone(overview['studies_per_candidate'])
                 for row in overview['candidates']:
                     variant = variants[row['name']]
                     for key in ('allocation', 'shared_coordinates', 'replicate_counts',
