@@ -3,6 +3,10 @@
 The study-design interface has a separate Flask entry point and shares the
 repository's Python environment with the IVIVC app. The applications use separate entry points and interfaces with a shared numerical backend.
 
+For a task-selection and workflow guide, see
+[Using Combined study design](combined_study_design.md). The sections below
+describe input interpretation, calculation behavior, and deployment in detail.
+
 ## Appearance
 
 The design page loads `static/css/app-theme.css` before its own `design.css`.
@@ -197,16 +201,17 @@ line numbers in a CSV cell containing embedded newlines.
 
 ### Future variability profiles and empirical scaling
 
-Planning and calibration sampling share compact future-measurement controls:
+The three design tasks share compact future-measurement controls:
 **Variability model**, the individual SD or **CV (fraction)**, and the minimum
 individual SD when CV is selected. Planning also specifies independent replicates
-per time; calibration candidates retain their own replicate allocation. Constant
+per time; calibration and Combined candidates retain their own replicate allocation. Constant
 absolute SD uses the same spread at every response. CV uses
 `SD = max(CV * |expected response|, minimum SD)`; `0.05` means 5%. Absolute SD,
 the minimum SD, and profile SDs use the analyzed response scale. Existing-data CV inputs instead use their original observed responses and do not
-add this future-simulation SD floor. IVIVC direct future-error inputs remain
-absolute SD/SEM; source reuse uses already resolved errors. The future-simulation
-calculation and its existing defaults are unchanged.
+add this future-simulation SD floor. The IVIVC app also offers future CV. It
+evaluates the error in original in vivo response units before transporting it
+to the analyzed scale; absolute SD/SEM and reuse of resolved source errors remain
+separate options.
 
 Future profiles map a time column and an **individual SD** column. Times must
 increase strictly; finite nonnegative SDs follow the shared observation-model
@@ -779,6 +784,33 @@ seed alone does not guarantee identical measurements across different sets.
 
 ### Reading combined results
 
+**Candidate comparison** places measurement effort beside the selected
+assessment outcomes. Every requested expanded candidate appears in entered
+order, including generated variants that could not be simulated. Each
+environment has its own additional-distinct-time and new-measurement counts;
+the app does not add those measurement counts into a common cost.
+
+The overview uses the stored mean integrated RMSE and mean-curve interval width
+for each selected recovery assessment, with each metric's available-study
+count. IVIVC fitting has its own availability count. Selected relationship and
+target outputs show aggregate mean interval width and RMSE with their
+point-calculation or estimate/truth-pair counts. Missing truth leaves error
+unavailable even when a fit and its intervals are usable. Generation failure,
+assessment failure, and unavailable truth do not become zero-valued outcomes.
+
+The optional **Sampling effort and outcomes** plot compares one selected metric
+with new measurements in one explicit environment. Each available candidate is
+a separate marker; changing either selector only changes the display. There is
+no overall ranking, combined score, or automatic best candidate. Candidates
+without a usable count or metric remain in the overview even when they have no
+plot marker. Compare availability and the other environment's effort before
+interpreting a lower error or narrower interval as a preferable design.
+
+The detailed recovery and IVIVC sections retain their curves, distributions,
+coverage, coordinate-level availability, and calculation failures. The overview
+and effort plot provide a common comparison across these outcomes without
+replacing those details.
+
 The schedule table distinguishes retained distinct times, additional distinct
 times, repeated existing times, total distinct times, and new measurements for
 each environment. It does not infer historical sample counts from reported
@@ -1257,6 +1289,7 @@ python -m pip install -r requirements-test.txt
 python -m pytest tests/test_design_*.py
 python -m pytest tests/test_study_design*.py
 node --test tests/test_design_frontend.cjs tests/test_design_data_frontend.cjs tests/test_design_plots.cjs tests/test_design_timeline_figure.cjs tests/test_design_schedule_frontend.cjs tests/test_design_recovery_figure.cjs tests/test_design_recovery_frontend.cjs
+node --test tests/test_design_combined_comparison.cjs
 ```
 
 The frontend checks use Node's built-in test runner and a small DOM fixture;

@@ -18,6 +18,8 @@
         {% if warnings %}<details class="design-notice" open><summary>Calculation notes</summary><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></details>{% endif %}
     </section>
 
+    {% include 'design/_combined_comparison.html' %}
+
     <section class="design-section" aria-labelledby="combined-schedules-heading">
         <h3 id="combined-schedules-heading" tabindex="-1">Candidate schedules</h3>
         {% if schedules %}

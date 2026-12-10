@@ -1,0 +1,24 @@
+<details data-combined-effort-panel>
+    <summary>Sampling effort and outcomes</summary>
+    <div class="design-field-grid">
+        <div class="design-field">
+            <label for="combined-effort-environment">New measurements in</label>
+            <select id="combined-effort-environment" data-combined-effort-environment disabled>
+                {% for environment in comparison_overview.environments %}<option value="{{ environment.key }}">{{ environment.label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="design-field">
+            <label for="combined-effort-metric">Outcome</label>
+            <select id="combined-effort-metric" data-combined-effort-metric disabled>
+                {% for metric in comparison_overview.metrics %}<option value="{{ metric.key }}">{{ metric.label }}</option>{% endfor %}
+            </select>
+        </div>
+    </div>
+    <p class="design-help">Each marker represents an available candidate value. Measurement counts stay separate by environment; they do not represent a common cost or number of animals. Candidates can also differ in their sampling times or the other environment's measurements. Changing the displayed outcome does not run another simulation.</p>
+    <p class="design-help" data-combined-effort-availability role="status" aria-live="polite"></p>
+    <div class="design-interactive-plot" data-design-plot data-combined-effort-plot>
+        <div id="combined-effort-interactive" data-design-plot-target hidden role="img" aria-label="Sampling effort and selected outcome."></div>
+        <div data-design-plot-fallback><p class="design-help">Numerical values and availability are provided in the candidate comparison table.</p></div>
+        <p class="design-help" data-design-plot-status role="status" aria-live="polite"></p>
+    </div>
+</details>

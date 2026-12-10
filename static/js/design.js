@@ -84,7 +84,7 @@
                 ['prediction', 'Targets'], ['failures', 'Details'],
             ],
             combined: [
-                ['summary', 'Summary'], ['schedules', 'Designs'], ['recovery', 'Recovery'],
+                ['summary', 'Summary'], ['comparison', 'Comparison'], ['schedules', 'Designs'], ['recovery', 'Recovery'],
                 ['ivivc', 'IVIVC'], ['sources', 'Expected behavior'], ['assumptions', 'Assumptions'],
             ],
         };
@@ -809,7 +809,8 @@
             // emits its initial selection, retaining the same result colors.
             for (const api of [window.DesignPerformanceInspection,
                     window.DesignRecoveryInspection, window.DesignScheduleInspection,
-                    window.DesignCalibrationOutputs, window.DesignCalibrationRecovery]) {
+                    window.DesignCalibrationOutputs, window.DesignCalibrationRecovery,
+                    window.DesignCombinedComparison]) {
                 try {
                     if (api && typeof api[action] === 'function') api[action](container);
                 } catch (error) { /* Display controls cannot invalidate a successful calculation. */ }

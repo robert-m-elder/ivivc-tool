@@ -481,6 +481,8 @@ references, and explicit candidate schedules entered manually or generated
 using the shared curve-recovery information APIs. Separate priors can be
 updated once from cumulative retained observations before comparing candidates.
 Fitting retained observations directly does not also apply a likelihood update.
+For the user workflow and interpretation of its outputs, see
+[Using Combined study design](../docs/combined_study_design.md).
 
 The Combined frontend requests **additional distinct times** per environment.
 Its schedule adapter adds the retained unique-time count before calling the
@@ -701,6 +703,16 @@ exactly one batch lacks supplied uncertainty, it may assemble numerical copies
 without uncertainty. Its actual datasets are recorded in `candidate.ivivc`,
 and its assessment metadata retains the original batches. This exception does
 not change the independent recovery fit's weighting or availability.
+
+The frontend's candidate overview joins sampling effort and selected outcomes
+by the expanded candidate identity. It retains requested variants that were
+unavailable during generation, although those variants have no simulation
+result. Recovery metrics retain their available-study counts; IVIVC output
+metrics retain their coordinate-level counts. Missing truth does not become
+zero error. An optional effort/outcome plot selects one environment's new
+measurement count and one metric without summing environment costs or combining
+outcomes into a score. These presentation choices reuse the stored results;
+they do not refit, resimulate, or change the numerical summaries.
 
 ### Recovery outputs and evaluation domain
 

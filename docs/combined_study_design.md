@@ -1,0 +1,151 @@
+# Using Combined study design
+
+Combined study design compares proposed in vitro and in vivo measurements under
+supplied assumptions about expected behavior and measurement variability. It
+can assess recovery of either response curve, the fitted IVIVC, and predictions
+for a specified independent target. Each assessment uses the same simulated
+study observations, and its results remain separate.
+
+## Choose an analysis task
+
+| Task | Main use |
+| --- | --- |
+| Study planning | Plan an in vivo response study, including its existing study-size comparisons and endpoint summaries. |
+| Calibration sampling | Compare in vitro and/or in vivo calibration sampling through IVIVC relationships and target predictions. |
+| Combined study design | Compare explicit schedules and replicate choices in either environment, with independent curve recovery and optional IVIVC assessment. |
+
+The three tasks retain their own inputs. Combined adds per-environment timing
+requirements and replicate sweeps to a shared comparison; it does not replace
+the other tasks. Start the design app with `python design_app.py` and open
+`http://127.0.0.1:5001`. See the [frontend reference](design_frontend.md) for
+installation and hosting details.
+
+## Keep the data roles clear
+
+**Expected behavior** supplies the trajectories from which proposed
+measurements are simulated. A separate measured source does not count as
+completed observations. In vivo expected behavior can also come from an IVIVC
+prediction or an in vitro curve with empirical time-scale ratios. The ratio
+convention is **in vivo / in vitro**: a ratio below one represents a faster
+in vivo process under that scaling assumption.
+
+**Retained observations** are measurements already completed in the environment
+being studied. Their responses and supplied SD/SEM stay fixed across candidates.
+For each environment, select a new study, additions to retained observations,
+or retained observations only. A fixed environment may omit an expected-behavior
+reference; calculations requiring its assumed truth are then unavailable.
+
+An **independent assessment target** supplies in vitro data for the prediction
+whose performance you want to assess. It stays the same across candidates. It
+is separate from any target used to generate an in vivo reference and from the
+calibration observations simulated for each candidate.
+
+## Set up a comparison
+
+1. **Select the assessments.** Choose curve recovery in either environment,
+   IVIVC assessment, or both. Approach 2 can use different in vitro and in vivo
+   models. The source model, generation/recovery model, and assessed IVIVC model
+   have different roles and are selected independently.
+2. **Supply data and expected behavior.** Check the mapped columns, uncertainty
+   interpretation, and response scale. Measured sources and their retained data
+   use the same fixed preprocessing constants. For an IVIVC-derived or scaled
+   in vivo reference, retained responses and SD/SEM must already use the
+   analyzed reference scale. Specify a supported reference range; extrapolation
+   is an explicit assumption where the selected source method permits it.
+3. **Decide whether to update a separate reference.** An optional update
+   reweights complete reference trajectories using retained observations and
+   their precision. Those observations must be independent of the prior source.
+   Fitting retained observations directly uses them once and does not also
+   apply this update.
+4. **Specify future variability.** Choose individual SD, CV, or an individual-SD
+   time profile in each varied environment. CV is a fraction: `0.1` means 10%.
+   Future SD is `max(CV * abs(expected response), minimum SD)` on the analyzed
+   response scale. Replicate counts describe independent units. Historical SEM
+   is never divided by the future count; any assumption used for missing
+   historical precision must be selected explicitly.
+5. **Define named candidate rows.** Enter times manually or request a generated
+   schedule independently in each environment. The generated count is
+   **additional distinct times**, including mandatory new times. Retained times
+   do not consume that count. Manual sampling at an existing time adds new
+   measurements without adding a distinct time.
+6. **Choose replicate alternatives.** Enter one count or a list in each varied
+   environment. Pair lists in order, or explicitly request all combinations
+   within that row. A single count stays fixed across the other list. For
+   example, `2, 4` and `3, 6` give two paired allocations or four combinations.
+   Different named schedule rows are never combined automatically.
+7. **Preview generated times, then calculate.** Check the proposed allocations,
+   timing diagnostics, and measurement totals. A generated sweep variant can
+   be added as an editable copy while preserving the sweep. Calculation uses
+   the current active inputs; later edits mark the displayed comparison out
+   of date until recalculated.
+
+There are at most six named rows, six replicate choices per environment, and
+24 expanded candidates. Counts range from 1 to 100. Workload limits also apply
+to the expanded comparison and give an input error if exceeded.
+
+Manual schedules keep their times across replicate choices. Generated times
+can change with replication, especially when existing observations already
+supply information. To isolate the effect of replicate count at unchanged
+times, use a manual schedule or an editable copy of a generated variant.
+
+## Sampling opportunities and timing requirements
+
+Each environment has its own opportunity grid, required times, exclusions, and
+optional timing windows or latest-before requirements. Generated schedules use
+these constraints. Manual schedules use them only when the corresponding
+constraint option is selected; timing inspection does not move entered times.
+An unmet manual timing requirement does not prevent its assessments.
+
+Milestone timing uses each reference trajectory's own response at the chosen
+baseline. That baseline does not add a measurement automatically. Unresolved
+milestones remain unavailable. With retained observations, timing requirements
+currently require future-only additions; gap filling is available without timing
+requirements. Generation is a curve-recovery heuristic, not a guarantee of
+global optimality or improved IVIVC performance. See
+[generation and timing details](design_frontend.md#generated-schedules-and-environment-specific-timing).
+
+## Read the results
+
+Compare measurement effort with each selected outcome and its availability.
+There is no overall score or automatic preferred candidate. Additional times,
+repeated retained times, new measurements, and historical observations have
+separate counts; unknown historical replicate totals are not inferred.
+
+Start with **Candidate comparison**, which keeps every requested candidate in
+entered order. It places each environment's effort beside recovery error and
+interval width, IVIVC fit availability, and the selected relationship/target
+metrics. Generated candidates that could not be simulated remain visible.
+The **Sampling effort and outcomes** plot lets you select one environment's
+new-measurement count and one outcome metric. Changing these selectors only
+changes the display. Counts from the two environments are not added into a
+common cost; candidates without a usable metric remain in the table even if
+they have no plot marker.
+
+| Result | Interpretation |
+| --- | --- |
+| Recovery error | Difference between each recovered curve and that simulated study's generating trajectory, over the selected evaluation domain. |
+| Recovery interval width | Approximate uncertainty in the fitted mean curve from parameter covariance; excludes future-observation scatter. |
+| IVIVC relationship or target interval width | Precision of that selected output under the supported propagation method. |
+| Variation across simulated studies | Variation arising from the reference draws and simulated measurements under the supplied assumptions. |
+| Error or coverage without assumed truth | Unavailable; a narrow interval alone cannot establish accuracy. |
+
+Metric summaries use available calculations. Read their counts alongside the
+values: a smaller error based on a few successful calculations may not be
+preferable to a slightly larger error with reliable availability. Recovery
+availability uses requested studies as its denominator. IVIVC summaries also
+identify coordinate-level counts. Coverage over all known truth counts an
+unavailable interval as not covering; conditional coverage uses available
+interval/truth pairs. These are pointwise coverage summaries.
+
+If generation fails in either required environment, the complete candidate is
+not simulated and its diagnostics remain visible. An assessment failure within
+a simulated study does not discard a usable outcome in another environment or
+assessment. Missing values do not mean zero error. A search limit does not prove
+that a feasible schedule is impossible.
+
+The plots and tables describe performance conditional on the selected data,
+models, reference sources, variability, and constraints. They do not establish
+the credibility or transferability of an individual IVIVC. The app currently
+keeps the working comparison in the browser page; refreshing clears it, and
+design-report generation remains unavailable. For full output definitions and
+source provenance, see [reading Combined results](design_frontend.md#reading-combined-results).

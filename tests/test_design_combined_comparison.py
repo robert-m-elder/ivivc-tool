@@ -1,0 +1,172 @@
+"""Integrated comparisons retain actual effort, metric denominators, and failures."""
+
+from copy import copy, deepcopy
+import json
+from pathlib import Path
+import unittest
+
+import numpy as np
+
+from utilities.design_combined_comparison import build_combined_comparison
+from utilities.design_combined_results import present_combined_result
+from test_design_combined import CANDIDATE, RenderedResult, course, ivivc_form, run
+from test_design_combined_generation import generated_form, timing_window
+
+try:
+    from jinja2 import Environment, FileSystemLoader, StrictUndefined
+except ImportError:
+    Environment = None
+
+
+class CombinedIntegratedComparison(unittest.TestCase):
+    def assert_metric(self, metric, value, count, total):
+        self.assertAlmostEqual(metric['value'], float(value))
+        self.assertEqual((metric['count'], metric['total']), (count, total))
+
+    def test_swept_effort_and_outcomes_preserve_identity_and_study_or_point_denominators(self):
+        result = run(ivivc_form(
+            combined_in_vivo_mode='additions',
+            combined_candidate_0_in_vivo_times='2,6,8',
+            combined_candidate_0_in_vivo_replicates='1,4',
+            combined_in_vitro_source='file', combined_in_vitro_model='exponential_normalized',
+            combined_assess_target='on',
+        ), existing_in_vivo=course(time=(0., 2.)), existing_in_vitro=course(rate=.2),
+            in_vivo_source=course(), in_vitro_source=course(rate=.2),
+            prediction=course(time=(1., 3.), rate=.2, precision=False))
+        context = present_combined_result(result)
+        overview = context['comparison_overview']
+        variants = result.settings['candidate_manifest']['variants']
+        self.assertEqual([row['name'] for row in overview['candidates']], list(variants))
+        self.assertEqual({row['key'] for row in overview['environments']}, {'in_vitro', 'in_vivo'})
+        self.assertEqual({metric['key'] for metric in overview['metrics']}, {
+            'recovery.in_vivo.integrated_rmse', 'recovery.in_vivo.mean_curve_interval_width',
+            'ivivc.relationship.rmse', 'ivivc.relationship.mean_interval_width',
+            'ivivc.prediction.rmse', 'ivivc.prediction.mean_interval_width',
+        })
+        self.assertEqual(len({row['id'] for row in overview['candidates']}), len(variants))
+        for row in overview['candidates']:
+            actual = result.comparison.results[row['name']]
+            self.assertTrue(row['simulated'])
+            count = variants[row['name']]['replicate_counts']['in_vivo']
+            effort = row['effort']['in_vivo']
+            self.assertEqual((effort['measurements'], effort['additional'], effort['repeated'],
+                              effort['total']), (3 * count, 2, 1, 4))
+            self.assertEqual(row['effort']['in_vitro']['measurements'], 0)
+            recovery = actual.recovery['in_vivo']
+            for key in ('integrated_rmse', 'mean_curve_interval_width'):
+                finite = getattr(recovery, key)
+                finite = finite[np.isfinite(finite)]
+                self.assert_metric(row['metrics']['recovery.in_vivo.' + key],
+                                   np.mean(finite), len(finite), recovery.n_trials)
+            self.assertEqual(row['ivivc_fits'], {'count': 2, 'total': 2})
+            for output in ('relationship', 'prediction'):
+                errors, widths = [], []
+                for trial, assessment in enumerate(actual.ivivc.assessments):
+                    evaluation = getattr(assessment, output)
+                    truth = actual.ivivc.truth[output][trial]
+                    valid = evaluation.point_available & np.isfinite(truth)
+                    errors.extend(evaluation.estimate[valid] - truth[valid])
+                    valid_width = evaluation.interval_available & np.isfinite(evaluation.interval_width)
+                    widths.extend(evaluation.interval_width[valid_width])
+                total = actual.ivivc.n_simulations * len(actual.ivivc.truth[output][0])
+                self.assert_metric(row['metrics']['ivivc.' + output + '.rmse'],
+                                   np.sqrt(np.mean(np.square(errors))), len(errors), total)
+                self.assert_metric(row['metrics']['ivivc.' + output + '.mean_interval_width'],
+                                   np.mean(widths), len(widths), total)
+
+        # Unequal point availability must use the existing pooled statistic,
+        # rather than averaging separately calculated pointwise summaries.
+        partial = copy(result)
+        partial.comparison = copy(result.comparison)
+        partial.comparison.summaries = deepcopy(result.comparison.summaries)
+        name = next(iter(variants))
+        summary = partial.comparison.summaries[name]['ivivc']['relationship']
+        summary.update(rmse=float(np.sqrt(7.)), error_counts=np.array([1, 2]),
+                       pointwise_rmse=np.array([1., np.sqrt(10.)]),
+                       mean_interval_width=13. / 3., width_counts=np.array([2, 1]),
+                       pointwise_mean_interval_width=np.array([2., 9.]))
+        row = next(item for item in build_combined_comparison(partial)['candidates'] if item['name'] == name)
+        self.assert_metric(row['metrics']['ivivc.relationship.rmse'], np.sqrt(7.), 3, 4)
+        self.assert_metric(row['metrics']['ivivc.relationship.mean_interval_width'], 13. / 3., 3, 4)
+        json.dumps(overview, allow_nan=False)
+
+        if Environment is not None:
+            environment = Environment(
+                loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
+                autoescape=True, undefined=StrictUndefined)
+            page = environment.get_template('design/_combined_results.html').render(**context)
+            rendered = RenderedResult()
+            rendered.feed(page)
+            self.assertFalse(any(tag == 'tag-marker' for tag, _ in rendered.elements))
+            self.assertIn('Candidate &lt;tag-marker&gt;', page)
+            identifiers = [attrs['id'] for _, attrs in rendered.elements if 'id' in attrs]
+            self.assertEqual(len(identifiers), len(set(identifiers)))
+
+    def test_fixed_history_keeps_available_precision_without_inventing_error_truth(self):
+        result = run(ivivc_form(
+            combined_in_vivo_mode='fixed', combined_in_vivo_source='none',
+        ), existing_in_vitro=course(rate=.2), existing_in_vivo=course())
+        overview = build_combined_comparison(result)
+        row, = overview['candidates']
+        self.assertEqual(row['name'], CANDIDATE)
+        self.assertTrue(row['simulated'])
+        for side in ('in_vitro', 'in_vivo'):
+            self.assertEqual(row['effort'][side]['measurements'], 0)
+            self.assertEqual(row['effort'][side]['total'], 5)
+        for key in ('recovery.in_vivo.integrated_rmse', 'ivivc.relationship.rmse'):
+            self.assertIsNone(row['metrics'][key]['value'])
+            self.assertEqual(row['metrics'][key]['count'], 0)
+        for key in ('recovery.in_vivo.mean_curve_interval_width',
+                    'ivivc.relationship.mean_interval_width'):
+            self.assertGreater(row['metrics'][key]['value'], 0.)
+            self.assertGreater(row['metrics'][key]['count'], 0)
+        self.assertEqual(row['ivivc_fits'], {'count': 2, 'total': 2})
+        json.dumps(overview, allow_nan=False)
+
+    def test_unavailable_generated_variants_stay_in_requested_order_with_unknown_effort(self):
+        values = generated_form(
+            combined_candidate_0_in_vivo_number_of_times='1',
+            combined_candidate_0_in_vivo_replicates='1,3',
+            combined_candidate_1_name='Feasible specification',
+            combined_candidate_1_in_vivo_kind='generated',
+            combined_candidate_1_in_vivo_number_of_times='3',
+            combined_candidate_1_in_vivo_replicates='1,3', **timing_window())
+        all_failed = {key: value for key, value in values.items()
+                      if not key.startswith('combined_candidate_1_')}
+        for settings in (values, all_failed):
+            with self.subTest(specifications=1 if settings is all_failed else 2):
+                result = run(settings, in_vivo_source=course())
+                overview = build_combined_comparison(result)
+                variants = result.settings['candidate_manifest']['variants']
+                self.assertEqual([row['name'] for row in overview['candidates']], list(variants))
+                compared = {} if result.comparison is None else result.comparison.results
+                self.assertEqual(sum(row['simulated'] for row in overview['candidates']), len(compared))
+                for row in overview['candidates']:
+                    if row['name'] in compared:
+                        self.assertIsNotNone(row['effort']['in_vivo'])
+                        continue
+                    self.assertFalse(row['simulated'])
+                    self.assertIsNone(row['effort']['in_vivo'])
+                    self.assertTrue(any(problem['status'] == 'infeasible' for problem in row['problems']))
+                    for metric in row['metrics'].values():
+                        self.assertIsNone(metric['value'])
+                        self.assertEqual(metric['count'], 0)
+                json.dumps(overview, allow_nan=False)
+
+    def test_ivivc_failure_does_not_hide_available_recovery_metrics(self):
+        result = run(ivivc_form(combined_ivivc_in_vivo_model='double_exponential'),
+                     in_vivo_source=course(), existing_in_vitro=course(rate=.2))
+        row, = build_combined_comparison(result)['candidates']
+        self.assertTrue(row['simulated'])
+        self.assertEqual(row['ivivc_fits'], {'count': 0, 'total': 2})
+        self.assertEqual(row['effort']['in_vivo']['measurements'], 9)
+        for key in ('recovery.in_vivo.integrated_rmse', 'recovery.in_vivo.mean_curve_interval_width'):
+            self.assertIsNotNone(row['metrics'][key]['value'])
+            self.assertEqual((row['metrics'][key]['count'], row['metrics'][key]['total']), (2, 2))
+        for key in ('ivivc.relationship.rmse', 'ivivc.relationship.mean_interval_width'):
+            self.assertIsNone(row['metrics'][key]['value'])
+            self.assertEqual((row['metrics'][key]['count'], row['metrics'][key]['total']), (0, 4))
+
+
+if __name__ == '__main__':
+    unittest.main()

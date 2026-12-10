@@ -10,6 +10,7 @@ from .design_calibration_results import (
     SIDE_LABELS, _existing_rows, _observation_description, _output_result, _source_previews,
 )
 from .design_candidate_results import _times_text
+from .design_combined_comparison import build_combined_comparison
 from .design_planning_results import _number, _plot, _timing_flag, _timing_presentation
 from .design_plotly import make_figure
 
@@ -391,6 +392,7 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
     labels = {SIDE_LABELS[side] for side in settings['active_sides']}
     return dict(settings_rows=setting_rows, schedules=schedules,
                 has_comparison=bool(compared), schedule_sections=_schedule_sections(result),
+                comparison_overview=build_combined_comparison(result),
                 candidate_specifications=_candidate_specifications(result),
                 recovery_sections=_recovery_sections(result),
                 assess_ivivc=settings['assess_ivivc'], ivivc_fit_rows=fit_rows, output_sections=outputs,

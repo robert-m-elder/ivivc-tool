@@ -66,6 +66,45 @@ It writes calibration and prediction inputs, fitted parameters, method-specific
 outputs and a numerical summary. These checks demonstrate software behavior;
 they do not establish interval coverage or the credibility of a particular IVIVC.
 
+## Combined study design
+
+Run the Combined request, simulation, generation, and presentation checks with
+the application dependencies installed:
+
+```bash
+python -m pytest -q \
+  tests/test_combined_study_request.py \
+  tests/test_combined_design_simulation.py \
+  tests/test_design_combined*.py
+
+node --test \
+  tests/test_design_frontend.cjs \
+  tests/test_design_combined_comparison.cjs
+```
+
+The numerical checks cover shared observations across selected assessments,
+unchanged historical precision, additional-time counts, source/update semantics,
+generation constraints, and replicate expansion. Presentation checks retain
+candidate identity, unavailable outcomes, and the correct metric denominators.
+The JavaScript tests check submitted state, request freshness, explicit
+combinations, copying the intended generated variant, and the selected
+effort/outcome plot data. They do not establish visual alignment or live-browser
+behavior.
+
+For a change to the shared routes or controls, include the planning and
+calibration route tests:
+
+```bash
+python -m pytest -q \
+  tests/test_design_planning_routes.py \
+  tests/test_design_calibration_routes.py
+```
+
+HTTP tests may skip when Flask or another required app dependency is absent.
+Inspect the test summary before treating a partial-runtime run as request-level
+verification. Use the full suite for broader release checks; do not add separate
+tests that freeze explanatory wording or incidental panel placement.
+
 ## Coverage and runtime
 
 Numerical and structured-report tests cover model/method combinations. The
