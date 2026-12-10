@@ -22,15 +22,17 @@
 
     <section class="design-section" aria-labelledby="combined-schedules-heading">
         <h3 id="combined-schedules-heading" tabindex="-1">Candidate schedules</h3>
+        <p class="design-help">Schedule details follow the inspection selection above.</p>
+        <p class="design-help" data-combined-inspection-empty hidden>Choose a design to inspect its schedules and timing details.</p>
         {% if schedules %}
         <div class="design-preview-table"><table>
             <caption>Sampling counts for each candidate and environment</caption>
             <thead><tr><th scope="col">Candidate</th><th scope="col">Environment</th><th scope="col">Additional measurement times</th><th scope="col">Replicates at each</th><th scope="col">Existing distinct times</th><th scope="col">Additional distinct times</th><th scope="col">Repeated existing times</th><th scope="col">Total distinct times</th><th scope="col">New measurements</th></tr></thead>
-            <tbody>{% for row in schedules %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.side }}</td><td>{{ row.times }}</td><td>{{ row.replicates }}</td><td>{{ row.existing }}</td><td>{{ row.additional }}</td><td>{{ row.repeated }}</td><td>{{ row.total }}</td><td>{{ row.measurements }}</td></tr>{% endfor %}</tbody>
+            <tbody>{% for row in schedules %}<tr data-combined-inspection-candidate="{{ row.candidate_id }}"><th scope="row"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</th><td>{{ row.side }}</td><td>{{ row.times }}</td><td>{{ row.replicates }}</td><td>{{ row.existing }}</td><td>{{ row.additional }}</td><td>{{ row.repeated }}</td><td>{{ row.total }}</td><td>{{ row.measurements }}</td></tr>{% endfor %}</tbody>
         </table></div>
         <p class="design-help">Sampling again at a retained time adds independent measurements without adding a distinct time. New replicate counts do not change historical values or reduce their SEM. Reference-source rows are not counted as retained observations unless explicitly selected for that role.</p>
         <details><summary>Future variability and observation availability</summary>
-            {% for row in schedules %}<h4>{{ row.name }} · {{ row.side }}</h4><p>{{ row.variability }}</p>{{ failures(row.failures) }}{% endfor %}
+            {% for row in schedules %}<div data-combined-inspection-candidate="{{ row.candidate_id }}"><h4><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }} · {{ row.side }}</h4><p>{{ row.variability }}</p>{{ failures(row.failures) }}</div>{% endfor %}
             <p class="design-help">Future SD and its minimum use the analyzed response scale. CV is a fraction of absolute response. A failed addition remains an unavailable study; it is not replaced with a fit using only historical observations.</p>
         </details>
         {% endif %}
@@ -39,45 +41,55 @@
 
     <section class="design-section" aria-labelledby="combined-recovery-heading">
         <h3 id="combined-recovery-heading" tabindex="-1">Independent curve recovery</h3>
+        <p class="design-help">Recovery curves and numerical details follow the inspection selection above.</p>
+        <p class="design-help" data-combined-inspection-empty hidden>Choose a design to inspect its recovered curves and calculation availability.</p>
         {% if not has_comparison %}<p>No candidate was simulated.</p>{% elif not recovery_sections %}<p>Independent curve recovery was not selected.</p>{% endif %}
         {% for section in recovery_sections %}
         <h4>{{ section.label }} · {{ section.model }}</h4>
-        {{ interactive_chart(section.figure, section.plot, section.title, section.x_label, section.y_label, section.identifier) }}
+        <div data-combined-inspection-chart="{{ section.identifier }}">
+            {{ interactive_chart(section.figure, section.plot, section.title, section.x_label, section.y_label, section.identifier) }}
+            <p class="design-help" data-combined-inspection-chart-status role="status" aria-live="polite"></p>
+        </div>
         <p class="design-help">Candidate curves are pointwise medians across complete available recovered curves. The central generating reference provides context; each study's numerical error is calculated against its own generating trajectory.</p>
         <div class="design-preview-table"><table>
             <caption>{{ section.label }} recovery: every requested study remains in the availability counts</caption>
             <thead><tr><th scope="col">Candidate</th><th scope="col">Fits / studies</th><th scope="col">Curves / studies</th><th scope="col">Intervals / studies</th><th scope="col">Truth / studies</th><th scope="col">Mean integrated RMSE</th><th scope="col">Mean normalized RMSE</th><th scope="col">Mean maximum error</th><th scope="col">Mean curve-interval width</th></tr></thead>
-            <tbody>{% for row in section.rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.fits }} / {{ row.total }}</td><td>{{ row.curves }} / {{ row.total }}</td><td>{{ row.intervals }} / {{ row.total }}</td><td>{{ row.truth }} / {{ row.total }}</td>{% for key in ['integrated_rmse', 'normalized_integrated_rmse', 'maximum_absolute_error', 'mean_curve_interval_width'] %}<td>{{ row.metrics[key].mean }} (n={{ row.metrics[key].count }})</td>{% endfor %}</tr>{% endfor %}</tbody>
+            <tbody>{% for row in section.rows %}<tr data-combined-inspection-candidate="{{ row.candidate_id }}"><th scope="row"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</th><td>{{ row.fits }} / {{ row.total }}</td><td>{{ row.curves }} / {{ row.total }}</td><td>{{ row.intervals }} / {{ row.total }}</td><td>{{ row.truth }} / {{ row.total }}</td>{% for key in ['integrated_rmse', 'normalized_integrated_rmse', 'maximum_absolute_error', 'mean_curve_interval_width'] %}<td>{{ row.metrics[key].mean }} (n={{ row.metrics[key].count }})</td>{% endfor %}</tr>{% endfor %}</tbody>
         </table></div>
         <p class="design-help">Metric summaries use available calculations; read their counts alongside the estimates. A dash means unavailable. Interval widths describe approximate {{ section.confidence_level }}% fitted mean-curve intervals from parameter covariance and exclude future-observation scatter. Recovery errors describe variation across the simulated studies under the supplied assumptions.</p>
         <details><summary>{{ section.label }} metric distributions and calculation details</summary>
-            {% for row in section.rows %}<h4>{{ row.name }}</h4>
+            {% for row in section.rows %}<div data-combined-inspection-candidate="{{ row.candidate_id }}"><h4><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</h4>
             <div class="design-preview-table"><table>
                 <thead><tr><th scope="col">Metric</th><th scope="col">Available / studies</th><th scope="col">Mean</th><th scope="col">Median</th><th scope="col">90th percentile</th><th scope="col">95th percentile</th></tr></thead>
                 <tbody>{% for metric in row.metrics.values() %}<tr><th scope="row">{{ metric.label }}</th><td>{{ metric.count }} / {{ row.total }}</td><td>{{ metric.mean }}</td><td>{{ metric.median }}</td><td>{{ metric.p90 }}</td><td>{{ metric.p95 }}</td></tr>{% endfor %}</tbody>
-            </table></div>{{ failures(row.failures) }}{% endfor %}
+            </table></div>{{ failures(row.failures) }}</div>{% endfor %}
         </details>
         {% endfor %}
     </section>
 
     <section class="design-section" aria-labelledby="combined-ivivc-heading">
         <h3 id="combined-ivivc-heading" tabindex="-1">IVIVC assessment</h3>
+        <p class="design-help">IVIVC outcomes and numerical details follow the inspection selection above.</p>
+        <p class="design-help" data-combined-inspection-empty hidden>Choose a design to inspect its IVIVC outcomes and calculation availability.</p>
         {% if not assess_ivivc %}<p>IVIVC assessment was not selected.</p>{% elif not has_comparison %}<p>No candidate was simulated.</p>{% else %}
         <div class="design-preview-table"><table>
             <caption>IVIVC fitting availability</caption>
             <thead><tr><th scope="col">Candidate</th><th scope="col">Available fits / requested studies</th></tr></thead>
-            <tbody>{% for row in ivivc_fit_rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.fits }} / {{ row.total }}</td></tr>{% endfor %}</tbody>
+            <tbody>{% for row in ivivc_fit_rows %}<tr data-combined-inspection-candidate="{{ row.candidate_id }}"><th scope="row"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</th><td>{{ row.fits }} / {{ row.total }}</td></tr>{% endfor %}</tbody>
         </table></div>
         {% for output in output_sections %}<h4>{{ output.title }}</h4>
         <p class="design-help">Output: {{ output.quantity_label }}. Evaluation coordinate: {{ output.coordinate_label }}.</p>
-        {{ interactive_chart(output.figure, output.plot, output.title, output.x_label, output.y_label, output.identifier) }}
+        <div data-combined-inspection-chart="{{ output.identifier }}">
+            {{ interactive_chart(output.figure, output.plot, output.title, output.x_label, output.y_label, output.identifier) }}
+            <p class="design-help" data-combined-inspection-chart-status role="status" aria-live="polite"></p>
+        </div>
         <p class="design-help">The plot shows pointwise medians across available simulated studies. Available counts can differ by coordinate. These curves summarize across-study variation; fitted uncertainty intervals are evaluated separately below.</p>
         <div class="design-preview-table"><table>
             <caption>{{ output.title }}: precision, error, and availability</caption>
             <thead><tr><th scope="col">Candidate</th><th scope="col">All estimates available</th><th scope="col">All intervals available</th><th scope="col">Mean interval width</th><th scope="col">RMSE</th><th scope="col">Coverage over all known truth</th><th scope="col">Coverage among available intervals</th></tr></thead>
-            <tbody>{% for row in output.candidates %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.complete_point_rate }}</td><td>{{ row.complete_interval_rate }}</td><td>{{ row.width }} ({{ row.width_count }} point calculations)</td><td>{{ row.rmse }} ({{ row.error_count }} estimate/truth pairs)</td><td>{{ row.coverage }} ({{ row.truth_count }} truth points)</td><td>{{ row.conditional_coverage }} ({{ row.interval_truth_count }} interval/truth pairs)</td></tr>{% endfor %}</tbody>
+            <tbody>{% for row in output.candidates %}<tr data-combined-inspection-candidate="{{ row.candidate_id }}"><th scope="row"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</th><td>{{ row.complete_point_rate }}</td><td>{{ row.complete_interval_rate }}</td><td>{{ row.width }} ({{ row.width_count }} point calculations)</td><td>{{ row.rmse }} ({{ row.error_count }} estimate/truth pairs)</td><td>{{ row.coverage }} ({{ row.truth_count }} truth points)</td><td>{{ row.conditional_coverage }} ({{ row.interval_truth_count }} interval/truth pairs)</td></tr>{% endfor %}</tbody>
         </table></div>
-        {% for row in output.candidates %}<details><summary>{{ row.name }} · pointwise values and availability</summary>
+        {% for row in output.candidates %}<details data-combined-inspection-candidate="{{ row.candidate_id }}"><summary><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }} · pointwise values and availability</summary>
             <div class="design-preview-table"><table>
                 <caption>{{ row.quantity_label }}; {{ row.n_simulations }} requested studies</caption>
                 <thead><tr><th scope="col">{{ row.coordinate_label }}</th><th scope="col">Available estimates</th><th scope="col">Available intervals</th><th scope="col">Mean width / count</th><th scope="col">RMSE / count</th><th scope="col">Coverage / truth count</th><th scope="col">Conditional coverage / interval-truth count</th>{% if row.empirical %}<th scope="col">Empirical estimate median / range</th><th scope="col">Empirical error median / range</th>{% endif %}</tr></thead>
@@ -89,7 +101,7 @@
         {% endfor %}
         <p class="design-help">Availability includes every requested study. Errors require both estimates and assumed truth. Coverage over all known truth treats an unavailable interval as not covering; conditional coverage uses available interval/truth pairs. These are pointwise summaries, not simultaneous whole-curve coverage. Independent target inputs remain the same for every candidate.</p>
         {% if is_approach1 %}<p class="design-help">Approach 1 uses response variability to simulate measurements. Its time-mapping fit remains unweighted by supplied response SD/SEM; mapping-fit intervals and variation across studies describe different quantities.</p>{% endif %}
-        <details><summary>IVIVC calculation details</summary>{% for row in ivivc_fit_rows %}<h4>{{ row.name }}</h4>{{ failures(row.failures) }}{% endfor %}</details>
+        <details><summary>IVIVC calculation details</summary>{% for row in ivivc_fit_rows %}<div data-combined-inspection-candidate="{{ row.candidate_id }}"><h4><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</h4>{{ failures(row.failures) }}</div>{% endfor %}</details>
         {% endif %}
     </section>
 

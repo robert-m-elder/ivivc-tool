@@ -12,11 +12,18 @@
     </div>
     {% include 'design/_combined_matrix.html' %}
     {% include 'design/_combined_comparison_plot.html' %}
+    <p id="combined-inspection-help" class="design-help">Select up to three designs in the table to inspect their schedules, recovery curves, and IVIVC details below. The matrix, performance plot, and full table retain the complete comparison. Selecting designs does not run another calculation.</p>
+    <div class="design-combined-inspection-controls">
+        <p class="design-help" data-combined-inspection-status role="status" aria-live="polite">All candidate details are shown until inspection controls are available.</p>
+        <button type="button" data-combined-inspection-choose disabled>Choose designs to inspect</button>
+        <button type="button" data-combined-inspection-clear disabled>Clear selection</button>
+    </div>
     <details class="design-combined-all-designs" data-combined-all-designs{% if comparison_overview.candidates|length <= 12 %} open{% endif %}>
     <summary>All candidate designs ({{ comparison_overview.candidates|length }})</summary>
     <div class="design-preview-table"><table>
         <caption>Sampling effort and separate assessment outcomes</caption>
         <thead><tr>
+            <th scope="col">Inspect</th>
             <th scope="col">Candidate</th>
             {% for environment in comparison_overview.environments %}<th scope="col">{{ environment.label }} sampling</th>{% endfor %}
             {% if assess_ivivc %}<th scope="col">IVIVC fits / studies</th>{% endif %}
@@ -25,6 +32,10 @@
             {% endfor %}
         </tr></thead>
         <tbody>{% for candidate in comparison_overview.candidates %}<tr>
+            <td><label class="design-schedule-checkbox" for="combined-inspect-{{ candidate.id }}">
+                <input id="combined-inspect-{{ candidate.id }}" type="checkbox" data-combined-inspection-select="{{ candidate.id }}" aria-label="Inspect {{ candidate.name }}" aria-describedby="combined-inspection-help" disabled>
+                <span class="design-schedule-swatch" data-combined-inspection-swatch="{{ candidate.id }}" aria-hidden="true" hidden></span>
+            </label></td>
             <th scope="row">{{ candidate.name }}<p class="design-help">{{ candidate.status }}</p>
                 {% if candidate.problems %}<ul>{% for problem in candidate.problems %}<li>{{ problem.side }}: {{ problem.message or problem.status }}</li>{% endfor %}</ul>{% endif %}
             </th>

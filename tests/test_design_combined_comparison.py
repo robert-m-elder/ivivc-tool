@@ -23,6 +23,59 @@ class CombinedIntegratedComparison(unittest.TestCase):
         self.assertAlmostEqual(metric['value'], float(value))
         self.assertEqual((metric['count'], metric['total']), (count, total))
 
+    def assert_inspection_identity(self, result, context):
+        identifiers = {row['name']: row['id'] for row in context['comparison_overview']['candidates']}
+        records = context['schedules'] + context['schedule_sections'] + context['ivivc_fit_rows']
+        records += [row for section in context['recovery_sections'] for row in section['rows']]
+        records += [row for section in context['output_sections'] for row in section['candidates']]
+        for row in records:
+            self.assertEqual(row['candidate_id'], identifiers[row['name']])
+        compared = {} if result.comparison is None else result.comparison.results
+        for section in context['recovery_sections']:
+            traces = [] if section['figure'] is None else section['figure']['data']
+            reference = result.references.get(section['side'])
+            references = [trace for trace in traces if trace['meta']['role'] == 'reference']
+            self.assertEqual(len(references), int(reference is not None))
+            if references:
+                self.assertNotIn('candidate_id', references[0]['meta'])
+                np.testing.assert_array_equal(references[0]['x'], reference.time_grid)
+                np.testing.assert_array_equal(references[0]['y'], reference.central_curve)
+            actual = {trace['meta']['candidate_id']: trace for trace in traces
+                      if trace['meta']['role'] == 'candidate'}
+            expected = {identifiers[name]: candidate.recovery[section['side']]
+                        for name, candidate in compared.items()
+                        if candidate.recovery[section['side']].curve_available.any()}
+            self.assertEqual(set(actual), set(expected))
+            for identifier, recovery in expected.items():
+                np.testing.assert_array_equal(actual[identifier]['x'], recovery.evaluation_times)
+                np.testing.assert_array_equal(actual[identifier]['y'],
+                    np.median(recovery.fitted_curves[recovery.curve_available], axis=0))
+        for section in context['output_sections']:
+            traces = [] if section['figure'] is None else section['figure']['data']
+            actual = {trace['meta']['candidate_id']: trace for trace in traces}
+            expected = {}
+            for name, candidate in compared.items():
+                summary = result.comparison.summaries[name]['ivivc'].get(section['key'])
+                if summary is None:
+                    continue
+                values = [[] for _ in summary['coordinate']]
+                for assessment in candidate.ivivc.assessments:
+                    output = getattr(assessment, section['key'])
+                    if output is not None:
+                        for index, estimate in enumerate(output.estimate):
+                            if output.point_available[index] and np.isfinite(estimate):
+                                values[index].append(estimate)
+                if not any(values):
+                    continue
+                expected[identifiers[name]] = [float(np.median(column)) if column else None
+                                              for column in values]
+                trace = actual[identifiers[name]]
+                self.assertEqual(trace['meta']['role'], 'candidate')
+                self.assertEqual(trace['y'], expected[identifiers[name]])
+                self.assertEqual(trace['x'], [float(coordinate) if column else None
+                    for coordinate, column in zip(summary['coordinate'], values)])
+            self.assertEqual(set(actual), set(expected))
+
     def test_swept_effort_and_outcomes_preserve_identity_and_study_or_point_denominators(self):
         result = run(ivivc_form(
             combined_in_vivo_mode='additions',
@@ -34,6 +87,7 @@ class CombinedIntegratedComparison(unittest.TestCase):
             in_vivo_source=course(), in_vitro_source=course(rate=.2),
             prediction=course(time=(1., 3.), rate=.2, precision=False))
         context = present_combined_result(result)
+        self.assert_inspection_identity(result, context)
         overview = context['comparison_overview']
         variants = result.settings['candidate_manifest']['variants']
         self.assertEqual([row['name'] for row in overview['candidates']], list(variants))
@@ -97,6 +151,15 @@ class CombinedIntegratedComparison(unittest.TestCase):
         self.assert_metric(row['metrics']['ivivc.relationship.mean_interval_width'], 13. / 3., 3, 4)
         json.dumps(overview, allow_nan=False)
 
+        # Older results without a manifest use the same insertion-order IDs in
+        # the overview, detail records, and plotted candidate curves.
+        legacy = copy(result)
+        legacy.settings = {key: value for key, value in result.settings.items() if key != 'candidate_manifest'}
+        legacy_context = present_combined_result(legacy)
+        self.assertEqual([row['id'] for row in legacy_context['comparison_overview']['candidates']],
+                         ['candidate-' + str(index) for index in range(len(result.designs))])
+        self.assert_inspection_identity(legacy, legacy_context)
+
         if Environment is not None:
             environment = Environment(
                 loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
@@ -113,7 +176,9 @@ class CombinedIntegratedComparison(unittest.TestCase):
         result = run(ivivc_form(
             combined_in_vivo_mode='fixed', combined_in_vivo_source='none',
         ), existing_in_vitro=course(rate=.2), existing_in_vivo=course())
-        overview = build_combined_comparison(result)
+        context = present_combined_result(result)
+        self.assert_inspection_identity(result, context)
+        overview = context['comparison_overview']
         row, = overview['candidates']
         self.assertEqual(row['name'], CANDIDATE)
         self.assertTrue(row['simulated'])
@@ -150,7 +215,9 @@ class CombinedIntegratedComparison(unittest.TestCase):
                                 ('partial systematic', systematic)):
             with self.subTest(label=label):
                 result = run(settings, in_vivo_source=course())
-                overview = build_combined_comparison(result)
+                context = present_combined_result(result)
+                self.assert_inspection_identity(result, context)
+                overview = context['comparison_overview']
                 variants = result.settings['candidate_manifest']['variants']
                 self.assertEqual(overview['specifications'],
                                  result.settings['candidate_manifest']['specifications'])
@@ -176,7 +243,9 @@ class CombinedIntegratedComparison(unittest.TestCase):
     def test_ivivc_failure_does_not_hide_available_recovery_metrics(self):
         result = run(ivivc_form(combined_ivivc_in_vivo_model='double_exponential'),
                      in_vivo_source=course(), existing_in_vitro=course(rate=.2))
-        row, = build_combined_comparison(result)['candidates']
+        context = present_combined_result(result)
+        self.assert_inspection_identity(result, context)
+        row, = context['comparison_overview']['candidates']
         self.assertTrue(row['simulated'])
         self.assertEqual(row['ivivc_fits'], {'count': 0, 'total': 2})
         self.assertEqual(row['effort']['in_vivo']['measurements'], 9)

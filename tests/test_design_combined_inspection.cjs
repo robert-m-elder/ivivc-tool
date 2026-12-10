@@ -1,0 +1,250 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.join(__dirname, '../static/js/design-combined-inspection.js'), 'utf8');
+const renderer = fs.readFileSync(path.join(__dirname, '../static/js/design-plots.js'), 'utf8');
+const plain = value => JSON.parse(JSON.stringify(value));
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+function payload() {
+    return {candidates: ['A <tag>', 'B & name', 'C "name"', 'Unavailable <design>', 'Zero result'].map((name, index) => ({
+        id: 'design-' + index, name, simulated: index !== 3,
+        status: index === 3 ? 'Not simulated' : 'Simulated',
+        problems: index === 3 ? [{side: 'In vivo', status: 'infeasible', message: '<img> timing failure'}] : [],
+        metrics: {recovery: {value: index === 3 ? null : index === 4 ? 0 : .1 + index, count: index === 3 ? 0 : 3, total: 4}},
+    }))};
+}
+
+function figure(kind) {
+    const reference = {type: 'scatter', name: 'Central generating reference', x: [0, 2, 5], y: [1, .6, .2],
+        line: {color: '#20313d', dash: 'dash'}, meta: {role: 'reference'}};
+    const indices = kind === 'recovery' ? [0, 1, 4] : [0, 2, 4];
+    return {data: [...(kind === 'recovery' ? [reference] : []), ...indices.map(index => ({
+        type: 'scatter', mode: 'lines', name: 'Unrelated displayed label', legendgroup: 'old-' + index,
+        x: kind === 'recovery' ? [0, 2, 5] : [0.9, 0.5, 0.1],
+        y: index === 4 ? [0, 0, 0] : [1 + index, null, .2 + index],
+        line: {color: '#abcdef', dash: index === 1 ? 'dot' : 'solid'}, marker: {color: '#abcdef'},
+        meta: {role: 'candidate', candidate_id: 'design-' + index},
+    }))], layout: {title: {text: kind}, xaxis: {title: {text: 'Native coordinate'}},
+        yaxis: {title: {text: 'Native quantity'}}}};
+}
+
+function fixture(data = payload(), {missingRenderer = false, fail = false} = {}) {
+    class Element {
+        constructor(tagName = 'div', attributes = {}) {
+            this.tagName = tagName.toUpperCase(); this.attributes = {...attributes}; this.children = [];
+            this.listeners = {}; this.parentElement = null; this.dataset = {}; this.hidden = false;
+            this.disabled = false; this.checked = false; this.open = false; this._text = '';
+            this.properties = new Map(); this.style = {setProperty: (name, value) => this.properties.set(name, value),
+                getPropertyValue: name => this.properties.get(name) || ''};
+            for (const [name, value] of Object.entries(attributes)) this.setAttribute(name, value);
+        }
+        get textContent() { return this._text + this.children.map(child => child.textContent).join(''); }
+        set textContent(value) { this._text = String(value); this.children = []; }
+        get innerHTML() { return this._html || this.textContent; }
+        set innerHTML(value) { this._html = String(value); this._text = ''; this.children = []; }
+        append(child) { child.parentElement = this; this.children.push(child); return child; }
+        appendChild(child) { return this.append(child); }
+        replaceChildren(...children) { this.children = []; this._text = ''; children.forEach(child => this.append(child)); }
+        matches(selector) {
+            return selector.split(',').some(part => {
+                part = part.trim();
+                if (!part.startsWith('[')) return part.toUpperCase() === this.tagName;
+                const match = part.match(/^\[([^=\]]+)(?:="([^"]*)")?\]$/);
+                return match && Object.hasOwn(this.attributes, match[1]) &&
+                    (match[2] === undefined || this.attributes[match[1]] === match[2]);
+            });
+        }
+        closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector) || null; }
+        querySelectorAll(selector) {
+            return this.children.flatMap(child => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]);
+        }
+        querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+        getAttribute(name) { return this.attributes[name] ?? null; }
+        setAttribute(name, value) {
+            this.attributes[name] = String(value);
+            if (name.startsWith('data-')) this.dataset[name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = String(value);
+        }
+        removeAttribute(name) { delete this.attributes[name]; }
+        addEventListener(type, listener) { (this.listeners[type] ||= new Set()).add(listener); }
+        removeEventListener(type, listener) { this.listeners[type]?.delete(listener); }
+        dispatchEvent(event) {
+            event.target ||= this; event.preventDefault ||= () => {};
+            for (const listener of this.listeners[event.type] || []) listener(event);
+            if (event.bubbles && this.parentElement) this.parentElement.dispatchEvent(event);
+        }
+        focus() { this.focused = true; }
+        scrollIntoView() { this.scrolled = true; }
+    }
+    const holder = new Element(), root = holder.append(new Element('div', {'data-combined-result': ''}));
+    const add = (attribute, parent = root, value = '', tag = 'div') => parent.append(new Element(tag, {[attribute]: value}));
+    const encoded = add('data-combined-comparison-data'); encoded.textContent = JSON.stringify(data);
+    const status = add('data-combined-inspection-status');
+    const clear = add('data-combined-inspection-clear', root, '', 'button'); clear.disabled = true;
+    const choose = add('data-combined-inspection-choose', root, '', 'button');
+    const all = add('data-combined-all-designs', root, '', 'details');
+    const controls = new Map(), details = new Map(), swatches = new Map(), overviewRows = [];
+    for (const candidate of [...data.candidates].reverse()) {
+        const overviewRow = add('data-overview-candidate', all, candidate.id); overviewRows.push(overviewRow);
+        const control = add('data-combined-inspection-select', overviewRow, candidate.id, 'input'); control.disabled = true;
+        controls.set(candidate.id, control);
+        swatches.set(candidate.id, add('data-combined-inspection-swatch', overviewRow, candidate.id));
+        const detail = add('data-combined-inspection-candidate', root, candidate.id);
+        detail.textContent = candidate.name; details.set(candidate.id, detail);
+    }
+    const empty = add('data-combined-inspection-empty'); empty.hidden = true;
+    const matrix = add('data-combined-matrix'); matrix.textContent = 'Complete matrix retained';
+    const sourcePanel = add('data-combined-source'); sourcePanel.textContent = 'Shared sources retained';
+    const charts = {};
+    function chart(kind, inspected) {
+        const outer = inspected ? add('data-combined-inspection-chart', root, kind) : add('data-unfiltered-chart', root, kind);
+        const chartStatus = add('data-combined-inspection-chart-status', outer);
+        const plot = add('data-design-plot', outer);
+        const target = add('data-design-plot-target', plot); target.hidden = true; target.id = 'plot-' + kind;
+        const spec = add('data-design-plot-spec', plot); spec.textContent = JSON.stringify(figure(kind));
+        const fallback = add('data-design-plot-fallback', plot); const svg = fallback.append(new Element('svg'));
+        svg.textContent = 'ALL_CANDIDATE_SVG';
+        const plotStatus = add('data-design-plot-status', plot);
+        return {outer, plot, target, encoded: spec, fallback, plotStatus, status: chartStatus};
+    }
+    charts.recovery = chart('recovery', true); charts.ivivc = chart('ivivc', true);
+    charts.performance = chart('performance', false);
+    const calls = {draws: [], purges: [], resizes: [], fail, defer: null};
+    const window = {fetch() { throw new Error('Inspection must not request a calculation.'); }};
+    const context = {window, console: {warn() {}}, document: {createElement: tag => new Element(tag)},
+        CustomEvent: class {constructor(type, options = {}) {this.type = type; Object.assign(this, options);}}};
+    if (!missingRenderer) {
+        const draw = (target, traces, layout) => {
+            calls.draws.push({target, ...plain({data: traces, layout})});
+            if (calls.defer && calls.defer.target === target) {const pending = calls.defer; calls.defer = null; return pending.promise;}
+            return calls.fail ? Promise.reject(new Error('Rendering failed')) : Promise.resolve();
+        };
+        window.Plotly = {react: draw, newPlot: draw, purge: target => calls.purges.push(target),
+            Plots: {resize: target => {calls.resizes.push(target); return Promise.resolve();}}};
+        vm.runInNewContext(renderer, context);
+    }
+    vm.runInNewContext(source, context);
+    const initialize = () => {window.DesignCombinedInspection.initialize(holder); window.DesignPlots?.initialize(holder);};
+    initialize();
+    return {holder, root, encoded, status, clear, choose, all, controls, details, swatches, overviewRows, empty,
+        matrix, sourcePanel, charts, calls, window, initialize,
+        selection: () => plain(window.DesignCombinedInspection.getSelection(root)),
+        latest: kind => calls.draws.filter(call => call.target === charts[kind].target).at(-1),
+        change(id, checked) {const control = controls.get(id); control.checked = checked; control.dispatchEvent({type: 'change', bubbles: true});},
+        click(element) {element.dispatchEvent({type: 'click', bubbles: true});},
+    };
+}
+
+const candidateIds = figure => figure.data.filter(trace => trace.meta?.role === 'candidate').map(trace => trace.meta.candidate_id);
+
+test('inspection uses stable IDs, preserves native values, and leaves the complete comparison unchanged', async () => {
+    const data = payload(), before = JSON.stringify(data), f = fixture(data);
+    const original = Object.fromEntries(Object.entries(f.charts).map(([key, chart]) => [key, chart.encoded.textContent]));
+    await settle();
+    assert.deepEqual(f.selection().selectedIds, ['design-0']);
+    assert.deepEqual(candidateIds(f.latest('recovery')), ['design-0']);
+    f.change('design-1', true); f.change('design-2', true);
+    await settle();
+    assert.deepEqual(candidateIds(f.latest('recovery')), ['design-0', 'design-1']);
+    assert.deepEqual(candidateIds(f.latest('ivivc')), ['design-0', 'design-2']);
+    for (const kind of ['recovery', 'ivivc']) for (const trace of f.latest(kind).data) {
+        const retained = JSON.parse(original[kind]).data.find(row => row.meta?.candidate_id === trace.meta?.candidate_id && row.meta?.role === trace.meta?.role);
+        assert.deepEqual(trace.x, retained.x); assert.deepEqual(trace.y, retained.y);
+        if (trace.meta.role === 'candidate') assert.equal(trace.line.color, f.selection().colors[trace.meta.candidate_id]);
+        else assert.deepEqual(trace.line, retained.line);
+    }
+    assert.deepEqual([...f.details].filter(([, row]) => !row.hidden).map(([id]) => id).sort(), ['design-0', 'design-1', 'design-2']);
+    assert.ok(f.overviewRows.every(row => !row.hidden));
+    assert.equal(f.matrix.textContent, 'Complete matrix retained'); assert.equal(f.matrix.hidden, false);
+    assert.equal(f.sourcePanel.hidden, false);
+    assert.deepEqual(candidateIds(f.latest('performance')), ['design-0', 'design-2', 'design-4']);
+    f.click(f.choose); assert.equal(f.all.open, true);
+    for (const [key, chart] of Object.entries(f.charts)) assert.equal(chart.encoded.textContent, original[key]);
+    assert.equal(f.encoded.textContent, before); assert.equal(JSON.stringify(data), before);
+});
+
+test('selection is limited to three with stable retained colors and permits an empty selection', async () => {
+    const f = fixture(); await settle();
+    f.change('design-1', true); f.change('design-2', true); await settle();
+    const before = f.selection();
+    assert.equal(new Set(Object.values(before.colors)).size, 3);
+    assert.equal(f.controls.get('design-3').disabled, true);
+    f.change('design-3', true); await settle();
+    assert.deepEqual(f.selection(), before); assert.equal(f.controls.get('design-3').checked, false);
+    f.change('design-0', false); f.change('design-4', true); await settle();
+    assert.deepEqual(f.selection().selectedIds.sort(), ['design-1', 'design-2', 'design-4']);
+    for (const id of ['design-1', 'design-2']) assert.equal(f.selection().colors[id], before.colors[id]);
+    assert.deepEqual(f.latest('recovery').data.find(trace => trace.meta?.candidate_id === 'design-4').y, [0, 0, 0]);
+    f.click(f.clear); await settle();
+    assert.deepEqual(f.selection().selectedIds, []);
+    assert.ok([...f.controls.values()].every(control => !control.checked));
+    assert.ok([...f.details.values()].every(row => row.hidden));
+    assert.equal(f.empty.hidden, false);
+    for (const kind of ['recovery', 'ivivc']) assert.deepEqual(f.latest(kind).data, []);
+});
+
+test('a failed first candidate stays selected and assessment failures do not hide other usable outcomes', async () => {
+    const data = payload(); data.candidates.unshift(data.candidates.splice(3, 1)[0]);
+    const f = fixture(data); await settle();
+    assert.deepEqual(f.selection().selectedIds, ['design-3']);
+    assert.equal(f.details.get('design-3').hidden, false);
+    assert.deepEqual(candidateIds(f.latest('recovery')), []);
+    assert.deepEqual(f.latest('recovery').data.map(trace => trace.meta.role), ['reference']);
+    assert.ok(f.charts.recovery.status.textContent.length > 0);
+    assert.deepEqual(f.latest('ivivc').data, []);
+    f.change('design-2', true); await settle();
+    assert.deepEqual(candidateIds(f.latest('recovery')), []);
+    assert.deepEqual(candidateIds(f.latest('ivivc')), ['design-2']);
+    f.change('design-1', true); await settle();
+    assert.deepEqual(candidateIds(f.latest('recovery')), ['design-1']);
+    assert.deepEqual(candidateIds(f.latest('ivivc')), ['design-2']);
+    assert.ok(f.selection().selectedIds.includes('design-3'));
+});
+
+test('missing or failed plotting never restores the all-candidate SVG under selected details', async () => {
+    for (const options of [{missingRenderer: true}, {fail: true}]) {
+        const f = fixture(payload(), options); await settle();
+        f.change('design-1', true); await settle();
+        for (const kind of ['recovery', 'ivivc']) {
+            const chart = f.charts[kind];
+            assert.equal(chart.fallback.children.length, 0);
+            assert.equal(chart.fallback.textContent.includes('ALL_CANDIDATE_SVG'), false);
+            assert.ok(chart.fallback.textContent.length > 0);
+            assert.equal(chart.target.hidden, true); assert.equal(chart.fallback.hidden, false);
+        }
+        assert.equal(f.charts.performance.fallback.textContent, 'ALL_CANDIDATE_SVG');
+        assert.equal(f.details.get('design-1').hidden, false);
+        assert.equal(f.details.get('design-4').hidden, true);
+        assert.equal(JSON.parse(f.encoded.textContent).candidates.length, 5);
+    }
+});
+
+test('obsolete renders and disposed selections cannot replace current or replacement results', async () => {
+    const f = fixture(); await settle();
+    let reject;
+    f.calls.defer = {target: f.charts.recovery.target, promise: new Promise((resolve, failure) => {reject = failure;})};
+    f.change('design-1', true); await settle();
+    f.change('design-2', true);
+    reject(new Error('Superseded render')); await settle(); await settle();
+    assert.deepEqual(candidateIds(f.latest('recovery')), ['design-0', 'design-1']);
+    assert.equal(f.charts.recovery.fallback.hidden, true);
+
+    f.calls.defer = {target: f.charts.recovery.target, promise: new Promise((resolve, failure) => {reject = failure;})};
+    f.change('design-0', false); await settle();
+    f.window.DesignCombinedInspection.dispose(f.holder);
+    f.window.DesignPlots.purge(f.holder);
+    const drawCount = f.calls.draws.length;
+    f.change('design-4', true); await settle();
+    assert.equal(f.calls.draws.length, drawCount);
+    const replacement = payload(); replacement.candidates.unshift(replacement.candidates.pop());
+    f.encoded.textContent = JSON.stringify(replacement);
+    f.initialize();
+    reject(new Error('Detached result render')); await settle(); await settle();
+    assert.deepEqual(f.selection().selectedIds, ['design-4']);
+    assert.deepEqual(candidateIds(f.latest('recovery')), ['design-4']);
+    assert.deepEqual(f.latest('recovery').data.find(trace => trace.meta?.candidate_id === 'design-4').y, [0, 0, 0]);
+    assert.equal(f.charts.recovery.fallback.hidden, true);
+});

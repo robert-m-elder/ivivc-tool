@@ -70,11 +70,14 @@ def make_figure(series, *, band=None, observations=None, title, x_label,
             continue
         dash = str(line.get('dash', ''))
         dash = 'dash' if dash == '6 4' else dash or 'solid'
-        data.append(dict(type='scatter', mode='lines' if line.get('join', True) else 'markers',
-                         name=escape(str(line['label'])), legendgroup=f'series-{index}',
-                         x=x, y=y, connectgaps=False,
-                         line=dict(color=line['color'], width=2, dash=dash),
-                         marker=dict(color=line['color'], size=7), hovertemplate=hover))
+        trace = dict(type='scatter', mode='lines' if line.get('join', True) else 'markers',
+                     name=escape(str(line['label'])), legendgroup=f'series-{index}',
+                     x=x, y=y, connectgaps=False,
+                     line=dict(color=line['color'], width=2, dash=dash),
+                     marker=dict(color=line['color'], size=7), hovertemplate=hover)
+        if 'meta' in line:
+            trace['meta'] = dict(line['meta'])
+        data.append(trace)
     if observations is not None:
         x, y = _pairs(observations)
         valid = [(point_x, point_y) for point_x, point_y in zip(x, y) if point_x is not None]

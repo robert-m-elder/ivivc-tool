@@ -166,6 +166,22 @@ metric remain in the table even if they have no plot marker. A retained-only
 baseline can appear at zero new measurements or additional times; it has no
 future replicate count.
 
+Use the **Inspect** checkboxes in **All candidate designs** to compare up to
+three designs in the detailed sections below. **Choose designs to inspect**
+opens that table when it is collapsed. The first requested candidate is
+selected initially; this is an input-order default, not a performance ranking.
+Colors stay consistent across the selected schedules, recovery curves, and
+IVIVC details. Deselect a design to make room for another, or use **Clear
+selection** to start again.
+
+Inspection shows the selected candidates' actual schedules, timing information,
+recovery summaries and distributions, and applicable IVIVC outputs and
+diagnostics. Failed candidates remain selectable. If no selected recovery curve
+is available, any remaining dashed generating reference is identified as an
+assumption. The matrix, performance plot, full comparison table, and source
+information remain available independently of this selection. Inspection uses
+the completed results and does not run another calculation.
+
 | Result | Interpretation |
 | --- | --- |
 | Recovery error | Difference between each recovered curve and that simulated study's generating trajectory, over the selected evaluation domain. |

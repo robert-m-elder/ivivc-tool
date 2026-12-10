@@ -945,10 +945,41 @@ is no overall ranking, combined score, or automatic best candidate. Compare
 availability and the other environment's effort before interpreting a lower
 error or narrower interval as a preferable design.
 
-The detailed recovery and IVIVC sections retain their curves, distributions,
-coverage, coordinate-level availability, and calculation failures. The overview
-and effort plot provide a common comparison across these outcomes without
-replacing those details.
+**Inspect** checkboxes in **All candidate designs** select up to three designs
+for the detailed sections. **Choose designs to inspect** opens the table, and
+**Clear selection** removes the current selection. The first requested
+candidate is selected initially, including when its generation failed. This
+default does not rank outcomes or substitute a successful design. At three
+selections, unchecked controls are disabled until a design is deselected.
+Keeping a design selected preserves its assigned color.
+
+The shared selection filters actual schedule rows, generation and timing
+details, independent recovery curves and distributions, and IVIVC fitting,
+relationship, target, and coordinate-level details. Each view retains its
+existing numerical summaries and failure counts. A failure in one assessment
+does not hide a usable selected outcome in another. Stable manifest IDs link
+rows and traces; displayed names are not used to infer identity. All requested
+candidates, including generation failures and retained-only designs, remain
+selectable from the full comparison.
+
+Selected recovery plots retain the medians over complete usable recovered
+curves, and IVIVC plots retain pointwise median estimates at their native
+coordinates. Selection does not add empirical bands, reconstruct IVIVC source
+profiles, choose example studies, or change the interval meanings below. A
+shared generating reference keeps its neutral style. When it is the only
+remaining curve, the display identifies it as an assumption rather than a
+recovered fit. Clearing every selection removes candidate curves and references
+and displays selection prompts.
+
+Inspection leaves the matrix, performance plot, full comparison table, and
+source/reference panels unchanged. Replacing a completed comparison disposes
+the old selection and pending plot state before initializing the new result.
+The browser filters stored figure specifications without altering their
+coordinates or numerical values. Once inspection activates, its static
+all-candidate SVG fallbacks are replaced by pointers to the selected numerical
+summaries, so a plotting failure cannot display unselected curves. Without
+the inspection script, the server-rendered details remain available for every
+candidate.
 
 The schedule table distinguishes retained distinct times, additional distinct
 times, repeated existing times, total distinct times, and new measurements for

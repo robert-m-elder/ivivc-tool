@@ -62,16 +62,25 @@ def _candidate_style(index):
                 dash=_DASHES[(index // len(_COLORS)) % len(_DASHES)])
 
 
+def _candidate_ids(result):
+    """Use the comparison manifest's identities, including excluded designs."""
+    variants = result.settings.get('candidate_manifest', {}).get('variants')
+    if variants:
+        return {name: str(variant['variant_id']) for name, variant in variants.items()}
+    return {name: 'candidate-' + str(index) for index, name in enumerate(result.designs)}
+
+
 def _recovery_sections(result):
     sections = []
     if result.comparison is None:
         return sections
+    candidate_ids = _candidate_ids(result)
     for side, model in result.settings['recovery_models'].items():
         rows, series = [], []
         reference = result.references.get(side)
         if reference is not None:
             series.append(dict(label='Central generating reference', color='#20313d',
-                               dash='6 4', join=True,
+                               dash='6 4', join=True, meta=dict(role='reference'),
                                values=list(zip(reference.time_grid, reference.central_curve))))
         for index, (name, candidate) in enumerate(result.comparison.results.items()):
             recovery = candidate.recovery[side]
@@ -81,13 +90,14 @@ def _recovery_sections(result):
                 metric = summary['metrics'][key]
                 metrics[key] = dict(label=label, count=metric['n_available'],
                                     **{stat: _number(metric[stat]) for stat in ('mean', 'median', 'p90', 'p95')})
-            rows.append(dict(name=name, total=summary['n_trials'],
+            rows.append(dict(name=name, candidate_id=candidate_ids[name], total=summary['n_trials'],
                              fits=summary['n_fit_available'], curves=summary['n_curve_available'],
                              intervals=summary['n_interval_available'], truth=summary['n_truth_available'],
                              metrics=metrics, failures=_failures(recovery.errors)))
             if recovery.curve_available.any():
                 median = np.median(recovery.fitted_curves[recovery.curve_available], axis=0)
                 series.append(dict(label=name + ' — median recovered curve', **_candidate_style(index),
+                                   meta=dict(candidate_id=candidate_ids[name], role='candidate'),
                                    join=len(recovery.evaluation_times) > 1,
                                    values=list(zip(recovery.evaluation_times, median))))
         section = dict(side=side, label=SIDE_LABELS[side], model=model, rows=rows,
@@ -101,10 +111,11 @@ def _recovery_sections(result):
 def _ivivc_sections(result):
     if not result.settings['assess_ivivc'] or result.comparison is None:
         return [], []
+    candidate_ids = _candidate_ids(result)
     fit_rows, outputs = [], []
     for name, candidate in result.comparison.results.items():
         simulated = candidate.ivivc
-        fit_rows.append(dict(name=name, total=simulated.n_simulations,
+        fit_rows.append(dict(name=name, candidate_id=candidate_ids[name], total=simulated.n_simulations,
                              fits=int(np.count_nonzero(simulated.fit_success)),
                              failures=_failures([item.errors for item in simulated.assessments])))
     for key, requested, title in (
@@ -118,7 +129,8 @@ def _ivivc_sections(result):
             summary = result.comparison.summaries[name]['ivivc'].get(key)
             if summary is None:
                 continue
-            rows.append(_output_result(name, key, summary, candidate.ivivc, result.settings['method']))
+            rows.append(dict(_output_result(name, key, summary, candidate.ivivc, result.settings['method']),
+                             candidate_id=candidate_ids[name]))
             points = np.full((candidate.n_simulations, len(summary['coordinate'])), np.nan)
             for trial, assessment in enumerate(candidate.ivivc.assessments):
                 output = getattr(assessment, key)
@@ -126,6 +138,7 @@ def _ivivc_sections(result):
                     points[trial] = np.where(output.point_available, output.estimate, np.nan)
             if np.isfinite(points).any():
                 series.append(dict(label=name, **_candidate_style(index),
+                                   meta=dict(candidate_id=candidate_ids[name], role='candidate'),
                                    join=len(summary['coordinate']) > 1,
                                    values=list(zip(summary['coordinate'], _median_by_point(points)))))
         if rows:
@@ -213,6 +226,7 @@ def _combined_sources(result):
 def _schedule_sections(result):
     """Keep generation availability and timing inspection separate from simulation."""
     sections = []
+    candidate_ids = _candidate_ids(result)
     for outcome in result.generation_outcomes:
         side = outcome['side']
         spec = result.settings.get('sampling', {}).get(side)
@@ -228,7 +242,9 @@ def _schedule_sections(result):
                    for point in outcome.get('anchors', ())]
         available = outcome['status'] == 'available'
         sections.append(dict(
-            name=outcome['candidate'], side=SIDE_LABELS[side], kind=outcome['kind'],
+            name=outcome['candidate'], candidate_id=candidate_ids.get(
+                outcome['candidate'], outcome.get('variant_id')),
+            side=SIDE_LABELS[side], kind=outcome['kind'],
             status=outcome['status'], message=outcome.get('message', ''),
             complete=outcome['candidate'] in result.designs,
             times=_times_text(outcome['times']) if available else '—',
@@ -354,6 +370,7 @@ def present_combined_generation_result(result, *, source_summaries=None, profile
 def present_combined_result(result, *, source_summaries=None, profile_summaries=None):
     """Retain candidate identities, per-environment counts, and availability."""
     settings = result.settings
+    candidate_ids = _candidate_ids(result)
     schedules = []
     compared = {} if result.comparison is None else result.comparison.results
     for name, candidate in compared.items():
@@ -362,7 +379,7 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
             counts = candidate.sampling_counts[side]
             model = getattr(design, side + '_observation_model')
             schedules.append(dict(
-                name=name, side=SIDE_LABELS[side],
+                name=name, candidate_id=candidate_ids[name], side=SIDE_LABELS[side],
                 times=', '.join(_number(value) for value in getattr(design, side + '_times')) or 'None',
                 replicates='—' if model is None else str(int(model.replicates_per_time)),
                 existing=counts.existing_distinct_times, proposed=counts.proposed_measurement_times,

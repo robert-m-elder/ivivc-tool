@@ -1,7 +1,7 @@
 <h4>Schedule generation and timing requirements</h4>
 {% for section in schedule_sections %}
-<details class="design-timing-details"{% if section.status != 'available' %} open{% endif %}>
-    <summary>{{ section.name }} · {{ section.side }} · {{ section.kind }} · {{ section.status|replace('_', ' ') }}{% if section.timing_flag %} <span class="design-option-summary" title="{{ section.timing_flag.title }}">{{ section.timing_flag.label }}</span>{% endif %}</summary>
+<details class="design-timing-details" data-combined-inspection-candidate="{{ section.candidate_id }}"{% if section.status != 'available' %} open{% endif %}>
+    <summary><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ section.candidate_id }}" aria-hidden="true" hidden></span>{{ section.name }} · {{ section.side }} · {{ section.kind }} · {{ section.status|replace('_', ' ') }}{% if section.timing_flag %} <span class="design-option-summary" title="{{ section.timing_flag.title }}">{{ section.timing_flag.label }}</span>{% endif %}</summary>
     {% if section.message %}<p>{{ section.message }}</p>{% endif %}
     {% if not section.complete %}<p class="design-help">This candidate has an unavailable generated environment. The complete candidate is excluded from assessment; any available times below are retained for inspection.</p>{% endif %}
     <p>Proposed times: {{ section.times }}. {% if section.kind == 'generated' %}Requested additional distinct times: {{ section.requested }}. {% endif %}Existing distinct times: {{ section.existing }}; additional distinct times: {{ section.additional }}; total distinct times: {{ section.total }}.</p>

@@ -543,6 +543,15 @@
 .design-page .design-combined-matrix-table td { border-inline-start: 1px solid var(--design-border); }
 .design-page .design-combined-matrix-table td .design-help { margin: .25rem 0 0; }
 .design-page .design-combined-cell-count { display: block; margin-top: .25rem; }
+.design-page .design-combined-inspection-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .75rem;
+    margin-top: 1rem;
+}
+.design-page .design-combined-inspection-controls > p { flex: 1 1 20rem; margin: 0; }
+.design-page .design-combined-inspection-controls > button { width: auto; }
 
 /* Four shared rows keep a row's labels, controls, help, and errors independent.
    Auto-sized label tracks follow wrapping/zoom; one-column grids naturally

@@ -39,6 +39,24 @@ class FigureCoordinates(unittest.TestCase):
         self.assertIs(trace['connectgaps'], False)
         json.dumps(value, allow_nan=False)
 
+    def test_series_metadata_stays_with_its_surviving_trace_without_changing_coordinates(self):
+        series = [
+            dict(label='Same name', color='#123456', values=[(0., np.nan)],
+                 meta={'candidate_id': 'failed', 'role': 'candidate'}),
+            dict(label='Same name', color='#123456', values=[(0., 1.), (1., np.nan), (2., .5)],
+                 meta={'candidate_id': 'usable', 'role': 'candidate'}),
+            dict(label='Reference', color='#20313d', values=[(0., 1.)],
+                 meta={'role': 'reference'}),
+        ]
+        value = figure(series)
+        baseline = figure([{key: item for key, item in row.items() if key != 'meta'} for row in series])
+        self.assertEqual([trace['meta'] for trace in value['data']],
+                         [{'candidate_id': 'usable', 'role': 'candidate'}, {'role': 'reference'}])
+        self.assertEqual([{key: item for key, item in trace.items() if key != 'meta'}
+                          for trace in value['data']], baseline['data'])
+        value['data'][0]['meta']['candidate_id'] = 'display copy'
+        self.assertEqual(series[1]['meta']['candidate_id'], 'usable')
+
     def test_pointwise_band_segments_do_not_fill_across_missing_or_reversed_bounds(self):
         value = figure(band=[(0., .8, 1.), (1., .6, .9), (2., np.nan, .8),
                              (3., .4, .7), (4., .3, .6), (5., .7, .2),
