@@ -6,6 +6,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../static/js/design-combined-inspection.js'), 'utf8');
 const renderer = fs.readFileSync(path.join(__dirname, '../static/js/design-plots.js'), 'utf8');
+const timelineBuilder = fs.readFileSync(path.join(__dirname, '../static/js/design-timeline-figure.js'), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -32,7 +33,21 @@ function figure(kind) {
         yaxis: {title: {text: 'Native quantity'}}}};
 }
 
-function fixture(data = payload(), {missingRenderer = false, fail = false} = {}) {
+function timelineInspection(environment, data) {
+    const completed = environment === 'in_vitro' ?
+        [{time: 0, completed: true, completed_rows: 1, completed_units: null}] : [];
+    return {schema_version: 1, schedule_data: {completed_points: completed,
+        schedules: data.candidates.map((candidate, index) => {
+            const available = candidate.simulated || environment === 'in_vitro';
+            const points = [];
+            if (available) for (const time of environment === 'in_vitro' ? [0, .75] : [2, 8])
+                points.push({time, completed: false, new_replicates: index + 1});
+            return {id: candidate.id, name: candidate.name, available, simulated: candidate.simulated,
+                status: available ? 'available' : 'infeasible', message: available ? '' : 'No generated schedule', points};
+        })}};
+}
+
+function fixture(data = payload(), {missingRenderer = false, missingTimelineBuilder = false, fail = false} = {}) {
     class Element {
         constructor(tagName = 'div', attributes = {}) {
             this.tagName = tagName.toUpperCase(); this.attributes = {...attributes}; this.children = [];
@@ -114,6 +129,24 @@ function fixture(data = payload(), {missingRenderer = false, fail = false} = {})
     }
     charts.recovery = chart('recovery', true); charts.ivivc = chart('ivivc', true);
     charts.performance = chart('performance', false);
+    for (const side of ['in_vitro', 'in_vivo']) {
+        const outer = add('data-combined-inspection-timeline', root, side);
+        const encoded = add('data-combined-timeline-data', outer);
+        encoded.textContent = JSON.stringify(timelineInspection(side, data));
+        const chartStatus = add('data-combined-inspection-chart-status', outer);
+        const plot = add('data-design-plot', outer);
+        const target = add('data-design-plot-target', plot); target.hidden = true; target.id = 'timeline-' + side;
+        const fallback = add('data-design-plot-fallback', plot);
+        const table = fallback.append(new Element('table'));
+        const fallbackRows = new Map();
+        for (const schedule of JSON.parse(encoded.textContent).schedule_data.schedules) {
+            const row = add('data-combined-inspection-candidate', table, schedule.id, 'tr');
+            row.textContent = JSON.stringify(schedule.points);
+            fallbackRows.set(schedule.id, row);
+        }
+        const plotStatus = add('data-design-plot-status', plot);
+        charts[side] = {outer, plot, target, encoded, fallback, fallbackRows, plotStatus, status: chartStatus};
+    }
     const calls = {draws: [], purges: [], resizes: [], fail, defer: null};
     const window = {fetch() { throw new Error('Inspection must not request a calculation.'); }};
     const context = {window, console: {warn() {}}, document: {createElement: tag => new Element(tag)},
@@ -128,6 +161,7 @@ function fixture(data = payload(), {missingRenderer = false, fail = false} = {})
             Plots: {resize: target => {calls.resizes.push(target); return Promise.resolve();}}};
         vm.runInNewContext(renderer, context);
     }
+    if (!missingTimelineBuilder) vm.runInNewContext(timelineBuilder, context);
     vm.runInNewContext(source, context);
     const initialize = () => {window.DesignCombinedInspection.initialize(holder); window.DesignPlots?.initialize(holder);};
     initialize();
@@ -141,6 +175,8 @@ function fixture(data = payload(), {missingRenderer = false, fail = false} = {})
 }
 
 const candidateIds = figure => figure.data.filter(trace => trace.meta?.role === 'candidate').map(trace => trace.meta.candidate_id);
+const schedules = figure => figure.data.filter(trace => trace.meta?.kind === 'schedule');
+const scheduleIds = figure => schedules(figure).map(trace => trace.meta.schedule_id);
 
 test('inspection uses stable IDs, preserves native values, and leaves the complete comparison unchanged', async () => {
     const data = payload(), before = JSON.stringify(data), f = fixture(data);
@@ -158,6 +194,16 @@ test('inspection uses stable IDs, preserves native values, and leaves the comple
         if (trace.meta.role === 'candidate') assert.equal(trace.line.color, f.selection().colors[trace.meta.candidate_id]);
         else assert.deepEqual(trace.line, retained.line);
     }
+    for (const side of ['in_vitro', 'in_vivo']) {
+        assert.deepEqual(scheduleIds(f.latest(side)), f.selection().selectedIds);
+        const saved = JSON.parse(original[side]).schedule_data;
+        for (const trace of schedules(f.latest(side))) {
+            const schedule = saved.schedules.find(row => row.id === trace.meta.schedule_id);
+            assert.deepEqual(trace.x, [...saved.completed_points, ...schedule.points].map(point => point.time));
+            assert.equal(trace.marker.color, f.selection().colors[schedule.id]);
+        }
+    }
+    assert.notDeepEqual(schedules(f.latest('in_vitro'))[0].x, schedules(f.latest('in_vivo'))[0].x);
     assert.deepEqual([...f.details].filter(([, row]) => !row.hidden).map(([id]) => id).sort(), ['design-0', 'design-1', 'design-2']);
     assert.ok(f.overviewRows.every(row => !row.hidden));
     assert.equal(f.matrix.textContent, 'Complete matrix retained'); assert.equal(f.matrix.hidden, false);
@@ -183,12 +229,22 @@ test('selection is limited to five with stable retained colors, reusable slots, 
     assert.equal(f.controls.get('design-3').checked, true);
     assert.equal(f.details.get('design-3').hidden, false);
     assert.equal(f.controls.get('design-5').disabled, true);
+    for (const side of ['in_vitro', 'in_vivo']) {
+        assert.deepEqual(scheduleIds(f.latest(side)), before.selectedIds);
+        for (const trace of schedules(f.latest(side)))
+            assert.equal(trace.marker.color, before.colors[trace.meta.schedule_id]);
+    }
     f.change('design-5', true); await settle();
     assert.deepEqual(f.selection(), before); assert.equal(f.controls.get('design-5').checked, false);
     f.change('design-0', false); f.change('design-5', true); await settle();
     assert.deepEqual(f.selection().selectedIds, ['design-1', 'design-2', 'design-3', 'design-4', 'design-5']);
     for (const id of ['design-1', 'design-2', 'design-3', 'design-4']) assert.equal(f.selection().colors[id], before.colors[id]);
     assert.equal(f.selection().colors['design-5'], before.colors['design-0']);
+    for (const side of ['in_vitro', 'in_vivo']) {
+        assert.deepEqual(scheduleIds(f.latest(side)), f.selection().selectedIds);
+        for (const trace of schedules(f.latest(side)))
+            assert.equal(trace.marker.color, f.selection().colors[trace.meta.schedule_id]);
+    }
     assert.deepEqual(f.latest('recovery').data.find(trace => trace.meta?.candidate_id === 'design-4').y, [0, 0, 0]);
     const afterReplacement = f.selection();
     f.click(f.clear); await settle();
@@ -196,7 +252,7 @@ test('selection is limited to five with stable retained colors, reusable slots, 
     assert.ok([...f.controls.values()].every(control => !control.checked && !control.disabled));
     assert.ok([...f.details.values()].every(row => row.hidden));
     assert.equal(f.empty.hidden, false);
-    for (const kind of ['recovery', 'ivivc']) assert.deepEqual(f.latest(kind).data, []);
+    for (const kind of ['recovery', 'ivivc', 'in_vitro', 'in_vivo']) assert.deepEqual(f.latest(kind).data, []);
     for (const id of [...afterReplacement.selectedIds].reverse()) f.change(id, true);
     await settle();
     assert.deepEqual(f.selection(), afterReplacement);
@@ -213,6 +269,12 @@ test('a failed first candidate stays selected and assessment failures do not hid
     assert.deepEqual(f.latest('recovery').data.map(trace => trace.meta.role), ['reference']);
     assert.ok(f.charts.recovery.status.textContent.length > 0);
     assert.deepEqual(f.latest('ivivc').data, []);
+    assert.deepEqual(scheduleIds(f.latest('in_vitro')), ['design-3']);
+    assert.deepEqual(scheduleIds(f.latest('in_vivo')), ['design-3']);
+    assert.deepEqual(schedules(f.latest('in_vitro'))[0].x, [0, 0, .75]);
+    assert.deepEqual(schedules(f.latest('in_vivo'))[0].x, []);
+    assert.equal(f.latest('in_vivo').layout.yaxis.tickvals.length, 1);
+    assert.ok(f.charts.in_vivo.status.textContent.length > 0);
     f.change('design-2', true); await settle();
     assert.deepEqual(candidateIds(f.latest('recovery')), []);
     assert.deepEqual(candidateIds(f.latest('ivivc')), ['design-2']);
@@ -222,13 +284,21 @@ test('a failed first candidate stays selected and assessment failures do not hid
     assert.ok(f.selection().selectedIds.includes('design-3'));
 });
 
-test('missing or failed plotting never restores the all-candidate SVG under selected details', async () => {
-    for (const options of [{missingRenderer: true}, {fail: true}]) {
+test('missing or failed plotting keeps selected details available without restoring an all-candidate plot', async () => {
+    for (const options of [{missingRenderer: true}, {fail: true}, {missingTimelineBuilder: true}]) {
         const f = fixture(payload(), options); await settle();
         f.change('design-1', true); await settle();
-        for (const kind of ['recovery', 'ivivc']) {
+        const failed = options.missingTimelineBuilder ? ['in_vitro', 'in_vivo'] :
+            ['recovery', 'ivivc', 'in_vitro', 'in_vivo'];
+        for (const kind of failed) {
             const chart = f.charts[kind];
-            assert.equal(chart.fallback.children.length, 0);
+            if (chart.fallbackRows) {
+                assert.deepEqual([...chart.fallbackRows].filter(([, row]) => !row.hidden).map(([id]) => id),
+                    f.selection().selectedIds);
+                const retained = JSON.parse(chart.encoded.textContent).schedule_data.schedules;
+                for (const [id, row] of chart.fallbackRows)
+                    assert.deepEqual(JSON.parse(row.textContent), retained.find(schedule => schedule.id === id).points);
+            } else assert.equal(chart.fallback.children.length, 0);
             assert.equal(chart.fallback.textContent.includes('ALL_CANDIDATE_SVG'), false);
             assert.ok(chart.fallback.textContent.length > 0);
             assert.equal(chart.target.hidden, true); assert.equal(chart.fallback.hidden, false);
@@ -243,17 +313,20 @@ test('missing or failed plotting never restores the all-candidate SVG under sele
 test('obsolete renders and disposed selections cannot replace current or replacement results', async () => {
     const f = fixture(); await settle();
     let reject;
-    f.calls.defer = {target: f.charts.recovery.target, promise: new Promise((resolve, failure) => {reject = failure;})};
+    f.calls.defer = {target: f.charts.in_vivo.target, promise: new Promise((resolve, failure) => {reject = failure;})};
     f.change('design-1', true); await settle();
     f.change('design-2', true);
     reject(new Error('Superseded render')); await settle(); await settle();
     assert.deepEqual(candidateIds(f.latest('recovery')), ['design-0', 'design-1']);
     assert.equal(f.charts.recovery.fallback.hidden, true);
+    assert.deepEqual(scheduleIds(f.latest('in_vivo')), ['design-0', 'design-1', 'design-2']);
+    assert.equal(f.charts.in_vivo.fallback.hidden, true);
 
     f.calls.defer = {target: f.charts.recovery.target, promise: new Promise((resolve, failure) => {reject = failure;})};
     f.change('design-0', false); await settle();
     f.window.DesignCombinedInspection.dispose(f.holder);
     f.window.DesignPlots.purge(f.holder);
+    for (const side of ['in_vitro', 'in_vivo']) assert.ok(f.calls.purges.includes(f.charts[side].target));
     const drawCount = f.calls.draws.length;
     f.change('design-4', true); await settle();
     assert.equal(f.calls.draws.length, drawCount);
@@ -265,4 +338,8 @@ test('obsolete renders and disposed selections cannot replace current or replace
     assert.deepEqual(candidateIds(f.latest('recovery')), ['design-4']);
     assert.deepEqual(f.latest('recovery').data.find(trace => trace.meta?.candidate_id === 'design-4').y, [0, 0, 0]);
     assert.equal(f.charts.recovery.fallback.hidden, true);
+    for (const side of ['in_vitro', 'in_vivo']) {
+        assert.deepEqual(scheduleIds(f.latest(side)), ['design-4']);
+        assert.equal(f.charts[side].fallback.hidden, true);
+    }
 });

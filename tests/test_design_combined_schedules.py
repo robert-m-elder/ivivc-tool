@@ -1,5 +1,6 @@
 """Combined schedule adaptation against the real information/timing algorithms."""
 from copy import deepcopy
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +13,7 @@ from utilities.design_combined_schedules import (
     generate_combined_schedules, parse_combined_sampling,
 )
 from utilities import design_combined_schedules as schedules
+from utilities.design_combined_timeline import build_combined_timelines
 from utilities.design_planning import PlanningInputError
 
 
@@ -197,7 +199,9 @@ class CombinedScheduleNumerics(unittest.TestCase):
             combined_in_vivo_constraints='', combined_in_vivo_first_time='3',
             combined_in_vivo_excluded_times='0,2'), old=old)
         np.testing.assert_array_equal(resolved[0]['sides'][SIDE]['times'], [2., 4.])
-        assert not outcomes and not specs
+        assert not specs
+        np.testing.assert_array_equal(outcomes[0]['times'], [2., 4.])
+        assert outcomes[0]['requirement_evaluation'] is None
         for actual, before in zip((old.time, old.value, old.observation_uncertainty.sigma,
                                    old.observation_uncertainty.replicate_counts), saved):
             np.testing.assert_array_equal(actual, before)
@@ -273,6 +277,38 @@ class CombinedScheduleNumerics(unittest.TestCase):
         assert {item['side']: item['status'] for item in outcomes} == {
             'in_vivo': 'available', 'in_vitro': 'infeasible'}
         assert row['sides']['in_vivo']['kind'] == row['sides']['in_vitro']['kind'] == 'generated'
+
+    def test_failed_generated_side_preserves_unconstrained_manual_companion_coordinates(self):
+        settings = dict(active_sides=('in_vitro', 'in_vivo'),
+            modes={'in_vitro': 'prospective', 'in_vivo': 'prospective'},
+            generation_models={'in_vivo': 'linear'}, random_seed=19)
+        row = candidate('Excluded pair', count=20)
+        row['sides']['in_vitro'] = candidate(times=[.125, 2.75], replicates=7,
+                                             side='in_vitro')['sides']['in_vitro']
+        form = controls()
+        specs = parse_combined_sampling(form, settings, [row])
+        self.assertNotIn('in_vitro', specs)
+        resolved, outcomes, _ = generate_combined_schedules(form, settings, [row],
+            {'in_vitro': environment(), 'in_vivo': environment()}, specs)
+        self.assertEqual(resolved, [])
+        by_side = {item['side']: item for item in outcomes}
+        self.assertEqual(by_side['in_vivo']['status'], 'infeasible')
+        self.assertEqual(by_side['in_vivo']['times'].size, 0)
+        manual = by_side['in_vitro']
+        self.assertEqual(manual['status'], 'available')
+        np.testing.assert_array_equal(manual['times'], [.125, 2.75])
+        self.assertEqual((manual['replicates'], manual['new_units']), (7, 14))
+        result = SimpleNamespace(settings=settings, designs={}, comparison=None,
+                                 analyzed_existing={}, generation_outcomes=outcomes)
+        timelines = {item['side']: item['inspection']['schedule_data']['schedules'][0]
+                     for item in build_combined_timelines(result, {'Excluded pair': 'c17'})}
+        self.assertFalse(timelines['in_vivo']['available'])
+        self.assertEqual(timelines['in_vivo']['points'], [])
+        self.assertTrue(timelines['in_vitro']['available'])
+        self.assertFalse(timelines['in_vitro']['simulated'])
+        self.assertEqual([point['time'] for point in timelines['in_vitro']['points']], [.125, 2.75])
+        manual['times'][0] = 99.
+        np.testing.assert_array_equal(row['sides']['in_vitro']['times'], [.125, 2.75])
 
     def test_generated_search_reuses_side_allocations_across_combinations_without_mixing_replicates(self):
         settings = dict(active_sides=('in_vitro', 'in_vivo'),

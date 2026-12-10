@@ -1,0 +1,42 @@
+{% if schedule_timelines %}
+<p class="design-help">Selected designs are stacked on each environment's own time axis. Open circles show retained observations; filled markers show proposed measurements. When both occur at the same time, their markers are separated vertically while their time coordinates stay the same.</p>
+<ul class="design-timeline-key">
+    <li><span class="design-point-symbol design-point-completed" aria-hidden="true"></span>Retained observations</li>
+    <li><span class="design-point-symbol" aria-hidden="true"></span>Proposed measurements</li>
+    <li><span class="design-point-symbol design-point-fixed" aria-hidden="true"></span>User-fixed proposed time</li>
+    <li><span class="design-point-symbol design-point-latest" aria-hidden="true"></span>Latest-before selection</li>
+    <li><span class="design-guide-symbol design-guide-completed" aria-hidden="true"></span>Latest retained time</li>
+</ul>
+{% for timeline in schedule_timelines %}
+<div data-combined-inspection-timeline="{{ timeline.side }}">
+    <script type="application/json" data-combined-timeline-data>{{ timeline.inspection|tojson }}</script>
+    <div class="design-interactive-plot design-schedule-timeline" data-design-plot>
+        <div id="{{ timeline.identifier }}-interactive" data-design-plot-target hidden role="img" aria-label="Selected schedules on the {{ timeline.label|lower }} time axis. Retained and proposed measurements are shown separately."></div>
+        <div data-design-plot-fallback>
+            {% if timeline.inspection.schedule_data.completed_points %}
+            <details><summary>Retained {{ timeline.label|lower }} observations shared by the designs</summary>
+                <div class="design-preview-table"><table>
+                    <thead><tr><th scope="col">Time</th><th scope="col">Rows</th><th scope="col">Reported independent units</th></tr></thead>
+                    <tbody>{% for point in timeline.inspection.schedule_data.completed_points %}<tr><td>{{ point.time }}</td><td>{{ point.completed_rows }}</td><td>{{ point.completed_units if point.completed_units is not none else 'Not supplied' }}</td></tr>{% endfor %}</tbody>
+                </table></div>
+            </details>
+            {% endif %}
+            <div class="design-preview-table"><table>
+                <caption>{{ timeline.label }} proposed sampling times</caption>
+                <thead><tr><th scope="col">Candidate</th><th scope="col">Times and replicates</th><th scope="col">Schedule availability</th></tr></thead>
+                <tbody>{% for schedule in timeline.inspection.schedule_data.schedules %}
+                    <tr data-combined-inspection-candidate="{{ schedule.id }}">
+                        <th scope="row"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ schedule.id }}" aria-hidden="true" hidden></span>{{ schedule.name }}</th>
+                        <td>{% for point in schedule.points %}{{ point.time }} ({% if point.new_replicates is none %}replicates not supplied{% else %}{{ point.new_replicates }} replicates{% endif %}){% if not loop.last %}<br>{% endif %}{% else %}{% if schedule.available %}None{% else %}Unavailable{% endif %}{% endfor %}</td>
+                        <td>{% if not schedule.simulated %}Not simulated. {% endif %}{% if schedule.available %}Sampling times available.{% else %}Proposed schedule unavailable.{% endif %}{% if schedule.message %} {{ schedule.message }}{% endif %}</td>
+                    </tr>
+                {% endfor %}</tbody>
+            </table></div>
+        </div>
+        <p class="design-help" data-design-plot-status role="status" aria-live="polite"></p>
+    </div>
+    <p class="design-help" data-combined-inspection-chart-status role="status" aria-live="polite"></p>
+</div>
+{% endfor %}
+<p class="design-help">Hover for times, roles, and reported counts. Retained rows and independent units are separate counts; an unreported replicate count remains unknown. Schedule availability does not imply that a candidate was simulated or fitted successfully.</p>
+{% endif %}

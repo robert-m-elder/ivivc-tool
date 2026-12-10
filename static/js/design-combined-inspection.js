@@ -55,6 +55,31 @@
         return {specification, message};
     }
 
+    function timelineFigure(chart, chosen) {
+        const label = chart.side === 'in_vitro' ? 'In vitro' : 'In vivo';
+        const title = label + ' sampling schedules';
+        const key = 'combined-timeline-' + chart.side + '-' +
+            chosen.selectedIds.map(id => id + chosen.colors[id]).join('-');
+        if (!chosen.selectedIds.length) {
+            const message = 'Choose designs in the comparison table to inspect their sampling times.';
+            return {message, specification: {data: [], render_key: key, empty_message: message,
+                layout: {title: {text: title, x: 0}, height: 240, uirevision: key,
+                    xaxis: {visible: false}, yaxis: {visible: false},
+                    annotations: [{xref: 'paper', yref: 'paper', x: .5, y: .5,
+                        text: 'Choose designs to inspect.', showarrow: false}]}}};
+        }
+        const schedules = chart.inspection?.schedule_data?.schedules || [];
+        const selected = schedules.filter(schedule => chosen.selectedIds.includes(schedule.id));
+        const unavailable = selected.filter(schedule => schedule.available === false).length;
+        const notSimulated = selected.filter(schedule => schedule.simulated === false).length;
+        const message = unavailable ? unavailable + ' selected designs have an unavailable proposed schedule in this environment. Known times remain visible.' :
+            notSimulated ? notSimulated + ' selected designs were not simulated. Their available sampling times are shown.' : '';
+        const specification = window.DesignTimelineFigure?.build(chart.inspection, chosen.selectedIds, chosen.colors,
+            {maximum, timeLabel: label + ' time', title, revision: key});
+        if (specification) specification.render_key = key;
+        return {specification, message};
+    }
+
     function fallback(chart) {
         if (!chart.plot) return;
         const target = chart.plot.querySelector('[data-design-plot-target]');
@@ -62,23 +87,23 @@
         const status = chart.plot.querySelector('[data-design-plot-status]');
         if (target) target.hidden = true;
         if (fallback) fallback.hidden = false;
-        if (status) status.textContent = 'Interactive plot unavailable. Selected candidate summaries and calculation details remain below.';
+        if (status) status.textContent = chart.timeline ?
+            'Interactive timeline unavailable. Selected sampling times remain in the table below.' :
+            'Interactive plot unavailable. Selected candidate summaries and calculation details remain below.';
     }
 
     function renderChart(state, chart, chosen, version) {
-        const {specification, message} = figure(state, chart, chosen);
-        if (chart.status) chart.status.textContent = message;
         if (!chart.plot) return;
         // The server SVG contains every candidate. It must never stand in for
         // a selected-only graph while rendering is pending or unavailable.
         const values = chart.plot.querySelector('[data-design-plot-fallback]');
-        if (values) values.textContent = 'Selected candidate summaries and calculation details are provided below.';
-        if (!chart.base || typeof window.DesignPlots?.update !== 'function') {
-            fallback(chart);
-            return;
-        }
+        if (values && !chart.timeline) values.textContent = 'Selected candidate summaries and calculation details are provided below.';
         const current = () => !state.disposed && version === state.version;
         try {
+            const {specification, message} = chart.timeline ? timelineFigure(chart, chosen) : figure(state, chart, chosen);
+            if (chart.status) chart.status.textContent = message;
+            if (!(chart.timeline ? chart.inspection : chart.base) || !specification ||
+                    typeof window.DesignPlots?.update !== 'function') { fallback(chart); return; }
             Promise.resolve(window.DesignPlots.update(chart.plot, specification)).then(result => {
                 if (current() && result?.ok === false) fallback(chart);
             }).catch(() => { if (current()) fallback(chart); });
@@ -132,6 +157,17 @@
             catch (error) { base = null; }
             if (!Array.isArray(base?.data) || !base.layout) base = null;
             state.charts.push({plot, base, id: element.dataset.combinedInspectionChart,
+                status: element.querySelector('[data-combined-inspection-chart-status]')});
+        });
+        all('timeline').forEach(element => {
+            const side = element.dataset.combinedInspectionTimeline;
+            if (!['in_vitro', 'in_vivo'].includes(side)) return;
+            let inspection;
+            try { inspection = JSON.parse(element.querySelector('[data-combined-timeline-data]')?.textContent || 'null'); }
+            catch (error) { inspection = null; }
+            if (inspection?.schema_version !== 1 || !Array.isArray(inspection.schedule_data?.schedules)) inspection = null;
+            state.charts.push({timeline: true, inspection, side, id: 'timeline-' + side,
+                plot: element.querySelector('[data-design-plot]'),
                 status: element.querySelector('[data-combined-inspection-chart-status]')});
         });
         state.changed = event => {

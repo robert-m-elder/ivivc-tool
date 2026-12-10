@@ -990,6 +990,38 @@ candidates, including generation failures and retained-only designs, remain
 selectable from the screening table. The full outcome table does not duplicate
 the selection controls.
 
+The **Candidate schedules** timelines stack up to five selected designs, using
+the shared inspection colors and original candidate order. In vitro and in vivo
+use separate plots with their native time coordinates. Each plot combines the
+environment's common retained observations with each candidate's proposed
+measurements. Neither IVIVC mapping nor requested time-count allocations create
+timeline coordinates.
+
+Retained observations use open circles. Proposed times use filled markers;
+user-fixed times and selected latest-before anchors use the corresponding
+stored role markers. Sampling again at a retained time produces two markers at
+the same horizontal coordinate, separated slightly in the vertical direction.
+Hover descriptions distinguish retained rows, reported independent units, and
+new replicates. Historical units remain unknown when count information was not
+supplied. The latest retained time is a neutral guide. Applicable sampling
+policies and timing requirements remain recorded in the detailed schedule
+sections.
+
+Schedule availability is separate from simulation and fitting availability.
+An excluded design keeps any known retained or proposed coordinates, including
+an explicit companion schedule when the other environment could not be
+generated. A selected row with no known coordinates retains its label and
+availability explanation without a fabricated point. Clearing the inspection
+selection clears timeline markers too. Numerical fallback tables preserve the
+retained coordinates and the selected designs' proposed times and replication.
+
+The timeline payload stores common retained observations once per environment.
+The existing timeline figure helper builds only the selected rows and accepts
+environment labels and a selection limit; ordinary planning keeps its existing
+three-schedule defaults. Timeline updates share the Combined inspection
+controller and plot lifecycle, so changing a selection does not request new
+generation, fitting, or simulation.
+
 Selected recovery plots retain the medians over complete usable recovered
 curves, and IVIVC plots retain pointwise median estimates at their native
 coordinates. Selection does not add empirical bands, reconstruct IVIVC source

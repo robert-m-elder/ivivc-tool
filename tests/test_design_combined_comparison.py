@@ -25,6 +25,23 @@ class CombinedIntegratedComparison(unittest.TestCase):
 
     def assert_inspection_identity(self, result, context):
         identifiers = {row['name']: row['id'] for row in context['comparison_overview']['candidates']}
+        self.assertEqual([item['side'] for item in context['schedule_timelines']],
+                         list(result.settings['active_sides']))
+        for timeline in context['schedule_timelines']:
+            side = timeline['side']
+            data = timeline['inspection']['schedule_data']
+            self.assertEqual([(row['name'], row['id']) for row in data['schedules']],
+                             list(identifiers.items()))
+            old = result.analyzed_existing.get(side)
+            np.testing.assert_array_equal([point['time'] for point in data['completed_points']],
+                                          [] if old is None else np.unique(old.time))
+            for row in data['schedules']:
+                if row['name'] in result.designs:
+                    design = result.designs[row['name']]
+                    np.testing.assert_array_equal([point['time'] for point in row['points']],
+                                                  getattr(design, side + '_times'))
+                elif not row['available']:
+                    self.assertEqual(row['points'], [])
         records = context['schedules'] + context['schedule_sections'] + context['ivivc_fit_rows']
         records += [row for section in context['recovery_sections'] for row in section['rows']]
         records += [row for section in context['output_sections'] for row in section['candidates']]

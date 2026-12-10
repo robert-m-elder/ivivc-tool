@@ -81,6 +81,7 @@
         <h3 id="combined-schedules-heading" tabindex="-1">Candidate schedules</h3>
         <p class="design-help">Schedule details follow the inspection selection above.</p>
         <p class="design-help" data-combined-inspection-empty hidden>Choose a design to inspect its schedules and timing details.</p>
+        {% include 'design/_combined_timelines.html' %}
         {% if schedules %}
         <div class="design-preview-table"><table>
             <caption>Sampling counts for each candidate and environment</caption>

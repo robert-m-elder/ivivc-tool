@@ -203,6 +203,23 @@ assumption. The screening table, matrix, performance plot, full outcome table, a
 information remain available independently of this selection. Inspection uses
 the completed results and does not run another calculation.
 
+**Candidate schedules** now includes a stacked timeline for each active
+environment. The same selected designs and colors appear in both timelines,
+each on its own time axis. Coordinates come from the entered or generated
+schedule and retained observations; an IVIVC does not rescale these axes.
+Open circles identify retained observations and filled markers identify new
+measurements. When new measurements repeat a retained time, the two markers
+are separated vertically without changing their time coordinates. Hover shows
+the proposed replication and the historical row and independent-unit counts
+where supplied. An unreported historical replicate count remains unknown.
+
+A selected design keeps its timeline row when its proposed schedule is
+unavailable. Known retained observations and any available schedule in the
+other environment remain visible, with the unavailable schedule and simulation
+status explained. A complete candidate still requires all its requested
+schedules before simulation. If interactive plotting is unavailable, numerical
+tables retain the sampling times and counts for the selected designs.
+
 | Result | Interpretation |
 | --- | --- |
 | Recovery error | Difference between each recovered curve and that simulated study's generating trajectory, over the selected evaluation domain. |

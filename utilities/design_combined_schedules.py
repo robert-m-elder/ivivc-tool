@@ -359,14 +359,20 @@ def generate_combined_schedules(form, settings, candidates, environments, sampli
         clone = dict(row, sides={side: dict(request) for side, request in row['sides'].items()})
         complete = True
         for side, request in row['sides'].items():
-            if side not in sampling:
-                continue
-            spec, environment = sampling[side], environments[side]
+            environment = environments[side]
             old = environment.analyzed_existing
             history = np.array([], dtype=float) if old is None else np.unique(old.time)
+            spec = sampling.get(side)
             if request['kind'] == 'manual':
-                if spec['manual_constraints_enabled']:
+                if spec is not None and spec['manual_constraints_enabled']:
                     outcomes.append(_inspect_manual(row, side, request, environment, spec, history))
+                else:
+                    # Keep explicit companion coordinates even if another side
+                    # later makes the complete candidate unavailable.
+                    outcome = _base_outcome(row, side, request, environment, history)
+                    _record_times(outcome, request['times'], history)
+                    outcome['message'] = 'Explicitly specified added observations.'
+                    outcomes.append(outcome)
                 continue
             key = (side, request['number_of_times'], request['replicates'])
             if key not in generated:

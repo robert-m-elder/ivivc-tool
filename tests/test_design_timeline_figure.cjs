@@ -124,3 +124,69 @@ test('building a timeline does not mutate inspection data or selection', () => {
     assert.deepEqual(first, figure.build(data, ids));
     assert.equal(JSON.stringify(first).includes('Infinity'), false);
 });
+
+test('configured timelines retain five requested rows, native coordinates, colors and unavailable rows', () => {
+    const data = fixture();
+    data.schedule_data.schedules.push(
+        {id: 'schedule-4', name: 'Unavailable candidate', status: 'Schedule unavailable',
+            message: 'No feasible <sampling> schedule', available: false, simulated: false, points: []},
+        {id: 'schedule-5', name: 'Sixth candidate', points: [point(3), point(8)]});
+    const ids = data.schedule_data.schedules.map(schedule => schedule.id).reverse();
+    const colors = {'schedule-0': '#123456', 'schedule-1': '#234567', 'schedule-2': '#345678',
+        'schedule-3': '#456789', 'schedule-4': '#56789a'};
+    const options = {maximum: 5, timeLabel: 'In vitro time', title: 'In vitro schedules',
+        revision: 'combined-timeline-in_vitro'};
+    const before = JSON.stringify(data);
+    const value = figure.build(data, ids, colors, options);
+    const lines = schedules(value);
+    assert.deepEqual(lines.map(line => line.meta.schedule_id), data.schedule_data.schedules.slice(0, 5).map(row => row.id));
+    assert.deepEqual(lines.map(line => line.x), data.schedule_data.schedules.slice(0, 5).map(row => row.points.map(point => point.time)));
+    assert.deepEqual(lines.map(line => line.marker.color), Object.values(colors));
+    assert.deepEqual(value.layout.yaxis.tickvals, [0, 1, 2, 3, 4]);
+    assert.equal(value.layout.xaxis.title.text, options.timeLabel);
+    assert.equal(value.layout.title.text, options.title);
+    assert.equal(value.layout.uirevision, options.revision);
+    assert.ok(lines.every(line => line.hovertemplate.includes(options.timeLabel)));
+    const unavailable = value.layout.annotations.find(item => item.y === 4);
+    assert.ok(unavailable);
+    assert.equal(unavailable.xref, 'paper');
+    assert.ok(unavailable.hovertext.includes('No feasible &lt;sampling&gt; schedule'));
+    assert.deepEqual(lines[4].x, []);
+    assert.deepEqual(lines[4].y, []);
+    assert.equal(JSON.stringify(data), before);
+    assert.equal(schedules(figure.build(data, ids)).length, 3);
+});
+
+test('repeated retained times keep separate new markers and supplied counts without moving time', () => {
+    const data = fixture();
+    const schedule = data.schedule_data.schedules[0];
+    schedule.simulated = false;
+    schedule.available = true;
+    schedule.status = 'Excluded because another environment is unavailable';
+    schedule.message = 'These explicit times remain specified.';
+    data.schedule_data.completed_points = [
+        point(2, {completed: true, completed_rows: 2, completed_units: 12}),
+        point(3, {completed: true, completed_rows: 2, completed_units: null}),
+    ];
+    schedule.points = [
+        point(2, {new_replicates: 4}),
+        point(4, {new_replicates: 6}),
+    ];
+    data.schedule_data.schedules[1].points = [];
+    const before = JSON.stringify(data);
+    const value = figure.build(data, [schedule.id, 'schedule-1'], {}, {maximum: 5});
+    const [line, retainedOnly] = schedules(value);
+    assert.deepEqual(line.x, [2, 3, 2, 4]);
+    assert.notEqual(line.y[0], line.y[2]);
+    assert.equal((line.y[0] + line.y[2]) / 2, 0);
+    assert.deepEqual([line.y[1], line.y[3]], [0, 0]);
+    assert.deepEqual(line.marker.symbol, ['circle-open', 'circle-open', 'circle', 'circle']);
+    assert.deepEqual(line.text[0].match(/\d+/g), ['2', '12']);
+    assert.deepEqual(line.text[1].match(/\d+/g), ['2']);
+    assert.deepEqual(line.text[2].match(/\d+/g), ['4']);
+    assert.ok(line.text.every(text => text.includes(schedule.status) && text.includes(schedule.message)));
+    assert.deepEqual(retainedOnly.x, [2, 3]);
+    assert.deepEqual(retainedOnly.y, [1, 1]);
+    assert.equal(value.layout.annotations.length, 0);
+    assert.equal(JSON.stringify(data), before);
+});
