@@ -2553,7 +2553,7 @@ test("combined comparison navigation follows retained results and edits never tr
     await page.successfulCalculation(html);
     const visible = () => page.sectionLinks.querySelectorAll("button").filter(button => !button.hidden);
     assert.deepEqual(visible().map(button => button.dataset.designSection),
-        ["combined-summary-heading", "combined-schedules-heading", "combined-recovery-heading"]);
+        ["combined-schedules-heading", "combined-recovery-heading", "combined-summary-heading"]);
     assert(!visible().some(button => button.dataset.designSection === "combined-ivivc-heading"));
     page.task.value = "study";
     await page.emit(page.task, "change");
@@ -3508,4 +3508,44 @@ test("invalid systematic preview allocations and stale mode changes cannot repla
     assert.equal(copy.disabled, true);
     assert(controls.candidates.every(candidate => candidate.row.dataset.combinedActive === "false"));
     assert.equal(controls.generationContent.innerHTML, "<p>Valid systematic preview</p>");
+});
+
+test('supporting navigation and numerical fallback links open their own collapsed ancestors without requests', async () => {
+    const page = fixture({combined: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    await page.successfulCalculation();
+    const append = (parent, tag, attributes = {}) => {
+        const node = page.document.createElement(tag);
+        for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+        parent.append(node); return node;
+    };
+    // Use real parent relationships, including non-heading summary targets.
+    page.content.replaceChildren();
+    const appendix = append(page.content, 'details');
+    append(appendix, 'summary', {id: 'combined-supporting-heading', tabindex: '-1'});
+    const outcomes = append(appendix, 'details');
+    const outcomeTarget = append(outcomes, 'summary', {id: 'combined-outcomes-heading', tabindex: '-1'});
+    const sourceDetails = append(appendix, 'details');
+    const sourceTarget = append(sourceDetails, 'h4', {id: 'combined-source-values', tabindex: '-1'});
+    const link = append(page.content, 'a', {'data-design-result-link': '', href: '#combined-source-values'});
+    const child = append(link, 'span');
+    const oldStatus = page.comparisonStatus.textContent;
+    await page.emit(page.resultsButton, 'click');
+    page.sectionSelect.value = 'combined-outcomes-heading';
+    await page.emit(page.sectionSelect, 'change');
+    assert.equal(appendix.open, true); assert.equal(outcomes.open, true);
+    assert.equal(sourceDetails.open, false);
+    assert.equal(page.document.activeElement, outcomeTarget);
+    appendix.open = outcomes.open = false;
+    const event = await page.emit(child, 'click');
+    assert.equal(event.defaultPrevented, true);
+    assert.equal(appendix.open, true); assert.equal(sourceDetails.open, true);
+    assert.equal(outcomes.open, false);
+    assert.equal(page.document.activeElement, sourceTarget);
+    assert.equal(page.comparisonStatus.textContent, oldStatus);
+    assert.equal(page.requests.length, 1);
+    link.setAttribute('href', '#no-such-result');
+    assert.equal((await page.emit(link, 'click')).defaultPrevented, false);
+    link.setAttribute('href', '#task');
+    assert.equal((await page.emit(link, 'click')).defaultPrevented, false, 'Result links cannot target the input form.');
 });

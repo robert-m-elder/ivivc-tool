@@ -50,6 +50,16 @@
             // in-flight render finish its cleanup before touching its target.
             predecessor: previous && previous.draining ? previous.ready : null,
         };
+        // Native toggle events do not bubble. Listen on each enclosing details
+        // element, including nested source sections, and release them on purge.
+        state.details = [];
+        state.expanded = event => { if (event.target.open) resizeFigure(state); };
+        for (let node = wrapper.parentElement; node; node = node.parentElement) {
+            if (node.tagName === 'DETAILS') {
+                node.addEventListener('toggle', state.expanded);
+                state.details.push(node);
+            }
+        }
         states.set(wrapper, state);
         return state;
     }
@@ -161,6 +171,7 @@
                 if (!state || state.disposed) return;
                 state.disposed = true;
                 state.pending = null;
+                state.details.forEach(node => node.removeEventListener('toggle', state.expanded));
                 clear(state);
             });
         },

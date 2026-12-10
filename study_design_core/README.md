@@ -714,6 +714,13 @@ measurement count and one metric without summing environment costs or combining
 outcomes into a score. These presentation choices reuse the stored results;
 they do not refit, resimulate, or change the numerical summaries.
 
+The Combined result view puts the compact comparison and selected schedules
+and recovery/IVIVC plots first. Full inputs, sources, all-candidate tables, and
+selected numerical diagnostics are in the collapsed supporting area below.
+Warnings and incomplete counts remain beside the principal views. Moving or
+expanding these sections does not change candidates, selection identity,
+metric denominators, numerical results, or simulation work.
+
 ### Recovery outputs and evaluation domain
 
 `candidate.recovery[environment]` retains fitted models, fitted curves, optional

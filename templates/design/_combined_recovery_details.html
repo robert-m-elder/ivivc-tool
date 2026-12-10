@@ -1,0 +1,21 @@
+{% if recovery_sections %}
+<section class="design-section" aria-labelledby="combined-recovery-details-heading">
+    <h3 id="combined-recovery-details-heading" tabindex="-1">Selected recovery values and diagnostics</h3>
+    {% for section in recovery_sections %}
+    <h4 id="{{ section.identifier }}-details-heading" tabindex="-1">{{ section.label }} · {{ section.model }}</h4>
+        <div class="design-preview-table"><table>
+            <caption>{{ section.label }} recovery: every requested study remains in the availability counts</caption>
+            <thead><tr><th scope="col">Candidate</th><th scope="col">Fits / studies</th><th scope="col">Curves / studies</th><th scope="col">Intervals / studies</th><th scope="col">Truth / studies</th><th scope="col">Mean integrated RMSE</th><th scope="col">Mean normalized RMSE</th><th scope="col">Mean maximum error</th><th scope="col">Mean curve-interval width</th></tr></thead>
+            <tbody>{% for row in section.rows %}<tr data-combined-inspection-candidate="{{ row.candidate_id }}"><th scope="row"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</th><td>{{ row.fits }} / {{ row.total }}</td><td>{{ row.curves }} / {{ row.total }}</td><td>{{ row.intervals }} / {{ row.total }}</td><td>{{ row.truth }} / {{ row.total }}</td>{% for key in ['integrated_rmse', 'normalized_integrated_rmse', 'maximum_absolute_error', 'mean_curve_interval_width'] %}<td>{{ row.metrics[key].mean }} (n={{ row.metrics[key].count }})</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table></div>
+        <p class="design-help">Metric summaries use available calculations; read their counts alongside the estimates. A dash means unavailable. Interval widths describe approximate {{ section.confidence_level }}% fitted mean-curve intervals from parameter covariance and exclude future-observation scatter. Recovery errors describe variation across the simulated studies under the supplied assumptions.</p>
+        <details><summary>{{ section.label }} metric distributions and calculation details</summary>
+            {% for row in section.rows %}<div data-combined-inspection-candidate="{{ row.candidate_id }}"><h4><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</h4>
+            <div class="design-preview-table"><table>
+                <thead><tr><th scope="col">Metric</th><th scope="col">Available / studies</th><th scope="col">Mean</th><th scope="col">Median</th><th scope="col">90th percentile</th><th scope="col">95th percentile</th></tr></thead>
+                <tbody>{% for metric in row.metrics.values() %}<tr><th scope="row">{{ metric.label }}</th><td>{{ metric.count }} / {{ row.total }}</td><td>{{ metric.mean }}</td><td>{{ metric.median }}</td><td>{{ metric.p90 }}</td><td>{{ metric.p95 }}</td></tr>{% endfor %}</tbody>
+            </table></div>{{ failures(row.failures) }}</div>{% endfor %}
+        </details>
+    {% endfor %}
+</section>
+{% endif %}

@@ -45,7 +45,7 @@
             .map(trace => trace.meta.candidate_id)).size;
         const reference = data.some(trace => trace.meta?.role === 'reference' && hasPoints(trace));
         const message = !chosen.selectedIds.length ? 'Choose up to ' + maximum + ' designs in the comparison table.' :
-            available ? available + ' of ' + chosen.selectedIds.length + ' selected designs have a usable curve in this view. Read their calculation counts below.' :
+            available ? available + ' of ' + chosen.selectedIds.length + ' selected designs have a usable curve in this view. Numerical details are linked below.' :
                 reference ? 'No selected recovered curve is available. Only the central generating reference is shown; it is an assumption, not a recovered fit.' :
                     'No estimates are available for the selected designs in this view. Their calculation counts and diagnostics remain available.';
         const key = 'combined-inspection-' + chart.id + '-' + chosen.selectedIds.map(id => id + chosen.colors[id]).join('-');
@@ -95,7 +95,7 @@
         if (fallback) fallback.hidden = false;
         if (status) status.textContent = chart.timeline ?
             'Interactive timeline unavailable. Selected sampling times remain in the table below.' :
-            'Interactive plot unavailable. Selected candidate summaries and calculation details remain below.';
+            'Interactive plot unavailable. Use the numerical details link below for the selected designs.';
     }
 
     function renderChart(state, chart, chosen, version) {
@@ -103,7 +103,7 @@
         // The server SVG contains every candidate. It must never stand in for
         // a selected-only graph while rendering is pending or unavailable.
         const values = chart.plot.querySelector('[data-design-plot-fallback]');
-        if (values && !chart.timeline) values.textContent = 'Selected candidate summaries and calculation details are provided below.';
+        if (values && !chart.timeline) values.textContent = 'Use the numerical details link below for selected candidate summaries and calculation counts.';
         const current = () => !state.disposed && version === state.version;
         try {
             const {specification, message} = chart.timeline ? timelineFigure(chart, chosen) : figure(state, chart, chosen);

@@ -881,16 +881,43 @@ establish a runtime guarantee or scientific validation of a study or IVIVC.
 
 ### Reading combined results
 
-The result sections follow the comparison navigation: **Inputs**,
-**Interpretation**, **Sources**, **Comparison**, **Schedules**, **Recovery**,
-and **IVIVC**. The Inputs section records the submitted settings, count choices,
-and calculation notes. The Sources section shows generating references and
-retained observations before the candidate outcomes. Schedules, Recovery, and IVIVC
-show details for the inspection selection described below. The other
-sections remain available independently of that selection.
+Results follow this order: brief comparison context; systematic matrix and
+performance plot; compact **Screen candidates** table; selected sampling
+timelines and recovery/IVIVC plots; collapsed **Supporting information and
+calculation details**. The comparison context states the common study count
+once. Both overview views remain visible, and their shared outcome selector
+still updates the existing screening cells without recreating inspection
+controls.
 
-**Candidate comparison** begins with a compact **Screen candidates** table
-placing measurement effort beside one selected assessment outcome. Every
+Supporting information contains full submitted inputs and count combinations,
+interpretation, sources and retained observations, reference plots, the
+comprehensive **All outcomes** table, and selected sampling/recovery/IVIVC
+numerical details and diagnostics. All outcomes retains every candidate; the
+candidate-specific details follow the shared inspection selection even when
+the appendix is closed. Consequential calculation notes stay above the
+comparison, generation reasons and timing exceptions stay in screening rows,
+and selected plots retain incomplete fit/curve/interval/truth counts and
+conditional-interval notices. Routine complete counts are left in the tables.
+
+Comparison navigation puts the principal views first. Supporting destinations
+include the inputs used, sources, all outcomes, and selected numerical details.
+Section navigation and `data-design-result-link` anchors open every enclosing
+`details` before focusing and scrolling to their result target. Result links
+are scoped to the current result fragment and do not submit forms or alter
+inspection selections. Obsolete targets are ignored.
+
+The shared plot renderer listens directly for native `toggle` events on each
+enclosing `details` (these events do not bubble). Expanding either the appendix
+or a nested source section resizes only already-rendered, visible charts,
+without replotting or resetting zoom/legend state. Pending renders resize after
+completion; purge removes all expansion listeners before replacement/reuse.
+Plot failures keep numerical-details links reachable. Timeline fallbacks retain
+actual selected coordinates; recovery/IVIVC fallbacks avoid unselected SVGs and
+point to the linked numerical tables in supporting information.
+
+**Candidate comparison** places its compact **Screen candidates** table after
+the matrix and performance plot, with measurement effort beside one selected
+assessment outcome. Every
 requested expanded candidate appears in entered order, including generated
 variants that could not be simulated. Each environment has its own
 additional-distinct-time, replication, and new-measurement entries. Repeated
@@ -961,8 +988,8 @@ complete designs rather than replication at unchanged actual times.
 
 The numerical **All outcomes** table retains entered order and every
 outcome with its full count, including candidates without plot markers and
-the reasons for generation failures. It starts collapsed for every candidate
-count and remains near the comparison visuals. The matrix and performance plot
+the reasons for generation failures. It starts collapsed inside Supporting
+information below the selected plots. The matrix and performance plot
 remain displayed; the plot starts open. The screening table and matrix remain
 usable if interactive plotting fails, and the initial screening values and
 full outcome table remain available if browser scripting fails.
@@ -990,7 +1017,7 @@ candidates, including generation failures and retained-only designs, remain
 selectable from the screening table. The full outcome table does not duplicate
 the selection controls.
 
-The **Candidate schedules** timelines stack up to five selected designs, using
+The **Selected sampling schedules** timelines stack up to five selected designs, using
 the shared inspection colors and original candidate order. In vitro and in vivo
 use separate plots with their native time coordinates. Each plot combines the
 environment's common retained observations with each candidate's proposed
@@ -1074,7 +1101,7 @@ subsequent improvement search reaches a search or exchange limit.
 Independent recovery sections use the actual selected recovery fits. They show
 integrated RMSE, normalized integrated RMSE, maximum absolute error, and fitted
 mean-curve interval width. Requested-study and metric-availability counts remain
-visible. The plots show pointwise medians across complete available recovered
+in the supporting tables, with incomplete counts beside the principal plots. The plots show pointwise medians across complete available recovered
 curves; each numerical error still uses that study's own generating trajectory.
 The central reference provides visual context. Covariance interval width
 describes uncertainty in a fitted mean curve, excluding future-observation
@@ -1535,7 +1562,8 @@ python -m pip install -r requirements-test.txt
 python -m pytest tests/test_design_*.py
 python -m pytest tests/test_study_design*.py
 node --test tests/test_design_frontend.cjs tests/test_design_data_frontend.cjs tests/test_design_plots.cjs tests/test_design_timeline_figure.cjs tests/test_design_schedule_frontend.cjs tests/test_design_recovery_figure.cjs tests/test_design_recovery_frontend.cjs
-node --test tests/test_design_combined_comparison.cjs
+python -m pytest tests/test_design_combined*.py tests/test_design_plotly.py
+node --test tests/test_design_combined*.cjs tests/test_design_plots.cjs tests/test_design_frontend.cjs
 ```
 
 The frontend checks use Node's built-in test runner and a small DOM fixture;

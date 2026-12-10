@@ -128,11 +128,21 @@ global optimality or improved IVIVC performance. See
 
 ## Read the results
 
-The output begins with **Inputs used for this comparison** and
-**Interpretation**, followed by **Sources and retained observations**. Review
-the submitted settings, calculation notes, and expected behavior before
-comparing candidates. The comparison navigation follows the same order and
-lets you jump directly to a section.
+Results begin with brief comparison context, then the matrix and performance
+plot, the compact screening table, and the selected schedules and recovery/IVIVC
+plots. Both overview views stay visible. Full inputs, interpretation, sources,
+reference plots, comprehensive tables, timing explanations, distributions, and
+diagnostics are in **Supporting information and calculation details**, which
+starts collapsed below the selected plots.
+
+Use the section navigation or the numerical-details links beside each selected
+plot to open the relevant supporting section. Enclosing panels open
+automatically, and revealed charts resize without another calculation.
+Consequential calculation notes, schedule/timing exceptions, and incomplete
+assessment counts remain visible in the main results. Full denominators remain
+in the numerical tables. If interactive plotting fails, the numerical links
+still open the selected values and diagnostics; schedule timelines retain
+numerical fallback tables.
 
 Compare measurement effort with each selected outcome and its availability.
 There is no overall score or automatic preferred candidate. Additional times,
@@ -154,7 +164,7 @@ by keyboard. Complete outcomes show the value without repeating their counts.
 Partial outcomes show the available count and denominator; unavailable outcomes
 show a dash and their availability status. If every result is complete, the
 availability column is hidden. Exact counts remain in each value's hover and
-accessible description and in **All outcomes** below. The simulated-study count
+accessible description and in **All outcomes** in Supporting information. The simulated-study count
 is stated once when available; IVIVC counts can instead refer to point
 calculations or estimate/truth pairs.
 
@@ -178,7 +188,7 @@ separate markers and are not added to matrix cells.
 
 **All outcomes** retains the full comparison with each environment's effort,
 all selected outcomes and counts, and generation reasons. It starts collapsed
-for every comparison below the matrix and plot. Changing result
+inside Supporting information and always retains every requested design. Changing result
 selectors only changes the display. Counts from the two
 environments are not added into a common cost; candidates without a usable
 metric remain in the table even if they have no plot marker. A retained-only
@@ -203,7 +213,7 @@ interval-width statistic and is not a simultaneous band.
 
 Inspection shows the selected candidates' actual schedules, timing information,
 recovery summaries and distributions, and applicable IVIVC outputs and
-diagnostics in the following **Candidate schedules**, **Independent curve
+diagnostics in the following **Selected sampling schedules**, **Independent curve
 recovery**, and **IVIVC assessment** sections. Failed candidates remain
 selectable. If no selected recovery curve is available, any remaining dashed
 generating reference is identified as an
@@ -211,7 +221,7 @@ assumption. The screening table, matrix, performance plot, full outcome table, a
 information remain available independently of this selection. Inspection uses
 the completed results and does not run another calculation.
 
-**Candidate schedules** now includes a stacked timeline for each active
+**Selected sampling schedules** now includes a stacked timeline for each active
 environment. The same selected designs and colors appear in both timelines,
 each on its own time axis. Coordinates come from the entered or generated
 schedule and retained observations; an IVIVC does not rescale these axes.

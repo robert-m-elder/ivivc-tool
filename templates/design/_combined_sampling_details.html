@@ -1,0 +1,16 @@
+<section class="design-section" aria-labelledby="combined-sampling-details-heading">
+    <h3 id="combined-sampling-details-heading" tabindex="-1">Selected sampling details</h3>
+        {% if schedules %}
+        <div class="design-preview-table"><table>
+            <caption>Sampling counts for each candidate and environment</caption>
+            <thead><tr><th scope="col">Candidate</th><th scope="col">Environment</th><th scope="col">Additional measurement times</th><th scope="col">Replicates at each</th><th scope="col">Existing distinct times</th><th scope="col">Additional distinct times</th><th scope="col">Repeated existing times</th><th scope="col">Total distinct times</th><th scope="col">New measurements</th></tr></thead>
+            <tbody>{% for row in schedules %}<tr data-combined-inspection-candidate="{{ row.candidate_id }}"><th scope="row"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</th><td>{{ row.side }}</td><td>{{ row.times }}</td><td>{{ row.replicates }}</td><td>{{ row.existing }}</td><td>{{ row.additional }}</td><td>{{ row.repeated }}</td><td>{{ row.total }}</td><td>{{ row.measurements }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <p class="design-help">Sampling again at a retained time adds independent measurements without adding a distinct time. New replicate counts do not change historical values or reduce their SEM. Reference-source rows are not counted as retained observations unless explicitly selected for that role.</p>
+        <details><summary>Future variability and observation availability</summary>
+            {% for row in schedules %}<div data-combined-inspection-candidate="{{ row.candidate_id }}"><h4><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }} · {{ row.side }}</h4><p>{{ row.variability }}</p>{{ failures(row.failures) }}</div>{% endfor %}
+            <p class="design-help">Future SD and its minimum use the analyzed response scale. CV is a fraction of absolute response. A failed addition remains an unavailable study; it is not replaced with a fit using only historical observations.</p>
+        </details>
+        {% endif %}
+        {% if schedule_sections %}{% include 'design/_combined_schedule_details.html' %}{% endif %}
+</section>

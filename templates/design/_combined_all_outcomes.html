@@ -1,5 +1,5 @@
 <details class="design-combined-all-outcomes" data-combined-all-outcomes>
-    <summary>All outcomes ({{ comparison_overview.candidates|length }} designs)</summary>
+    <summary id="combined-outcomes-heading">All outcomes ({{ comparison_overview.candidates|length }} designs)</summary>
     <div class="design-preview-table"><table>
         <caption>Sampling effort and all separate assessment outcomes</caption>
         <thead><tr>
@@ -28,5 +28,5 @@
         </tr>{% endfor %}</tbody>
     </table></div>
     <p class="design-help">Recovery means use available studies. IVIVC means and RMSE use available point calculations over the requested evaluation coordinates. Read the counts alongside each value; different candidates can have different availability. A dash means unavailable, including errors without assumed truth. Candidates excluded before simulation retain their generation diagnostics and have no simulated outcomes.</p>
-    <p class="design-help">New measurements are counted separately in each environment. They do not determine the number of animals or combine experimental costs. The detailed sections below retain interval interpretation, coverage, and calculation failures.</p>
+    <p class="design-help">New measurements are counted separately in each environment. They do not determine the number of animals or combine experimental costs. The selected details retain interval interpretation, coverage, and calculation failures.</p>
 </details>

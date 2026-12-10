@@ -534,11 +534,13 @@
 .design-page .design-combined-performance,
 .design-page .design-combined-all-outcomes { margin-top: 1rem; }
 .design-page .design-combined-performance > summary,
-.design-page .design-combined-all-outcomes > summary {
+.design-page .design-combined-all-outcomes > summary,
+.design-page [data-combined-supporting] > summary {
     font-weight: 600;
     cursor: pointer;
     margin-bottom: .75rem;
 }
+.design-page [data-combined-supporting]:not([open]) > summary { margin-bottom: 0; }
 .design-page .design-combined-matrix-table :is(th, td) { min-width: 6.5rem; }
 .design-page .design-combined-matrix-table td { border-inline-start: 1px solid var(--design-border); }
 .design-page .design-combined-matrix-table td .design-help { margin: .25rem 0 0; }

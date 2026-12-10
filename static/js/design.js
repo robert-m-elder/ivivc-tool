@@ -92,8 +92,11 @@
                 ['prediction', 'Targets'], ['failures', 'Details'],
             ],
             combined: [
-                ['summary', 'Inputs'], ['assumptions', 'Interpretation'], ['sources', 'Sources'],
                 ['comparison', 'Comparison'], ['schedules', 'Schedules'], ['recovery', 'Recovery'], ['ivivc', 'IVIVC'],
+                ['supporting', 'Supporting information'], ['summary', 'Inputs used'],
+                ['sources', 'Sources'], ['outcomes', 'All outcomes'],
+                ['sampling-details', 'Sampling details'], ['recovery-details', 'Recovery details'],
+                ['ivivc-details', 'IVIVC details'], ['assumptions', 'Interpretation'],
             ],
         };
         if (sectionLinks) Object.entries(comparisonSections).forEach(([kind, sections]) => {
@@ -1153,6 +1156,17 @@
             const button = sectionButtons.find(candidate => !candidate.hidden &&
                 candidate.dataset.designSection === sectionSelect.value);
             if (button) navigateSection(button);
+        });
+        content.addEventListener('click', event => {
+            const link = event.target.closest('[data-design-result-link]');
+            if (!link) return;
+            const href = link.getAttribute('href');
+            if (!href?.startsWith('#')) return;
+            const target = document.getElementById(href.slice(1));
+            if (!target || !content.contains(target)) return;
+            event.preventDefault();
+            navigationRevision++;
+            focusTarget(target);
         });
         root.addEventListener('click', event => {
             const add = event.target.closest('[data-add-timing]');

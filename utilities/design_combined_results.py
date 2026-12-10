@@ -41,6 +41,12 @@ def _failures(error_rows):
                 examples=examples)
 
 
+def _availability_notices(counts, total, denominator):
+    """Keep exceptions beside plots; full denominators stay in appendix tables."""
+    return [f'{label}: {count} / {total} {denominator}'
+            for label, count in counts if count < total]
+
+
 def _median_by_point(values):
     values = np.asarray(values, dtype=float)
     available = np.isfinite(values)
@@ -121,7 +127,13 @@ def _recovery_sections(result):
             rows.append(dict(name=name, candidate_id=candidate_ids[name], total=summary['n_trials'],
                              fits=summary['n_fit_available'], curves=summary['n_curve_available'],
                              intervals=summary['n_interval_available'], truth=summary['n_truth_available'],
-                             metrics=metrics, failures=_failures(recovery.errors)))
+                             metrics=metrics, failures=_failures(recovery.errors),
+                             notices=_availability_notices([
+                                 ('Available fits', summary['n_fit_available']),
+                                 ('Complete recovered curves', summary['n_curve_available']),
+                                 ('Fitted intervals', summary['n_interval_available']),
+                                 ('Assumed truth', summary['n_truth_available']),
+                             ], summary['n_trials'], 'studies')))
             if recovery.curve_available.any():
                 median = np.median(recovery.fitted_curves[recovery.curve_available], axis=0)
                 style = _candidate_style(index)
@@ -162,6 +174,9 @@ def _ivivc_sections(result):
         simulated = candidate.ivivc
         fit_rows.append(dict(name=name, candidate_id=candidate_ids[name], total=simulated.n_simulations,
                              fits=int(np.count_nonzero(simulated.fit_success)),
+                             notices=_availability_notices([
+                                 ('Available IVIVC fits', int(np.count_nonzero(simulated.fit_success))),
+                             ], simulated.n_simulations, 'studies'),
                              failures=_failures([item.errors for item in simulated.assessments])))
     for key, requested, title in (
         ('relationship', result.settings['relationship'], 'IVIVC relationship'),
@@ -176,6 +191,14 @@ def _ivivc_sections(result):
                 continue
             rows.append(dict(_output_result(name, key, summary, candidate.ivivc, result.settings['method']),
                              candidate_id=candidate_ids[name]))
+            row = rows[-1]
+            row['notices'] = _availability_notices([
+                ('Available estimates', row['point_count']),
+                ('Available intervals', row['interval_count']),
+                ('Assumed truth', row['truth_count']),
+            ], row['n_simulations'] * len(row['points']), 'point calculations')
+            if row['diagnostics']['conditional_count']:
+                row['notices'].append('Some intervals are conditional on successful propagation draws')
             points = np.full((candidate.n_simulations, len(summary['coordinate'])), np.nan)
             for trial, assessment in enumerate(candidate.ivivc.assessments):
                 output = getattr(assessment, key)

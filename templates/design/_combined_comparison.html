@@ -21,6 +21,8 @@
             </select>
         </div>
     </div>
+    {% include 'design/_combined_matrix.html' %}
+    {% include 'design/_combined_comparison_plot.html' %}
     <h4 id="combined-screening-heading" class="design-combined-screening-heading">Screen candidates</h4>
     <p id="combined-inspection-help" class="design-help">Select up to five designs to inspect their schedules, recovery curves, and IVIVC details below. Selection uses the completed results and does not run another calculation.</p>
     <div class="design-combined-inspection-controls">
@@ -51,7 +53,10 @@
                         <input id="combined-inspect-{{ candidate.id }}" type="checkbox" data-combined-inspection-select="{{ candidate.id }}" aria-label="Inspect {{ candidate.name }}" aria-describedby="combined-inspection-help" disabled>
                         <span class="design-schedule-swatch" data-combined-inspection-swatch="{{ candidate.id }}" aria-hidden="true" hidden></span>
                     </label></td>
-                    <th scope="row">{{ candidate.name }}</th>
+                    <th scope="row">{{ candidate.name }}
+                        {% for problem in candidate.problems %}<p class="design-help">{{ problem.side }}: {{ problem.message or problem.status }}</p>{% endfor %}
+                        {% for section in schedule_sections if section.candidate_id == candidate.id and section.timing_flag %}<p class="design-help" title="{{ section.timing_flag.title }}">{{ section.side }}: {{ section.timing_flag.label }}. {{ section.timing_flag.title }}</p>{% endfor %}
+                    </th>
                     {% for environment in comparison_overview.environments %}
                     {% set effort = candidate.effort[environment.key] %}
                     <td class="design-combined-screening-effort">{% if effort is not none %}{% if effort.measurements == 0 %}Retained observations only<br>0 new measurements{% else %}{{ effort.additional }} additional{% if effort.get('replicates') is not none %} · {{ effort.replicates }} reps/time{% endif %}<br>{{ effort.measurements }} new measurements{% if effort.repeated %}<br>{{ effort.repeated }} repeated existing {% if effort.repeated == 1 %}time{% else %}times{% endif %}{% endif %}{% endif %}{% else %}—{% endif %}</td>
@@ -62,8 +67,5 @@
             {% endfor %}</tbody>
         </table>
     </div>
-    <p id="combined-screening-help" class="design-help">{% if comparison_overview.get('studies_per_candidate') is not none %}{{ comparison_overview.studies_per_candidate }} simulated studies per assessed design. {% endif %}Additional means new distinct times; reps/time is replication at each proposed time. Availability is shown when incomplete; exact counts remain on each outcome and in All outcomes below. A dash means unavailable. Sampling counts remain separate by environment.</p>
-    {% include 'design/_combined_matrix.html' %}
-    {% include 'design/_combined_comparison_plot.html' %}
-    {% include 'design/_combined_all_outcomes.html' %}
+    <p id="combined-screening-help" class="design-help">Additional means new distinct times; reps/time is replication at each proposed time. Availability is shown when incomplete; exact counts remain on each outcome and in All outcomes in Supporting information. A dash means unavailable. Sampling counts remain separate by environment.</p>
 </section>

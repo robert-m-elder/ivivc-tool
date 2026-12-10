@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../static/js/design-plots.js'), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function fixture({missing = false, react, resize} = {}) {
+function fixture({missing = false, react, resize, nested = false} = {}) {
     class Element {
         constructor(attributes = {}) {
             this.attributes = attributes;
@@ -17,6 +17,7 @@ function fixture({missing = false, react, resize} = {}) {
             this.parentElement = null;
             this.hidden = false;
             this.textContent = '';
+            this.tagName = 'DIV'; this.open = false; this.listeners = {};
         }
         get id() { return this.attributes.id || ''; }
         get isConnected() {
@@ -35,13 +36,19 @@ function fixture({missing = false, react, resize} = {}) {
             return found;
         }
         querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+        addEventListener(type, listener) { (this.listeners[type] ||= new Set()).add(listener); }
+        removeEventListener(type, listener) { this.listeners[type]?.delete(listener); }
+        toggle(open) { this.open = open; for (const listener of this.listeners.toggle || []) listener({target: this}); }
         getClientRects() {
-            for (let node = this; node; node = node.parentElement) if (node.hidden) return [];
+            for (let node = this; node; node = node.parentElement)
+                if (node.hidden || (node.tagName === 'DETAILS' && !node.open)) return [];
             return this.isConnected ? [{}] : [];
         }
     }
     const root = new Element();
-    const wrapper = root.append(new Element({'data-design-plot': ''}));
+    const outer = root.append(new Element()), inner = outer.append(new Element());
+    if (nested) outer.tagName = inner.tagName = 'DETAILS';
+    const wrapper = inner.append(new Element({'data-design-plot': ''}));
     const target = wrapper.append(new Element({'data-design-plot-target': '', id: 'reference-plot'}));
     target.hidden = true;
     const spec = wrapper.append(new Element({'data-design-plot-spec': ''}));
@@ -59,7 +66,7 @@ function fixture({missing = false, react, resize} = {}) {
     };
     const window = missing ? {} : {Plotly};
     vm.runInNewContext(source, {window});
-    return {root, wrapper, target, spec, fallback, status, calls, window, api: window.DesignPlots};
+    return {root, wrapper, target, spec, fallback, status, calls, window, outer, inner, api: window.DesignPlots};
 }
 
 test('initialization renders finite numerical data once and uses shared interactive settings', async () => {
@@ -315,4 +322,42 @@ test('missing update targets or an unavailable CDN resolve safely with numerical
     assert.equal(f.fallback.hidden, false);
     assert.equal(f.target.hidden, true);
     assert.match(f.status.textContent, /accompanying numerical results remain available/);
+});
+
+test('expanding nested supporting sections resizes visible charts without replotting or losing UI state', async () => {
+    const f = fixture({nested: true});
+    await f.api.initialize(f.root);
+    assert.equal(f.calls.resize.length, 0);
+    f.outer.toggle(true);
+    assert.equal(f.calls.resize.length, 0, 'An inner section is still closed.');
+    f.inner.toggle(true);
+    assert.equal(f.calls.resize.length, 1);
+    f.outer.toggle(false); f.outer.toggle(true);
+    assert.equal(f.calls.resize.length, 2);
+    assert.equal(f.calls.react.length, 1);
+    assert.equal(f.calls.purge.length, 0);
+    assert.equal(f.fallback.hidden, true);
+});
+
+test('expansion during pending rendering and after disposal respects the renderer lifecycle', async () => {
+    let finish;
+    const f = fixture({nested: true, react: () => new Promise(resolve => {finish = resolve;})});
+    const pending = f.api.initialize(f.root);
+    await Promise.resolve();
+    f.outer.toggle(true); f.inner.toggle(true);
+    assert.equal(f.calls.resize.length, 0);
+    finish(); await pending;
+    assert.equal(f.calls.resize.length, 1);
+    f.api.purge(f.root);
+    assert.equal(f.outer.listeners.toggle.size, 0);
+    assert.equal(f.inner.listeners.toggle.size, 0);
+    f.inner.toggle(false); f.inner.toggle(true);
+    assert.equal(f.calls.resize.length, 1);
+    f.window.Plotly.react = () => Promise.resolve();
+    await f.api.initialize(f.root);
+    assert.equal(f.outer.listeners.toggle.size, 1);
+    assert.equal(f.inner.listeners.toggle.size, 1);
+    const count = f.calls.resize.length;
+    f.inner.toggle(false); f.inner.toggle(true);
+    assert.equal(f.calls.resize.length, count + 1);
 });

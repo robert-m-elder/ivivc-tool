@@ -1,0 +1,162 @@
+"""Results keep warnings and selection visible while details remain reachable."""
+
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import unittest
+
+from utilities.design_combined_results import present_combined_result
+from test_design_combined import course, ivivc_form, run
+from test_design_combined_generation import generated_form, timing_window
+
+try:
+    from jinja2 import Environment, FileSystemLoader, StrictUndefined
+except ImportError:
+    Environment = None
+
+
+class ResultTree(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.nodes, self.stack = [], []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        node = dict(tag=tag, attrs=dict(attrs), ancestors=list(self.stack), text='')
+        self.nodes.append(node)
+        if tag not in ('input', 'br', 'hr', 'img', 'meta', 'link'):
+            self.stack.append(node)
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index]['tag'] == tag:
+                del self.stack[index:]
+                break
+
+    def handle_data(self, data):
+        for node in self.stack:
+            node['text'] += data
+
+    def marked(self, attribute):
+        return [node for node in self.nodes if attribute in node['attrs']]
+
+    def by_id(self, identifier):
+        return next(node for node in self.nodes if node['attrs'].get('id') == identifier)
+
+    @staticmethod
+    def supporting(node):
+        return any('data-combined-supporting' in parent['attrs'] for parent in node['ancestors'])
+
+
+@unittest.skipIf(Environment is None, 'Template checks require Jinja2.')
+class CombinedResultsOrganization(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.result = run(ivivc_form(
+            combined_recover_in_vitro='on',
+            combined_in_vitro_recovery_model='exponential_normalized',
+            combined_candidate_1_name='Second design',
+            combined_candidate_1_in_vivo_times='0,2,8',
+            combined_candidate_1_in_vivo_replicates='2',
+        ), in_vivo_source=course(), existing_in_vitro=course(rate=.2))
+        cls.template = Environment(
+            loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
+            autoescape=True, undefined=StrictUndefined,
+        ).get_template('design/_combined_results.html')
+
+    def render(self, result=None, warnings=()):
+        context = present_combined_result(self.result if result is None else result)
+        context['warnings'].extend(warnings)
+        html = self.template.render(**context)
+        return context, ResultTree(html)
+
+    def test_overviews_and_selection_precede_selected_plots_and_collapsed_support(self):
+        context, tree = self.render(warnings=['Consequential <warning>'])
+        support, = tree.marked('data-combined-supporting')
+        self.assertNotIn('open', support['attrs'])
+        self.assertNotEqual(tree.by_id('combined-supporting-heading')['attrs'].get('tabindex'), '-1')
+        order = [tree.marked(attribute)[0] for attribute in (
+            'data-combined-matrix', 'data-combined-effort-panel', 'data-combined-screening',
+            'data-combined-inspection-timeline', 'data-combined-inspection-chart', 'data-combined-supporting')]
+        self.assertEqual([tree.nodes.index(node) for node in order], sorted(tree.nodes.index(node) for node in order))
+        for attribute in ('data-combined-inspection-select', 'data-combined-inspection-chart',
+                          'data-combined-inspection-timeline'):
+            self.assertTrue(all(not tree.supporting(node) for node in tree.marked(attribute)))
+        for identifier in ('combined-summary-heading', 'combined-assumptions-heading', 'combined-sources-heading',
+                           'combined-outcomes-heading', 'combined-sampling-details-heading',
+                           'combined-recovery-details-heading', 'combined-ivivc-details-heading'):
+            self.assertTrue(tree.supporting(tree.by_id(identifier)))
+        warning, = [node for node in tree.nodes if node['tag'] == 'li' and node['text'] == 'Consequential <warning>']
+        self.assertFalse(tree.supporting(warning))
+        self.assertFalse(any(node['tag'] == 'warning' for node in tree.nodes))
+        controls = tree.marked('data-combined-inspection-select')
+        self.assertEqual(len(controls), len(context['comparison_overview']['candidates']))
+        all_outcomes, = tree.marked('data-combined-all-outcomes')
+        self.assertTrue(tree.supporting(all_outcomes))
+        self.assertFalse(any('data-combined-inspection-candidate' in node['attrs']
+                             for node in tree.nodes if all_outcomes in node['ancestors']))
+        ids = [node['attrs']['id'] for node in tree.nodes if 'id' in node['attrs']]
+        self.assertEqual(len(ids), len(set(ids)))
+        for link in tree.marked('data-design-result-link'):
+            target = tree.by_id(link['attrs']['href'][1:])
+            self.assertTrue(tree.supporting(target))
+            self.assertEqual(target['attrs']['tabindex'], '-1')
+
+    def test_figures_keep_native_values_and_detail_rows_keep_candidate_identity(self):
+        context, tree = self.render()
+        expected = {item['identifier']: item['figure'] for item in
+                    context['source_previews'] + context['recovery_sections'] + context['output_sections']}
+        for identifier, figure in expected.items():
+            if figure is None:
+                continue
+            plot = tree.by_id(identifier + '-interactive')['ancestors'][-1]
+            spec, = [node for node in tree.marked('data-design-plot-spec') if plot in node['ancestors']]
+            self.assertEqual(json.loads(spec['text']), figure)
+        detail_rows = [node for node in tree.marked('data-combined-inspection-candidate') if tree.supporting(node)]
+        self.assertEqual(set(node['attrs']['data-combined-inspection-candidate'] for node in detail_rows),
+                         {candidate['id'] for candidate in context['comparison_overview']['candidates']})
+        # Missing generating truth must remain visible beside the selected
+        # recovery plot even though full availability tables moved below.
+        row = next(section for section in context['recovery_sections'] if section['side'] == 'in_vitro')['rows'][0]
+        self.assertTrue(row['notices'])
+        notes = [node for node in tree.marked('data-combined-inspection-candidate')
+                 if not tree.supporting(node) and node['tag'] == 'p']
+        for notice in row['notices']:
+            self.assertTrue(any(notice in node['text'] for node in notes))
+
+    def test_all_generation_failures_remain_visible_and_have_reachable_diagnostics(self):
+        failed = run(generated_form(combined_candidate_0_in_vivo_number_of_times='1', **timing_window()),
+                     in_vivo_source=course())
+        context, tree = self.render(failed)
+        self.assertFalse(context['has_comparison'])
+        rows = tree.marked('data-combined-screening-row')
+        self.assertEqual(len(rows), len(context['comparison_overview']['candidates']))
+        self.assertTrue(all(row['attrs']['data-combined-availability-state'] == 'not_simulated' for row in rows))
+        for candidate, row in zip(context['comparison_overview']['candidates'], rows):
+            for problem in candidate['problems']:
+                self.assertIn(problem['message'] or problem['status'], row['text'])
+        self.assertTrue(tree.supporting(tree.by_id('combined-sampling-details-heading')))
+
+    def test_fit_and_output_exceptions_keep_their_study_and_point_denominators(self):
+        failed = run(ivivc_form(combined_ivivc_in_vivo_model='double_exponential'),
+                     in_vivo_source=course(), existing_in_vitro=course(rate=.2))
+        context, tree = self.render(failed)
+        fit, = context['ivivc_fit_rows']
+        output, = context['output_sections']
+        row, = output['candidates']
+        self.assertEqual(fit['fits'], 0)
+        self.assertIn(f"0 / {fit['total']} studies", fit['notices'][0])
+        total = row['n_simulations'] * len(row['points'])
+        self.assertGreater(total, fit['total'])
+        self.assertTrue(any(f'0 / {total} point calculations' in notice for notice in row['notices']))
+        main_notes = [node for node in tree.marked('data-combined-inspection-candidate')
+                      if not tree.supporting(node) and node['tag'] == 'p']
+        for notice in fit['notices'] + row['notices']:
+            self.assertTrue(any(notice in node['text'] for node in main_notes))
+        complete = present_combined_result(self.result)
+        vivo = next(section for section in complete['recovery_sections'] if section['side'] == 'in_vivo')
+        self.assertTrue(all(not row['notices'] for row in vivo['rows']))
+
+
+if __name__ == '__main__':
+    unittest.main()
