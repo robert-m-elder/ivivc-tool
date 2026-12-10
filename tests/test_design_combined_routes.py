@@ -553,7 +553,8 @@ class CombinedDesignRoutes(unittest.TestCase):
         manifest = preview['candidate_manifest']
         self.assertEqual(manifest['candidate_count'], 2)
         self.assertEqual(preview['workload']['candidate_simulations'], 0)
-        self.assertFalse(self.copy_ids(preview['html']))
+        self.assertEqual(set(self.copy_ids(preview['html'])),
+                         {variant['variant_id'] for variant in manifest['variants'].values()})
         self.assertEqual(len(preview['schedules']), 2)
         for row in preview['schedules']:
             variant = manifest['variants'][row['candidate_name']]

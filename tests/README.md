@@ -79,6 +79,7 @@ python -m pytest -q \
 
 node --test \
   tests/test_design_frontend.cjs \
+  tests/test_design_combined_inputs.cjs \
   tests/test_design_combined_comparison.cjs
 ```
 

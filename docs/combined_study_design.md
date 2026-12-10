@@ -63,21 +63,34 @@ calibration observations simulated for each candidate.
    response scale. Replicate counts describe independent units. Historical SEM
    is never divided by the future count; any assumption used for missing
    historical precision must be selected explicitly.
-5. **Define named candidate rows.** Enter times manually or request a generated
-   schedule independently in each environment. The generated count is
-   **additional distinct times**, including mandatory new times. Retained times
-   do not consume that count. Manual sampling at an existing time adds new
-   measurements without adding a distinct time.
-6. **Choose replicate alternatives.** Enter one count or a list in each varied
-   environment. Pair lists in order, or explicitly request all combinations
-   within that row. A single count stays fixed across the other list. For
-   example, `2, 4` and `3, 6` give two paired allocations or four combinations.
-   Different named schedule rows are never combined automatically.
+5. **Choose a count sweep.** The default **Matched counts** combines the
+   additional-time choices `3, 4, 5` with replicate choices `1, 2, 3`, giving
+   nine candidates. Both selected future environments use the same count pair
+   and generate their actual times separately. To hold one future environment
+   constant, choose **Vary in vitro only** or **Vary in vivo only** and enter one
+   count pair for the companion. **Independent counts** crosses the environment
+   grids; two three-by-three grids give 81 candidates. Lists accept commas or
+   spaces and can contain irregular choices. Switching modes preserves separate
+   independent and held-companion entries.
+6. **Add specific or named designs when needed.** Open the optional section and
+   add an explicit schedule or a generated schedule with selected count choices.
+   Named designs are included alongside the sweep; closing the section does not
+   remove them. Uncheck the sweep option to compare named designs alone. Each
+   named replicate field accepts one count or up to six choices. Pair lists in
+   order or request all combinations within that row; a single count is reused.
+   Different named rows are not combined automatically. Shared expandable help
+   explains these inputs without repeating it beneath every field.
 7. **Preview generated times, then calculate.** Check the proposed allocations,
    timing diagnostics, and measurement totals. A generated sweep variant can
    be added as an editable copy while preserving the sweep. Calculation uses
    the current active inputs; later edits mark the displayed comparison out
    of date until recalculated.
+
+Generated counts mean **additional distinct times**, including required new
+times. Retained times do not consume that count. Manual sampling at an existing
+time adds new measurements without adding a distinct time. When all selected
+environments contain retained observations only, the sweep controls are inactive;
+add a named design to assess that baseline.
 
 There are at most six named rows, six replicate choices per environment, and
 100 expanded candidates. Replicate counts range from 1 to 100. Curve-recovery
@@ -87,6 +100,10 @@ assessment applies the tighter limits of 1,200 candidate-study simulations,
 use the expanded candidate count, including schedules that may prove
 unavailable. Exceeding a limit gives an input error before source fitting;
 the app preserves the requested settings rather than reducing them silently.
+The live summary shows systematic and named candidate totals, simulated-study
+work, and applicable IVIVC draw counts. If an imported target is needed to count
+the evaluation points, the complete point-draw total is checked during
+calculation. The summary does not predict elapsed runtime.
 
 Manual schedules keep their times across replicate choices. Generated times
 can change with replication, especially when existing observations already

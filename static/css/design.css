@@ -499,6 +499,32 @@
 .design-page .design-variability-options { --design-field-gap: .5rem; }
 .design-page .design-variability-help > summary { font-size: .875rem; }
 
+/* Combined counts stay compact without changing the shared control or type size. */
+.design-page .design-combined-sweep-grid {
+    grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, 1fr));
+}
+.design-page .design-combined-candidate-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+}
+.design-page .design-combined-candidate-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+}
+.design-page .design-combined-candidate-header > .design-field { margin-bottom: 0; }
+.design-page .design-combined-allocation { margin: .65rem 0; padding: .65rem .75rem; }
+.design-page .design-combined-allocation .design-field-grid { --design-field-gap: .35rem; }
+.design-page .design-combined-named-designs {
+    margin-top: 1rem;
+    border-top: 1px solid var(--design-border);
+    padding-top: .75rem;
+}
+.design-page .design-combined-named-designs > summary { font-weight: 600; cursor: pointer; }
+.design-page .design-combined-named-candidate { margin: .75rem 0; padding: .75rem; }
+.design-page .design-combined-input-help { margin-top: .5rem; }
+.design-page .design-combined-input-help > summary { cursor: pointer; }
+.design-page .design-combined-workload { margin-top: .75rem; }
+.design-page [data-combined-workload-note][data-state="error"] { color: var(--design-error); }
+
 /* Four shared rows keep a row's labels, controls, help, and errors independent.
    Auto-sized label tracks follow wrapping/zoom; one-column grids naturally
    allocate a separate set of tracks to each field. No text is truncated. */
@@ -532,6 +558,11 @@
     .design-page .design-import-precision-grid > .design-field-grid,
     .design-page .design-timing-bound > .design-field-grid {
         grid-template-rows: subgrid;
+    }
+    .design-page .design-combined-candidate-header > .design-combined-remove {
+        grid-column: 2;
+        grid-row: 2;
+        align-self: start;
     }
 }
 /* Preprocessing stays together; place reversal beside the normalization control. */
@@ -625,6 +656,11 @@
 @media (max-width: 640px) {
     .design-page .design-page-width { width: min(100% - 1.25rem, 1120px); }
     .design-page .design-field-grid { grid-template-columns: 1fr; }
+    .design-page .design-combined-candidate-header > .design-combined-remove {
+        grid-column: 1;
+        grid-row: auto;
+        justify-self: start;
+    }
     .design-page .design-section { padding: .9rem; }
     .design-page .design-task-field { max-width: 100%; }
     .design-page .design-dataset { --design-control-height: 2.75rem; }

@@ -7,10 +7,11 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../static/js/design.js"), "utf8");
+const combinedInputsSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-inputs.js"), "utf8");
 
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
-function fixture({planning = false, calibration = false, combined = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs,
+function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs,
                   mountPrefix = ""} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
@@ -509,11 +510,41 @@ function fixture({planning = false, calibration = false, combined = false, plots
         controls.intervalDraws = field("combined_interval_draws", "8", ivivcAdvanced);
         controls.referenceDraws = calibrationControls ? calibrationControls.referenceDraws : field("reference_draws", "4", details);
         const candidatesGroup = element("fieldset", {id: "combined-candidates", "data-combined-candidates": "", "data-max-candidates": "100"}, group);
-        controls.add = element("button", {type: "button", "data-add-combined-candidate": ""}, candidatesGroup);
+        if (sweeps) {
+            const limits = element("script", {id: "combined-workload-limits", type: "application/json"}, root);
+            limits.textContent = JSON.stringify({candidates: 100, recovery_candidate_simulations: 10000,
+                ivivc_candidate_simulations: 1200, ivivc_propagation_draws: 100000,
+                ivivc_point_draws: 10000000});
+            const sweep = controls.sweep = {sides: {}};
+            sweep.enabled = field("combined_sweep_enabled", "on", candidatesGroup, "input", "checkbox");
+            sweep.enabled.checked = true;
+            const sweepControls = element("div", {"data-combined-sweep-controls": ""}, candidatesGroup);
+            sweep.mode = field("combined_sweep_mode", "matched", sweepControls, "select");
+            for (const mode of ["matched", "in_vitro", "in_vivo", "independent"]) element("option", {value: mode}, sweep.mode);
+            for (const [key, suffix, value] of [["times", "number_of_times", "3, 4, 5"],
+                                               ["replicates", "replicates", "1, 2, 3"]]) {
+                const shared = element("div", {"data-combined-sweep-shared": ""}, sweepControls);
+                sweep[key] = field("combined_sweep_" + suffix, value, shared);
+            }
+            for (const side of ["in_vitro", "in_vivo"]) {
+                const row = element("fieldset", {"data-combined-sweep-side": side}, sweepControls);
+                const label = element("legend", {"data-combined-sweep-side-label": side}, row);
+                const times = field("combined_sweep_" + side + "_number_of_times", "3, 4, 5", row);
+                const replicates = field("combined_sweep_" + side + "_replicates", "1, 2, 3", row);
+                sweep.sides[side] = {row, label, times, replicates};
+            }
+            sweep.unavailable = element("p", {"data-combined-sweep-unavailable": ""}, candidatesGroup);
+            sweep.summary = element("p", {"data-combined-sweep-summary": ""}, candidatesGroup);
+            controls.namedDetails = element("details", {id: "combined-named-designs", "data-combined-named-designs": ""}, candidatesGroup);
+            const namedSummary = element("summary", {}, controls.namedDetails);
+            controls.namedSummary = element("span", {"data-combined-named-summary": ""}, namedSummary);
+        }
+        const namedParent = controls.namedDetails || candidatesGroup;
+        controls.add = element("button", {type: "button", "data-add-combined-candidate": ""}, namedParent);
         for (let index = 0; index < 6; index++) {
             const prefix = "combined_candidate_" + index + "_";
             const row = element("fieldset", {"data-combined-candidate": String(index),
-                "data-combined-active": String(index === 0)}, candidatesGroup);
+                "data-combined-active": String(index === 0 && !sweeps)}, namedParent);
             const name = field(prefix + "name", "Design " + (index + 1), row);
             element("p", {id: name.id + "-error", "data-error-for": name.id, hidden: ""}, row);
             const sides = {};
@@ -538,6 +569,10 @@ function fixture({planning = false, calibration = false, combined = false, plots
             controls.candidates.push({row, name, sides, combinations, replicateSummary, remove});
         }
         controls.expansionSummary = element("p", {"data-combined-expansion-summary": ""}, candidatesGroup);
+        if (sweeps) {
+            controls.workloadSummary = element("p", {"data-combined-workload-summary": ""}, candidatesGroup);
+            controls.workloadNote = element("p", {"data-combined-workload-note": ""}, candidatesGroup);
+        }
         controls.generate = element("button", {id: "generate-combined-candidates", type: "button",
             "data-generation-url": mountPrefix + "/generate-candidates"}, group);
         controls.generationToggle = element("button", {id: "toggle-combined-generation-preview", type: "button",
@@ -576,7 +611,7 @@ function fixture({planning = false, calibration = false, combined = false, plots
         entries() { return this.items[Symbol.iterator](); }
     }
 
-    vm.runInNewContext(source, {
+    const context = vm.createContext({
         document,
         window: {DesignPlots: plots, DesignScheduleInspection: inspection, DesignRecoveryInspection: recovery,
                  DesignPerformanceInspection: performance,
@@ -589,7 +624,9 @@ function fixture({planning = false, calibration = false, combined = false, plots
         fetch(url, options) {
             return new Promise((resolve, reject) => requests.push({url, options, resolve, reject}));
         },
-    }, {filename: "design.js"});
+    });
+    vm.runInContext(combinedInputsSource, context, {filename: "design-combined-inputs.js"});
+    vm.runInContext(source, context, {filename: "design.js"});
 
     async function emit(node, type, extra = {}) {
         const event = {type, target: node, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra};
@@ -613,7 +650,7 @@ function fixture({planning = false, calibration = false, combined = false, plots
         navigation, studySection, calibrationSection, combinedSection, commonSection, studyHeading, calibrationHeading,
         calculationHeading, outerDetails, comparisonStatus, taskLabel, sectionSelect, sectionLinks, sectionControls, operationFeedback, operationText, resultsHeading,
         calculate, completed, planningGroup, observationKind, observationValue, minimumSd, profileFile,
-        availability, successfulCalculation,
+        availability, successfulCalculation, submitted: () => new Map(new SubmittedFormData(form).entries()),
         ivivcGroup, scalingGroup, ivivcApproach, ivivcModel, ivivcMethod, ivivcPair,
         interpolation, scalingModel, extrapolation, ivivcTarget, ratioFile,
         measuredMode, completedError, completedFile, completedScaleHelp, firstMode, firstTime, futurePolicy, addTiming, timingRows,
@@ -3208,4 +3245,267 @@ test("malformed or incomplete replicate variants retain the prior preview and ca
     controls.sides.in_vitro.mode.value = "additions";
     await page.emit(controls.sides.in_vitro.mode, "change");
     assert.equal(candidate.replicateSummary.dataset.expandedCount, "");
+});
+
+function systematicVariant(mode, allocation, times, {sweep = true} = {}) {
+    const entries = ["in_vitro", "in_vivo"].filter(side => allocation[side]).map(side => [side, allocation[side]]);
+    const identity = "s_" + mode + entries.map(([side, counts]) =>
+        "_" + side.replace("in_", "") + counts.number_of_times + "x" + counts.replicates).join("");
+    const name = "Systematic [" + entries.map(([side, counts]) =>
+        side.replaceAll("_", " ") + " N=" + counts.number_of_times + ", n=" + counts.replicates).join("; ") + "]";
+    return Object.entries(times).map(([side, values]) => ({candidate_index: -1,
+        variant_id: identity, candidate_name: name, origin: "systematic", sweep_mode: mode,
+        allocation, replicate_counts: Object.fromEntries(entries.map(([key, counts]) => [key, counts.replicates])),
+        shared_coordinates: mode === "matched" ? entries[0][1] : null,
+        is_sweep: sweep, side, times: values}));
+}
+
+test("systematic defaults submit one matched grid and exclude unused named specifications", async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined;
+    controls.recovery.in_vitro.checked = true;
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "9");
+    assert.equal(controls.workloadSummary.dataset.candidateSimulations, "900");
+    assert.equal(controls.generate.disabled, false);
+    for (const side of ["in_vitro", "in_vivo"]) {
+        assert.equal(controls.sides[side].sampling.first.disabled, false);
+        assert.equal(controls.sweep.sides[side].times.disabled, true);
+    }
+    await page.successfulCalculation();
+    const submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_sweep_enabled"), "on");
+    assert.equal(submitted.get("combined_sweep_mode"), "matched");
+    assert.equal(submitted.get("combined_sweep_number_of_times"), "3, 4, 5");
+    assert.equal(submitted.get("combined_sweep_replicates"), "1, 2, 3");
+    assert(!Array.from(submitted.keys()).some(key => key.startsWith("combined_candidate_")));
+    assert(!submitted.has("combined_sweep_in_vitro_number_of_times"));
+    assert(!submitted.has("combined_sweep_in_vivo_replicates"));
+});
+
+test("sweep modes retain independent and held allocations while excluding inactive fields", async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined, sweep = controls.sweep;
+    controls.recovery.in_vitro.checked = true;
+    sweep.times.value = "3, 7";
+    sweep.replicates.value = "2, 5";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    sweep.mode.value = "independent";
+    await page.emit(sweep.mode, "change");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "81");
+    assert(!page.submitted().has("combined_sweep_number_of_times"));
+    sweep.sides.in_vitro.times.value = "4, 8";
+    sweep.sides.in_vitro.replicates.value = "2, 4";
+    sweep.sides.in_vivo.times.value = "3, 6";
+    sweep.sides.in_vivo.replicates.value = "1, 3";
+    await page.emit(sweep.sides.in_vivo.replicates, "input");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "16");
+    sweep.mode.value = "in_vitro";
+    await page.emit(sweep.mode, "change");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "4");
+    assert.equal(sweep.sides.in_vivo.times.value, "3");
+    assert.equal(sweep.sides.in_vivo.replicates.value, "3");
+    sweep.sides.in_vivo.times.value = "5";
+    sweep.sides.in_vivo.replicates.value = "6";
+    await page.emit(sweep.sides.in_vivo.replicates, "input");
+    sweep.mode.value = "independent";
+    await page.emit(sweep.mode, "change");
+    assert.equal(sweep.sides.in_vitro.times.value, "4, 8");
+    assert.equal(sweep.sides.in_vivo.times.value, "3, 6");
+    assert.equal(sweep.sides.in_vivo.replicates.value, "1, 3");
+    sweep.mode.value = "in_vitro";
+    await page.emit(sweep.mode, "change");
+    assert.equal(sweep.sides.in_vivo.times.value, "5");
+    assert.equal(sweep.sides.in_vivo.replicates.value, "6");
+    controls.sides.in_vivo.mode.value = "fixed";
+    await page.emit(controls.sides.in_vivo.mode, "change");
+    assert(!page.submitted().has("combined_sweep_in_vivo_number_of_times"));
+    assert(!page.submitted().has("combined_sweep_in_vitro_number_of_times"));
+    assert.equal(page.submitted().get("combined_sweep_number_of_times"), "3, 7");
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    assert(!Array.from(page.submitted().keys()).some(key => key.startsWith("combined_sweep_")));
+    page.task.value = "combined";
+    controls.sides.in_vivo.mode.value = "prospective";
+    await page.emit(page.task, "change");
+    assert.equal(sweep.mode.value, "in_vitro");
+    assert.equal(sweep.sides.in_vivo.times.value, "5");
+    assert.equal(sweep.sides.in_vivo.replicates.value, "6");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "4");
+});
+
+test("retained-only comparisons omit sweep fields and retain a named baseline when its section is collapsed", async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined;
+    page.task.value = "combined";
+    controls.sides.in_vivo.mode.value = "fixed";
+    await page.emit(page.task, "change");
+    assert(!Array.from(page.submitted().keys()).some(key => key.startsWith("combined_sweep_")));
+    assert.equal(controls.generate.disabled, true);
+    await page.emit(controls.add, "click");
+    assert.equal(controls.namedDetails.open, true);
+    const candidate = controls.candidates[0];
+    candidate.name.value = "Retained baseline";
+    await page.emit(candidate.name, "input");
+    controls.namedDetails.open = false;
+    await page.emit(controls.namedDetails, "toggle");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "1");
+    assert.equal(page.submitted().get("combined_candidate_0_name"), "Retained baseline");
+    assert(!page.submitted().has("combined_candidate_0_in_vivo_times"));
+    assert(!page.submitted().has("combined_sweep_enabled"));
+    await page.successfulCalculation();
+    controls.sides.in_vivo.mode.value = "prospective";
+    await page.emit(controls.sides.in_vivo.mode, "change");
+    assert.equal(controls.sweep.enabled.checked, true);
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "10");
+    assert.equal(page.comparisonStatus.dataset.state, "stale");
+});
+
+test("copying a systematic allocation adds one manual named design and preserves its generating sweep", async () => {
+    for (const multiple of [true, false]) {
+        const replicateChoices = multiple ? "1, 2" : "2";
+        const page = fixture({combined: true, sweeps: true});
+        const controls = page.combined, sweep = controls.sweep;
+        controls.recovery.in_vitro.checked = true;
+        sweep.times.value = "3";
+        sweep.replicates.value = replicateChoices;
+        page.task.value = "combined";
+        await page.emit(page.task, "change");
+        await page.successfulCalculation("<p>Retained comparison</p>");
+        const allocation = {in_vitro: {number_of_times: 3, replicates: 2},
+                            in_vivo: {number_of_times: 3, replicates: 2}};
+        const rows = systematicVariant("matched", allocation, {in_vitro: [0, 2, 4], in_vivo: [0, 4, 8]}, {sweep: multiple});
+        const pending = page.emit(controls.generate, "click");
+        page.requests.at(-1).resolve({ok: true, json: async () => generationPayload(rows)});
+        await pending;
+        const copy = controls.copyButton(rows[0].variant_id);
+        await page.emit(copy, "click");
+        const added = controls.candidates[0];
+        assert.equal(added.row.dataset.combinedActive, "true");
+        assert.equal(controls.namedDetails.open, true);
+        assert.equal(sweep.enabled.checked, true);
+        assert.equal(sweep.times.value, "3");
+        assert.equal(sweep.replicates.value, replicateChoices);
+        assert.equal(controls.expansionSummary.dataset.expandedCount, multiple ? "3" : "2");
+        assert.equal(added.sides.in_vitro.times.value, "0, 2, 4");
+        assert.equal(added.sides.in_vivo.times.value, "0, 4, 8");
+        for (const side of ["in_vitro", "in_vivo"]) {
+            assert.equal(added.sides[side].replicates.value, "2");
+            assert.equal(added.sides[side].kind.value, "manual");
+            assert.equal(controls.sides[side].sampling.constraints.checked, true);
+        }
+        assert.notEqual(added.name.value, rows[0].candidate_name);
+        assert.equal(copy.disabled, true);
+        assert.equal(page.content.innerHTML, "<p>Retained comparison</p>");
+        assert.equal(page.comparisonStatus.dataset.state, "stale");
+        await page.successfulCalculation();
+        const submitted = new Map(page.requests.at(-1).options.body.entries());
+        assert.equal(submitted.get("combined_sweep_replicates"), replicateChoices);
+        assert.equal(submitted.get("combined_candidate_0_in_vivo_replicates"), "2");
+    }
+});
+
+test("systematic and named candidates share the cap and an oversized request is stopped before fetching", async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined, sweep = controls.sweep;
+    sweep.times.value = "1,2,3,4,5,6,7,8,9,10";
+    sweep.replicates.value = "1,2,3,4,5,6,7,8,9,10";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "100");
+    assert.equal(controls.workloadSummary.dataset.candidateSimulations, "10000");
+    await page.emit(controls.add, "click");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "101");
+    await page.emit(page.form, "submit");
+    assert.equal(page.requests.length, 0);
+    assert.equal(page.summary.hidden, false);
+    await page.emit(controls.generate, "click");
+    assert.equal(page.requests.length, 0);
+    await page.emit(controls.candidates[0].remove, "click");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "100");
+    sweep.enabled.checked = false;
+    await page.emit(sweep.enabled, "change");
+    await page.emit(page.form, "submit");
+    assert.equal(page.requests.length, 0);
+    assert.equal(page.summary.hidden, false);
+});
+
+test("workload guidance retains requested draws, marks unknown target work, and does not restrict generation", async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined, sweep = controls.sweep;
+    controls.ivivc.checked = true;
+    controls.intervalDraws.value = "100";
+    sweep.mode.value = "independent";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(controls.expansionSummary.dataset.expandedCount, "81");
+    assert.equal(controls.workloadSummary.dataset.candidateSimulations, "8100");
+    assert.equal(controls.workloadSummary.dataset.propagationDraws, "810000");
+    await page.emit(page.form, "submit");
+    assert.equal(page.requests.length, 0);
+    assert.equal(page.simulations.value, "100");
+    assert.equal(controls.intervalDraws.value, "100");
+    page.simulations.value = "10";
+    await page.emit(page.simulations, "input");
+    assert.equal(controls.workloadSummary.dataset.candidateSimulations, "810");
+    assert.equal(controls.workloadSummary.dataset.propagationDraws, "81000");
+    assert.equal(controls.workloadSummary.dataset.pointDraws, "243000");
+    for (const invalid of ["1 2", "1,1", "-1,2"]) {
+        controls.times.value = invalid;
+        await page.emit(controls.times, "input");
+        assert.equal(controls.workloadSummary.dataset.pointDraws, "");
+        assert.equal(controls.times.value, invalid);
+    }
+    controls.times.value = "0,2,4";
+    await page.emit(controls.times, "input");
+    assert.equal(controls.workloadSummary.dataset.pointDraws, "243000");
+    controls.target.checked = true;
+    await page.emit(controls.target, "change");
+    assert.equal(controls.workloadSummary.dataset.pointDraws, "");
+    page.simulations.value = "unused invalid count";
+    controls.intervalDraws.value = "unused invalid count";
+    await page.emit(page.simulations, "input");
+    const pending = page.emit(controls.generate, "click");
+    assert.equal(page.requests.length, 1);
+    page.requests.at(-1).resolve({ok: true, json: async () => generationPayload([])});
+    await pending;
+    assert.equal(controls.generationContent.hidden, false);
+    assert.equal(page.simulations.value, "unused invalid count");
+    assert.equal(controls.intervalDraws.value, "unused invalid count");
+});
+
+test("invalid systematic preview allocations and stale mode changes cannot replace or copy retained results", async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined;
+    controls.recovery.in_vitro.checked = true;
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    const allocation = {in_vitro: {number_of_times: 3, replicates: 2},
+                        in_vivo: {number_of_times: 3, replicates: 2}};
+    const rows = systematicVariant("matched", allocation, {in_vitro: [0, 2, 4], in_vivo: [0, 4, 8]});
+    let pending = page.emit(controls.generate, "click");
+    page.requests.at(-1).resolve({ok: true, json: async () => ({...generationPayload(rows), html: "<p>Valid systematic preview</p>"})});
+    await pending;
+    const unrequested = systematicVariant("matched", {
+        in_vitro: {number_of_times: 3, replicates: 99}, in_vivo: {number_of_times: 3, replicates: 99}},
+        {in_vitro: [0, 2, 4], in_vivo: [0, 4, 8]});
+    const inconsistent = [rows[0], {...rows[1], allocation: {...allocation,
+        in_vivo: {number_of_times: 4, replicates: 2}}}];
+    for (const invalid of [[...rows, rows[0]], [rows[0]], unrequested, inconsistent]) {
+        pending = page.emit(controls.generate, "click");
+        page.requests.at(-1).resolve({ok: true, json: async () => ({...generationPayload(invalid), html: "<p>Invalid replacement</p>"})});
+        await pending;
+        assert.equal(controls.generationContent.innerHTML, "<p>Valid systematic preview</p>");
+        assert.equal(page.summary.hidden, false);
+        assert(controls.candidates.every(candidate => candidate.row.dataset.combinedActive === "false"));
+    }
+    const copy = controls.copyButton(rows[0].variant_id);
+    controls.sweep.mode.value = "independent";
+    await page.emit(controls.sweep.mode, "change");
+    await page.emit(copy, "click");
+    assert.equal(copy.disabled, true);
+    assert(controls.candidates.every(candidate => candidate.row.dataset.combinedActive === "false"));
+    assert.equal(controls.generationContent.innerHTML, "<p>Valid systematic preview</p>");
 });

@@ -45,6 +45,13 @@
         const combinedIVIVC = document.getElementById('combined_ivivc');
         const combinedCandidates = Array.from(root.querySelectorAll('[data-combined-candidate]'));
         const combinedCandidateLimit = Number(root.querySelector('[data-combined-candidates]')?.dataset.maxCandidates) || 100;
+        const combinedSweep = document.getElementById('combined_sweep_enabled');
+        const combinedSweepMode = document.getElementById('combined_sweep_mode');
+        const combinedInputModel = window.DesignCombinedInputs;
+        const combinedSweepChoices = new Map();
+        let combinedLimits = {};
+        try { combinedLimits = JSON.parse(document.getElementById('combined-workload-limits')?.textContent || '{}'); }
+        catch (error) { /* The server still validates every numerical limit. */ }
         const combinedSourceChoices = new Map();
         const files = new WeakMap();
         let nextFile = 0;
@@ -221,6 +228,10 @@
         }
 
         function generatedSides(preview, index) {
+            if (preview.task === 'combined' && String(index) === '-1') {
+                const sweep = combinedSweepSpecification();
+                return sweep.valid ? sweep.generatedSides : [];
+            }
             const candidate = preview.candidates.find(row =>
                 row.getAttribute('data-' + preview.hooks + '-candidate') === String(index));
             if (!candidate || candidate.getAttribute('data-' + preview.hooks + '-active') !== 'true') return [];
@@ -276,16 +287,32 @@
 
         function sweepCopyProblem() {
             if (!unusedCombinedCandidate()) return 'All six specifications are in use. Remove one before adding an editable copy; the original sweep will remain included.';
-            const variants = combinedCandidates.filter(row => row.dataset.combinedActive === 'true')
-                .map(row => combinedReplicateVariants(row.dataset.combinedCandidate));
-            if (variants.some(items => items === null)) return 'Resolve the replicate choices before adding an editable copy.';
-            if (variants.reduce((total, items) => total + items.length, 0) >= combinedCandidateLimit) {
+            const state = combinedCandidateCounts();
+            if (!state.valid) return 'Resolve the count choices before adding an editable copy.';
+            if (state.count >= combinedCandidateLimit) {
                 return 'The ' + combinedCandidateLimit + '-candidate limit is reached. Reduce the current combinations before adding an editable copy; the original sweep will remain included.';
             }
             return '';
         }
 
         function validateCombinedVariant(row) {
+            if (String(row.candidate_index) === '-1') {
+                const sweep = combinedSweepSpecification();
+                const expected = sweep.valid && sweep.variants.find(variant => variant.variant_id === row.variant_id);
+                const equal = (actual, wanted) => actual && typeof actual === 'object' && !Array.isArray(actual) &&
+                    Object.keys(actual).length === Object.keys(wanted).length && Object.keys(wanted).every(key =>
+                        typeof wanted[key] === 'object' ? equal(actual[key], wanted[key]) : actual[key] === wanted[key]);
+                if (!expected || row.origin !== 'systematic' || row.candidate_name !== expected.name ||
+                        row.sweep_mode !== expected.sweep_mode || row.is_sweep !== expected.is_sweep ||
+                        !equal(row.replicate_counts, expected.replicate_counts) || !equal(row.allocation, expected.allocation) ||
+                        (expected.shared_coordinates === null ? row.shared_coordinates !== null :
+                            !equal(row.shared_coordinates, expected.shared_coordinates)) ||
+                        row.times.length !== expected.allocation[row.side]?.number_of_times) {
+                    throw new Error('Unrequested systematic allocation.');
+                }
+                return expected.variant_id;
+            }
+            if (row.origin !== undefined && row.origin !== 'named') throw new Error('Invalid candidate origin.');
             const variants = combinedReplicateVariants(row.candidate_index);
             const metadata = ['variant_id', 'candidate_name', 'replicate_counts', 'is_sweep'];
             if (metadata.every(key => row[key] === undefined)) {
@@ -314,12 +341,13 @@
                     ' using the current ' + (taskLabels[task.value] || task.value).toLowerCase() + ' inputs.';
             }
             generationPreviews.forEach(preview => {
-                const requested = preview.candidates.some(row =>
+                const requested = (preview.task === 'combined' && generatedSides(preview, -1).length > 0) || preview.candidates.some(row =>
                     generatedSides(preview, row.getAttribute('data-' + preview.hooks + '-candidate')).length);
                 preview.button.disabled = pending || generating || !preview.available() || !requested;
                 preview.content.querySelectorAll('[data-copy-generated-candidate]').forEach(button => {
                     const schedules = copyableSchedules(preview, button.dataset.copyGeneratedCandidate);
-                    const copyProblem = preview.task === 'combined' && schedules[0]?.is_sweep ? sweepCopyProblem() : '';
+                    const copyProblem = preview.task === 'combined' &&
+                        (schedules[0]?.is_sweep || schedules[0]?.origin === 'systematic') ? sweepCopyProblem() : '';
                     button.disabled = pending || generating || !preview.available() || preview.signature === null ||
                         signature() !== preview.signature || !schedules.length || Boolean(copyProblem);
                     if (preview.task === 'combined') button.title = copyProblem;
@@ -348,7 +376,9 @@
                         'Inputs changed. The preview retains its original settings; generate again before copying a candidate.';
                     if (preview.notice) preview.status.textContent += ' ' + preview.notice;
                 } else {
-                    preview.status.textContent = preview.notice || 'Choose “Generate a curve-recovery schedule” for at least one environment to preview its times before comparison.';
+                    preview.status.textContent = preview.notice || (preview.task === 'combined' ?
+                        'Enable a count sweep or choose generated times in a named design to preview schedules.' :
+                        'Choose “Generate a curve-recovery schedule” for at least one environment to preview its times before comparison.');
                 }
             });
             syncButtons();
@@ -568,7 +598,7 @@
                     });
                 }
                 row.querySelectorAll('[data-remove-' + hooks + '-candidate]').forEach(button => {
-                    button.disabled = !enabled || activeCount === 1;
+                    button.disabled = !enabled || (activeCount === 1 && !(hooks === 'combined' && combinedSweep));
                 });
             });
             root.querySelectorAll('[data-add-' + hooks + '-candidate]').forEach(button => {
@@ -586,11 +616,129 @@
             return combinedSideActive(side) && mode && ['prospective', 'additions'].includes(mode.value);
         }
 
+        function combinedSweepSpecification() {
+            const value = id => document.getElementById(id)?.value || '';
+            const sides = ['in_vitro', 'in_vivo'].filter(combinedSideVaries);
+            const enabled = combinedAvailable() && Boolean(combinedSweep?.checked) && sides.length > 0;
+            if (!combinedInputModel) return {valid: !enabled, count: enabled ? null : 0,
+                field: 'combined-candidates', error: 'Reload the page to load the count-sweep controls.', variants: [], generatedSides: []};
+            const counts = prefix => ({number_of_times: value(prefix + 'number_of_times'), replicates: value(prefix + 'replicates')});
+            return combinedInputModel.expandSweep({enabled, mode: combinedSweepMode?.value || 'matched', sides,
+                shared: counts('combined_sweep_'), environments: Object.fromEntries(sides.map(side =>
+                    [side, counts('combined_sweep_' + side + '_')]))}, combinedCandidateLimit);
+        }
+
+        function syncCombinedSweep(available) {
+            if (!combinedSweep) return;
+            const sides = ['in_vitro', 'in_vivo'].filter(combinedSideVaries);
+            const enabled = available && sides.length > 0 && combinedSweep.checked;
+            const mode = combinedSweepMode.value;
+            combinedSweep.disabled = !available || !sides.length;
+            root.querySelectorAll('[data-combined-sweep-controls]').forEach(group => setActive(group, enabled));
+            root.querySelectorAll('[data-combined-sweep-shared]').forEach(group => setActive(group, enabled && mode !== 'independent'));
+            root.querySelectorAll('[data-combined-sweep-unavailable]').forEach(note => { note.hidden = !available || sides.length > 0; });
+            for (const side of ['in_vitro', 'in_vivo']) {
+                const prefix = 'combined_sweep_' + side + '_';
+                const fields = ['number_of_times', 'replicates'].map(suffix => document.getElementById(prefix + suffix));
+                if (fields.some(field => !field)) continue;
+                if (!combinedSweepChoices.has(side)) combinedSweepChoices.set(side, {
+                    purpose: null, independent: fields.map(field => field.value), held: ['3', '3'],
+                });
+                const choices = combinedSweepChoices.get(side);
+                const purpose = sides.includes(side) ? (mode === 'independent' ? 'independent' :
+                    ['in_vitro', 'in_vivo'].includes(mode) && mode !== side ? 'held' : null) : null;
+                if (choices.purpose !== purpose) {
+                    if (choices.purpose) choices[choices.purpose] = fields.map(field => field.value);
+                    if (purpose) fields.forEach((field, index) => { field.value = choices[purpose][index]; });
+                    choices.purpose = purpose;
+                }
+                root.querySelectorAll('[data-combined-sweep-side="' + side + '"]').forEach(group => setActive(group, enabled && Boolean(purpose)));
+                root.querySelectorAll('[data-combined-sweep-side-label="' + side + '"]').forEach(label => {
+                    const title = side === 'in_vitro' ? 'In vitro' : 'In vivo';
+                    label.textContent = purpose === 'held' ? title + ' — constant future allocation' : title + ' count choices';
+                });
+            }
+        }
+
+        function combinedCandidateCounts() {
+            const sweep = combinedSweepSpecification();
+            const issues = sweep.valid ? [] : [{field_id: sweep.field, message: sweep.error}];
+            let count = sweep.count || 0;
+            const named = new Map();
+            combinedCandidates.filter(row => row.dataset.combinedActive === 'true').forEach(row => {
+                const index = row.dataset.combinedCandidate;
+                const variants = combinedReplicateVariants(index);
+                named.set(index, variants);
+                if (variants) count += variants.length;
+                else issues.push({field_id: 'combined_candidate_' + index + '_name',
+                    message: 'Check the replicate choices and combination rule for this named design.'});
+            });
+            if (count > combinedCandidateLimit && sweep.valid) issues.push({field_id: 'combined-candidates',
+                message: 'Use at most ' + combinedCandidateLimit + ' candidates across the sweep and named designs.'});
+            if (!count && !issues.length) issues.push({field_id: 'combined-candidates',
+                message: 'Enable a count sweep or add a named design.'});
+            const known = sweep.count !== null && Array.from(named.values()).every(variants => variants !== null);
+            return {valid: !issues.length, known, count, sweep, named, issues};
+        }
+
+        function combinedWorkload(state) {
+            if (!combinedInputModel || !state.known || !state.count) return null;
+            const value = id => document.getElementById(id)?.value || '';
+            const ivivc = Boolean(combinedIVIVC?.checked);
+            const method = value('combined_method');
+            let points = method === 'tau_ratio' ? 1 : 0;
+            if (ivivc && document.getElementById('combined_relationship')?.checked && method !== 'tau_ratio') {
+                const entries = value(method === 'observed_response_inverse' ? 'combined_response_levels' : 'combined_evaluation_times').split(',').map(entry => entry.trim());
+                const numbers = entries.map(Number);
+                points = entries.every(entry => entry !== '' && /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(entry)) &&
+                    numbers.every(number => Number.isFinite(number) && (method === 'observed_response_inverse' || number >= 0)) &&
+                    new Set(numbers).size === entries.length && entries.length <= 100 ? entries.length : null;
+            }
+            if (ivivc && document.getElementById('combined_assess_target')?.checked) points = null;
+            return combinedInputModel.buildWorkload({candidateCount: state.count, simulations: value('n_simulations'),
+                assessIVIVC: ivivc, intervalDraws: value('combined_interval_draws'), evaluationPoints: points},
+                {...combinedLimits, candidates: combinedCandidateLimit});
+        }
+
+        function combinedInputErrors(generationOnly = false) {
+            // Named-only requests from earlier pages keep their server validation.
+            if (!combinedSweep || !combinedAvailable()) return [];
+            const state = combinedCandidateCounts();
+            if (!state.valid || generationOnly) return state.issues;
+            return (combinedWorkload(state)?.issues || []).map(issue => ({field_id: issue.field, message: issue.message}));
+        }
+
+        function updateCombinedWorkload(state) {
+            const workload = combinedWorkload(state);
+            root.querySelectorAll('[data-combined-workload-summary]').forEach(summary => {
+                summary.dataset.candidateSimulations = workload?.candidateSimulations ?? '';
+                summary.dataset.propagationDraws = workload?.propagationDraws ?? '';
+                summary.dataset.pointDraws = workload?.pointDraws ?? '';
+                if (!workload) { summary.textContent = 'Resolve the candidate counts to estimate the requested work.'; return; }
+                const parts = [workload.candidateSimulations === null ? 'Enter a valid simulated-study count.' :
+                    workload.candidateSimulations.toLocaleString() + ' candidate-study simulations'];
+                if (combinedIVIVC?.checked) {
+                    if (workload.propagationDraws !== null) parts.push(workload.propagationDraws.toLocaleString() + ' IVIVC propagation draws');
+                    if (workload.pointDraws !== null) parts.push(workload.pointDraws.toLocaleString() + ' evaluated point draws');
+                }
+                summary.textContent = parts.join(' · ');
+            });
+            root.querySelectorAll('[data-combined-workload-note]').forEach(note => {
+                note.dataset.state = !state.valid || (workload && !workload.valid) ? 'error' : 'ready';
+                const problems = state.issues.map(issue => issue.message).concat((workload?.issues || [])
+                    .filter(issue => !state.issues.some(item => item.field_id === issue.field)).map(issue => issue.message));
+                if (problems.length) { note.textContent = problems.join(' '); return; }
+                note.textContent = combinedIVIVC?.checked && workload?.pointDraws === null ?
+                    'The complete point-draw total is checked during calculation, including imported target observations. Settings are not reduced automatically.' :
+                    'Counts describe requested work, not a runtime estimate. Reference preparation and schedule generation also take time.';
+            });
+        }
+
         function combinedHasGenerated(side) {
-            return combinedSideVaries(side) && combinedCandidates.some(row => {
+            return combinedSideVaries(side) && (Boolean(combinedSweep?.checked) || combinedCandidates.some(row => {
                 const kind = document.getElementById('combined_candidate_' + row.dataset.combinedCandidate + '_' + side + '_kind');
                 return row.dataset.combinedActive === 'true' && kind && kind.value === 'generated';
-            });
+            }));
         }
 
         function combinedConstraintsEnabled(side) {
@@ -599,7 +747,7 @@
         }
 
         function syncCombinedReplicates() {
-            let total = 0, valid = true;
+            const state = combinedCandidateCounts();
             const sides = ['in_vitro', 'in_vivo'].filter(combinedSideVaries);
             combinedCandidates.forEach(row => {
                 const enabled = combinedAvailable() && row.dataset.combinedActive === 'true';
@@ -608,9 +756,7 @@
                     String(document.getElementById('combined_candidate_' + index + '_' + side + '_replicates')?.value || '').trim().split(/[\s,]+/).length > 1);
                 row.querySelectorAll('[data-combined-replicate-combinations]').forEach(group => setActive(group, enabled && bothLists));
                 if (!enabled) return;
-                const variants = combinedReplicateVariants(index);
-                valid = valid && variants !== null;
-                total += variants ? variants.length : 0;
+                const variants = state.named.get(index);
                 row.querySelectorAll('[data-combined-replicate-summary]').forEach(summary => {
                     summary.dataset.expandedCount = variants ? String(variants.length) : '';
                     if (!variants) {
@@ -618,22 +764,28 @@
                     } else if (variants.length > combinedCandidateLimit) {
                         summary.textContent = variants.length + ' candidates exceed the ' + combinedCandidateLimit + '-candidate limit. Reduce replicate choices or pair entries in order.';
                     } else {
-                        const label = sides.length === 2 ? 'In vitro / in vivo' : sides.length ? sides[0].replaceAll('_', ' ') : '';
-                        const pairs = variants.map(variant => sides.map(side => variant[side]).join(' / ')).join('; ');
+                        const policy = document.getElementById('combined_candidate_' + index + '_replicate_combinations')?.value;
                         summary.textContent = variants.length + ' candidate' + (variants.length === 1 ? '' : 's') +
-                            (label ? ': ' + label + ' replicates per proposed time = ' + pairs + '.' : '; retained observations only.');
+                            (sides.length ? (policy === 'all' && bothLists ? '; all replicate combinations.' : '; counts paired in order, reusing a single count.') : '; retained observations only.');
                     }
                 });
             });
             root.querySelectorAll('[data-combined-expansion-summary]').forEach(summary => {
-                summary.dataset.expandedCount = valid ? String(total) : '';
-                summary.textContent = valid ? total + ' candidates after combining replicate choices' +
-                    (total > combinedCandidateLimit ? '; reduce the total to at most ' + combinedCandidateLimit + '.' : '. Simulation and propagation limits also apply.') :
-                    'Resolve the replicate-choice inputs to review the complete candidate count.';
+                summary.dataset.expandedCount = state.known ? String(state.count) : '';
+                summary.textContent = state.valid ? state.count + ' candidates: ' + state.sweep.count + ' systematic and ' +
+                    (state.count - state.sweep.count) + ' named. Maximum ' + combinedCandidateLimit + ' in total.' :
+                    state.issues.map(issue => issue.message).join(' ');
             });
+            root.querySelectorAll('[data-combined-sweep-summary]').forEach(summary => {
+                summary.dataset.expandedCount = state.sweep.count ?? '';
+                summary.textContent = state.sweep.valid ? state.sweep.count + ' generated candidates. Each environment uses its own sampling opportunities and timing requirements.' : state.sweep.error;
+            });
+            if (combinedAvailable()) updateCombinedWorkload(state);
         }
 
         function syncCombined(available) {
+            root.querySelectorAll('[data-combined-candidates]').forEach(group => setActive(group, available));
+            syncCombinedSweep(available);
             for (const side of ['in_vitro', 'in_vivo']) {
                 const selected = available && combinedSideActive(side);
                 const prefix = 'combined_' + side + '_';
@@ -721,7 +873,6 @@
             const ivivc = available && combinedIVIVC && combinedIVIVC.checked;
             root.querySelectorAll('[data-combined-ivivc-controls], [data-combined-ivivc-advanced]').forEach(group => setActive(group, ivivc));
             syncAssessment(ivivc, 'combined', 'combined');
-            root.querySelectorAll('[data-combined-candidates]').forEach(group => setActive(group, available));
             syncCandidateRows(combinedCandidates, available, 'combined', 'combined_candidate_', combinedSideVaries);
             syncCombinedReplicates();
         }
@@ -1040,6 +1191,7 @@
                 combinedCandidates.find(item => item.dataset.combinedCandidate === remove.dataset.removeCombinedCandidate);
             if (!row) return;
             row.dataset.combinedActive = add ? 'true' : 'false';
+            if (add && document.getElementById('combined-named-designs')) document.getElementById('combined-named-designs').open = true;
             syncInputs();
             noteInputChange();
             if (add) focusTarget(document.getElementById('combined_candidate_' + row.dataset.combinedCandidate + '_name'));
@@ -1053,23 +1205,24 @@
             const schedules = copyableSchedules(preview, button.dataset.copyGeneratedCandidate);
             if (!schedules.length) return;
             let index = String(schedules[0].candidate_index);
-            const swept = preview.task === 'combined' && schedules[0].is_sweep;
+            const systematic = preview.task === 'combined' && schedules[0].origin === 'systematic';
+            const swept = preview.task === 'combined' && (schedules[0].is_sweep || systematic);
             if (swept) {
                 if (sweepCopyProblem()) return;
                 const original = combinedCandidates.find(row => row.dataset.combinedCandidate === index);
                 const added = unusedCombinedCandidate();
-                if (!original || !added) return;
+                if ((!systematic && !original) || !added) return;
                 const oldPrefix = preview.prefix + index + '_';
                 index = added.dataset.combinedCandidate;
                 const newPrefix = preview.prefix + index + '_';
-                original.querySelectorAll('input, select, textarea').forEach(field => {
+                if (original) original.querySelectorAll('input, select, textarea').forEach(field => {
                     if (!field.name.startsWith(oldPrefix)) return;
                     const target = document.getElementById(newPrefix + field.name.slice(oldPrefix.length));
                     if (target) target.value = field.value;
                 });
                 const usedNames = new Set(combinedCandidates.filter(row => row.dataset.combinedActive === 'true')
                     .map(row => String(document.getElementById(preview.prefix + row.dataset.combinedCandidate + '_name').value).trim()));
-                const parentName = String(document.getElementById(oldPrefix + 'name').value).trim();
+                const parentName = systematic ? schedules[0].candidate_name : String(document.getElementById(oldPrefix + 'name').value).trim();
                 let counter = 1, name;
                 do {
                     const suffix = ' — copy ' + counter++;
@@ -1078,6 +1231,7 @@
                 document.getElementById(newPrefix + 'name').value = name;
                 document.getElementById(newPrefix + 'replicate_combinations').value = 'corresponding';
                 added.dataset.combinedActive = 'true';
+                if (document.getElementById('combined-named-designs')) document.getElementById('combined-named-designs').open = true;
             }
             if (preview.task === 'combined' && schedules[0].replicate_counts) {
                 for (const [side, count] of Object.entries(schedules[0].replicate_counts)) {
@@ -1111,6 +1265,11 @@
             preview.button.addEventListener('click', async event => {
                 event.preventDefault();
                 if (preview.button.disabled || pending || generating || !preview.available()) return;
+                const errors = preview.task === 'combined' ? combinedInputErrors(true) : [];
+                if (errors.length) {
+                    showErrors(errors, {heading: 'Check the candidate count choices before generating schedules.'});
+                    return;
+                }
                 const data = new FormData(form);
                 const submittedSignature = signature(data);
                 const submittedRevision = draftRevision;
@@ -1150,7 +1309,8 @@
                     for (const row of payload.schedules) {
                         if (!row || !['in_vitro', 'in_vivo'].includes(row.side) ||
                                 !Array.isArray(row.times) || !row.times.length ||
-                                row.times.some(time => typeof time !== 'number' || !Number.isFinite(time)) ||
+                                row.times.some(time => typeof time !== 'number' || !Number.isFinite(time) || time < 0) ||
+                                new Set(row.times).size !== row.times.length ||
                                 !generatedSides(preview, row.candidate_index).includes(row.side)) {
                             throw new Error('Invalid generation response.');
                         }
@@ -1233,6 +1393,11 @@
                     field_id: 'combined-assessments',
                     message: 'Choose curve recovery for an environment or an IVIVC assessment.',
                 } : {message: 'Choose a supported analysis task.'}], context);
+                return;
+            }
+            const errors = combinedInputErrors();
+            if (errors.length) {
+                showErrors(errors, context);
                 return;
             }
             const data = new FormData(form);

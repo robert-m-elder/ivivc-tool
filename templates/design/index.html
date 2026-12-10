@@ -21,6 +21,7 @@
     <script src="{{ url_for('static', filename='js/design-calibration-outputs.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/design-combined-comparison.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/design-schedule-inspection.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/design-combined-inputs.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/design.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/design-data.js') }}" defer></script>
 </head>
@@ -37,6 +38,7 @@
     </header>
 
     <main id="design-workspace" class="design-page-width" tabindex="-1">
+        <script type="application/json" id="combined-workload-limits">{{ combined_workload_limits|default({})|tojson }}</script>
         <p class="design-notice">Plan or extend an in vivo study, compare calibration sampling, or assess combined study designs. Results describe expected performance under the supplied trajectory and measurement assumptions.</p>
         <noscript><p class="design-notice">Enable JavaScript to calculate comparisons and retain selected files while moving between inputs and comparisons.</p></noscript>
 

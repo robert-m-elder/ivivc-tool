@@ -98,13 +98,15 @@ def create_app(config=None):
         from utilities.design_calibration import calibration_options
         from utilities.design_planning import model_options
         from utilities.design_reference_sources import reference_options
-        from utilities.design_combined_workload import MAX_EXPANDED_CANDIDATES
+        from utilities.design_combined_workload import combined_workload_limits
 
+        combined_limits = combined_workload_limits()
         return render_template('design/index.html', settings=_default_settings(),
                                datasets=DATASETS, planning_models=model_options(),
                                reference_options=reference_options(),
                                cal_options=calibration_options(),
-                               combined_candidate_limit=MAX_EXPANDED_CANDIDATES)
+                               combined_candidate_limit=combined_limits['candidates'],
+                               combined_workload_limits=combined_limits)
 
     def import_error(message, field_id=None):
         return jsonify(ok=False, errors=[{'field_id': field_id, 'message': message}]), 400

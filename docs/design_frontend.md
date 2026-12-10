@@ -592,16 +592,19 @@ planning and calibration tasks retain their existing controls and calculations.
    as calibration sampling. Future variability is separate from generating-source
    uncertainty. Historical SD/SEM remains fixed; any use of the future model for
    missing historical precision must be explicitly selected.
-4. **Candidate designs:** enter up to six named schedule specifications. Specify times or
-   request a generated schedule independently in each varied environment. Each
-   replicate field accepts one count or a list to compare. Choose how to combine
-   lists within that specification, with at most 100 expanded candidates across
-   all rows. Each expanded candidate uses one constant count per proposed time
-   in each environment. Blank manual times retain existing data without additions; a
-   new study requires proposed times. Sampling again at an existing time adds
-   measurements without adding a distinct time. Generated schedules request
-   additional distinct times; retained times are excluded, and a mandatory new
-   baseline consumes one of the requested additions.
+4. **Candidate designs:** the compact count sweep is enabled initially, with
+   matched additional-time choices `3,4,5` and replicate choices `1,2,3`.
+   Select a one-environment or independent sweep when needed. The optional
+   named-design section starts empty and accepts up to six specifications of
+   explicit times or generated schedules. Named replicate fields accept one
+   count or up to six choices, with an explicit pairing rule. All systematic
+   and named candidates share the 100-candidate cap. Each candidate uses one
+   constant replicate count per proposed time in each environment. Blank manual
+   times retain existing data without additions; a new study requires proposed
+   times. Sampling again at an existing time adds measurements without adding a
+   distinct time. Generated schedules request additional distinct times;
+   retained times are excluded, and a mandatory new baseline consumes one of
+   the requested additions.
 5. **Calculation:** shared settings control reference draws, simulated studies,
    and the seed. Optional IVIVC propagation has its own draw count. The same
    workload bounds apply to the expanded candidate count before fitting
@@ -791,11 +794,25 @@ replicate draws from the same plan. Changing the candidate set between requests
 can change the shared time grid and largest replicate count, so an unchanged
 seed alone does not guarantee identical measurements across different sets.
 
-### Systematic count requests
+### Systematic count requests and compact controls
 
-Combined 09 adds the request and calculation support for systematic sweeps.
-The compact browser controls are deferred to Combined 10; the current named
-design editor remains usable. Request fields are:
+The compact browser controls use the systematic request support introduced in
+Combined 09. Shared count inputs appear beside the mode selector. Independent
+mode exposes both environment lists; a one-environment sweep exposes one held
+future-companion allocation when applicable. The held and independent values
+are retained separately, and inactive count fields are excluded from submission.
+Retained-only environments need no future allocation. If all selected
+environments are retained-only, the sweep is inactive and a named baseline can
+still be added.
+
+Named designs occupy a secondary collapsible section. Each environment uses
+one compact row for time selection, its times or additional-time count, and
+replication. The name and remove action share a header; longer explanations
+appear once in accessible expandable help. Collapsing a section does not
+disable included designs. All named rows can be removed while retaining a
+sweep; a request with neither path selected produces an input error.
+
+Request fields are:
 
 | Field | Meaning |
 | --- | --- |
@@ -828,8 +845,19 @@ coordinates for matched sweeps. Systematic IDs depend on mode and allocation,
 not list position. Preview and comparison use the same manifest and schedule
 generation path. Unavailable allocations retain their provenance and diagnostic
 rows. Preview applies the candidate-count cap but does not simulate studies or
-require IVIVC assessment settings. Systematic previews do not expose the
-legacy named-row copy action; that integration belongs with the new editor.
+require IVIVC assessment settings. An available systematic allocation can be
+added as a new editable named design with its scalar replicate counts and
+actual generated times. This preserves the original sweep, opens the named
+section, and keeps the sampling constraints active. A copy requires an unused
+named row and space under the total candidate cap. A single-allocation
+systematic sweep also creates a new named copy. Named single-allocation
+previews retain their existing in-place copy behavior.
+
+The browser validates returned systematic identities, allocations, expected
+environments, and times before accepting a preview. Duplicate, incomplete,
+unrequested, or stale responses cannot overwrite the current draft or earlier
+preview. The same request signature continues to track whether comparison
+results correspond to the current inputs.
 
 For example, 81 candidates with 100 simulated studies fit the recovery-only
 budget. With IVIVC assessment and 100 propagation draws, 81 candidates permit
@@ -837,6 +865,14 @@ at most 12 simulated studies each under the draw budget; the point budget must
 also be satisfied. No calculation setting is lowered automatically.
 `settings['workload']` records the requested counts and applicable limits,
 including all requested candidates before schedule feasibility is known.
+The browser receives limits from `combined_workload_limits()` and uses a small
+pure helper for sweep expansion and work arithmetic. It displays known counts
+even when they exceed a cap, and identifies invalid or oversized requests
+before submission. The server remains authoritative. An uploaded target's row
+count is not inferred from browser state; when target assessment is selected,
+the full point-draw total remains unknown until calculation imports the target.
+Generation previews ignore assessment workload settings. No client check
+changes simulations, propagation draws, or selected count lists.
 
 `examples/benchmark_combined_sweeps.py` measures numerical preparation and
 assessment separately using generated schedules and public core APIs. It is

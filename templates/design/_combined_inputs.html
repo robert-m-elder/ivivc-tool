@@ -141,62 +141,136 @@
 
 {% macro combined_candidates(candidate_limit) -%}
 <fieldset id="combined-candidates" class="design-comparison-options" tabindex="-1" data-combined-candidates data-max-candidates="{{ candidate_limit }}">
-    <legend>Named candidate designs</legend>
-    <p class="design-help">Enter up to six named specifications, with at most {{ candidate_limit }} candidates after replicate choices are combined. Specify times directly or generate a curve-recovery schedule in either environment. The additional distinct-time count excludes retained times and includes any mandatory new baseline.</p>
+    <legend>Candidate designs</legend>
     {{ field_error('combined-candidates') }}
-    {% for index in range(6) %}{% set prefix = 'combined_candidate_' ~ index ~ '_' %}
-    <fieldset class="design-comparison-options" data-combined-candidate="{{ index }}" data-combined-active="{{ 'true' if index == 0 else 'false' }}"{% if index != 0 %} hidden{% endif %}>
-        <legend>Candidate {{ index + 1 }}</legend>
-        <div class="design-field">
-            <label for="{{ prefix }}name">Candidate name</label>
-            <input id="{{ prefix }}name" name="{{ prefix }}name" type="text" value="Design {{ index + 1 }}"{% if index != 0 %} disabled{% endif %}>
-            {{ field_error(prefix ~ 'name') }}
+    <div class="design-field">
+        <label class="design-checkbox-label" for="combined_sweep_enabled"><input id="combined_sweep_enabled" name="combined_sweep_enabled" type="checkbox" value="on" checked> Generate schedules across count choices</label>
+        {{ field_error('combined_sweep_enabled') }}
+    </div>
+    <p class="design-help" data-combined-sweep-unavailable hidden>Systematic sweeps require proposed measurements. Use a named design to assess retained observations only.</p>
+    <div data-combined-sweep-controls>
+        <div class="design-field-grid design-combined-sweep-grid">
+            <div class="design-field">
+                <label for="combined_sweep_mode">Sweep mode</label>
+                <select id="combined_sweep_mode" name="combined_sweep_mode" aria-describedby="combined-sweep-help">
+                    <option value="matched" selected>Matched counts</option>
+                    <option value="in_vitro">Vary in vitro only</option>
+                    <option value="in_vivo">Vary in vivo only</option>
+                    <option value="independent">Independent counts</option>
+                </select>
+                {{ field_error('combined_sweep_mode') }}
+            </div>
+            <div class="design-field" data-combined-sweep-shared>
+                <label for="combined_sweep_number_of_times">Additional distinct times</label>
+                <input id="combined_sweep_number_of_times" name="combined_sweep_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help">
+                {{ field_error('combined_sweep_number_of_times') }}
+            </div>
+            <div class="design-field" data-combined-sweep-shared>
+                <label for="combined_sweep_replicates">Replicates per time</label>
+                <input id="combined_sweep_replicates" name="combined_sweep_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help">
+                {{ field_error('combined_sweep_replicates') }}
+            </div>
         </div>
-        <div class="design-field-grid">
+        {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
+        <fieldset class="design-course-options design-combined-allocation" data-combined-sweep-side="{{ side }}" hidden>
+            <legend data-combined-sweep-side-label="{{ side }}">{{ title }} count choices</legend>
+            <div class="design-field-grid">
+                <div class="design-field">
+                    <label for="combined_sweep_{{ side }}_number_of_times">Additional distinct times</label>
+                    <input id="combined_sweep_{{ side }}_number_of_times" name="combined_sweep_{{ side }}_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help" disabled>
+                    {{ field_error('combined_sweep_' ~ side ~ '_number_of_times') }}
+                </div>
+                <div class="design-field">
+                    <label for="combined_sweep_{{ side }}_replicates">Replicates per time</label>
+                    <input id="combined_sweep_{{ side }}_replicates" name="combined_sweep_{{ side }}_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help" disabled>
+                    {{ field_error('combined_sweep_' ~ side ~ '_replicates') }}
+                </div>
+            </div>
+        </fieldset>
+        {% endfor %}
+        <p id="combined-sweep-counts-help" class="design-help">Separate choices with commas or spaces. Use distinct whole counts: 1–20 additional times and 1–100 independent replicates per proposed time.</p>
+        <p class="design-help" data-combined-sweep-summary></p>
+        <details class="design-combined-input-help">
+            <summary>How count choices become schedules</summary>
+            <div id="combined-sweep-help" class="design-help">
+                <p>Matched counts apply each time-count and replicate-count pair to every selected environment with future measurements. Each environment generates its own actual times. Three time choices and three replicate choices give nine joint candidates.</p>
+                <p>Varying one environment holds any future companion allocation at one time count and one replicate count. Independent counts combine every allocation in one environment with every allocation in the other; two three-by-three grids give 81 candidates.</p>
+                <p>Generated schedules use each environment's reference and timing rules. Additional distinct times exclude retained times and include required new times. Replicate counts are constant across a candidate's proposed times and leave historical precision unchanged.</p>
+            </div>
+        </details>
+    </div>
+    <details id="combined-named-designs" class="design-combined-named-designs" data-combined-named-designs>
+        <summary>Specific or named designs (optional)</summary>
+        <p class="design-help">Add explicit schedules or selected count combinations. Included designs remain in the comparison when this section is closed.</p>
+        {% for index in range(6) %}{% set prefix = 'combined_candidate_' ~ index ~ '_' %}
+        <fieldset class="design-comparison-options design-combined-named-candidate" data-combined-candidate="{{ index }}" data-combined-active="false" hidden>
+            <legend>Named design {{ index + 1 }}</legend>
+            <div class="design-field-grid design-combined-candidate-header">
+                <div class="design-field">
+                    <label for="{{ prefix }}name">Candidate name</label>
+                    <input id="{{ prefix }}name" name="{{ prefix }}name" type="text" value="Design {{ index + 1 }}" disabled>
+                    {{ field_error(prefix ~ 'name') }}
+                </div>
+                <button type="button" class="design-combined-remove" data-remove-combined-candidate="{{ index }}" disabled>Remove design</button>
+            </div>
             {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-            <fieldset class="design-course-options" data-combined-candidate-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+            <fieldset class="design-course-options design-combined-allocation" data-combined-candidate-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
                 <legend>Additional {{ title|lower }} measurements</legend>
-                <div class="design-field">
-                    <label for="{{ prefix }}{{ side }}_kind">Time selection</label>
-                    <select id="{{ prefix }}{{ side }}_kind" name="{{ prefix }}{{ side }}_kind"{% if index != 0 %} disabled{% endif %}>
-                        <option value="manual" selected>Specify times</option>
-                        <option value="generated">Generate a curve-recovery schedule</option>
-                    </select>
-                    {{ field_error(prefix ~ side ~ '_kind') }}
-                </div>
-                <div class="design-field" data-combined-schedule-side="{{ side }}" data-combined-schedule-kind="manual">
-                    <label for="{{ prefix }}{{ side }}_times">Proposed {{ title|lower }} times</label>
-                    <input id="{{ prefix }}{{ side }}_times" name="{{ prefix }}{{ side }}_times" type="text" value="0,4,12,24,52" aria-describedby="{{ prefix }}{{ side }}_times-help"{% if index != 0 %} disabled{% endif %}>
-                    <p id="{{ prefix }}{{ side }}_times-help" class="design-help">Comma-separated distinct times. Reusing an existing time adds independent replicates there without adding a distinct time. Leave blank to retain existing observations without additions; a new study needs proposed times.</p>
-                    {{ field_error(prefix ~ side ~ '_times') }}
-                </div>
-                <div data-combined-schedule-side="{{ side }}" data-combined-schedule-kind="generated" hidden>
-                    {{ number_field(prefix ~ side ~ '_number_of_times', 'Number of additional distinct times', 3, 1, '1', 'Includes every mandatory new time, including a new baseline. Generated schedules exclude retained times; specify times manually to add independent replicates at those times.', 20) }}
-                </div>
-                <div class="design-field">
-                    <label for="{{ prefix }}{{ side }}_replicates">Independent replicates per proposed time</label>
-                    <input id="{{ prefix }}{{ side }}_replicates" name="{{ prefix }}{{ side }}_replicates" type="text" value="3" aria-describedby="{{ prefix }}{{ side }}_replicates-help"{% if index != 0 %} disabled{% endif %}>
-                    <p id="{{ prefix }}{{ side }}_replicates-help" class="design-help">One count, or up to six choices separated by commas or spaces, such as 3, 6, 9. Use distinct integers from 1 to 100. Each candidate uses one constant count in this environment; historical counts stay unchanged.</p>
-                    {{ field_error(prefix ~ side ~ '_replicates') }}
+                <div class="design-field-grid design-combined-candidate-grid">
+                    <div class="design-field">
+                        <label for="{{ prefix }}{{ side }}_kind">Time selection</label>
+                        <select id="{{ prefix }}{{ side }}_kind" name="{{ prefix }}{{ side }}_kind" aria-describedby="combined-named-times-help" disabled>
+                            <option value="manual" selected>Specify times</option>
+                            <option value="generated">Generate times</option>
+                        </select>
+                        {{ field_error(prefix ~ side ~ '_kind') }}
+                    </div>
+                    <div class="design-field" data-combined-schedule-side="{{ side }}" data-combined-schedule-kind="manual">
+                        <label for="{{ prefix }}{{ side }}_times">Proposed times</label>
+                        <input id="{{ prefix }}{{ side }}_times" name="{{ prefix }}{{ side }}_times" type="text" value="0,4,12,24,52" aria-describedby="combined-named-times-help" disabled>
+                        {{ field_error(prefix ~ side ~ '_times') }}
+                    </div>
+                    <div class="design-field-slot" data-combined-schedule-side="{{ side }}" data-combined-schedule-kind="generated" hidden>
+                        <div class="design-field">
+                            <label for="{{ prefix }}{{ side }}_number_of_times">Additional distinct times</label>
+                            <input id="{{ prefix }}{{ side }}_number_of_times" name="{{ prefix }}{{ side }}_number_of_times" type="number" min="1" max="20" step="1" value="3" aria-describedby="combined-named-times-help" disabled>
+                            {{ field_error(prefix ~ side ~ '_number_of_times') }}
+                        </div>
+                    </div>
+                    <div class="design-field">
+                        <label for="{{ prefix }}{{ side }}_replicates">Replicates per time</label>
+                        <input id="{{ prefix }}{{ side }}_replicates" name="{{ prefix }}{{ side }}_replicates" type="text" value="3" aria-describedby="combined-named-replicates-help" disabled>
+                        {{ field_error(prefix ~ side ~ '_replicates') }}
+                    </div>
                 </div>
             </fieldset>
             {% endfor %}
-        </div>
-        <div class="design-field" data-combined-replicate-combinations hidden>
-            <label for="{{ prefix }}replicate_combinations">Combine replicate choices</label>
-            <select id="{{ prefix }}replicate_combinations" name="{{ prefix }}replicate_combinations" disabled>
-                <option value="corresponding" selected>Pair entries in order</option>
-                <option value="all">All combinations within this specification</option>
-            </select>
-            <p class="design-help">Pairing requires equal-length lists when both environments have multiple choices. A single count is reused for each choice in the other environment. Different named specifications are never combined automatically.</p>
-            {{ field_error(prefix ~ 'replicate_combinations') }}
-        </div>
-        <p class="design-help" data-combined-replicate-summary></p>
-        <button type="button" data-remove-combined-candidate="{{ index }}">Remove this candidate</button>
-    </fieldset>
-    {% endfor %}
-    <button type="button" data-add-combined-candidate>Add a candidate design</button>
-    <p class="design-help" data-combined-expansion-summary></p>
+            <div class="design-field" data-combined-replicate-combinations hidden>
+                <label for="{{ prefix }}replicate_combinations">Combine replicate choices</label>
+                <select id="{{ prefix }}replicate_combinations" name="{{ prefix }}replicate_combinations" aria-describedby="combined-named-replicates-help" disabled>
+                    <option value="corresponding" selected>Pair entries in order</option>
+                    <option value="all">All combinations within this specification</option>
+                </select>
+                {{ field_error(prefix ~ 'replicate_combinations') }}
+            </div>
+            <p class="design-help" data-combined-replicate-summary></p>
+        </fieldset>
+        {% endfor %}
+        <button type="button" data-add-combined-candidate>Add a named design</button>
+        <details class="design-combined-input-help">
+            <summary>Named-design input help</summary>
+            <div class="design-help">
+                <p id="combined-named-times-help">Enter comma-separated distinct times or generate a curve-recovery schedule. Sampling at an existing time adds independent measurements without adding a distinct time. Blank manual times retain existing observations without additions; a new study requires proposed times. Generated schedules exclude retained times, and their count includes each required new time.</p>
+                <p id="combined-named-replicates-help">Enter one independent replicate count or up to six distinct whole choices from 1 to 100. Pairing uses equal-length lists, or reuses one count alongside the other list. All combinations cross the lists within that named design. Different named designs stay separate. Historical counts and precision remain unchanged.</p>
+                <p>Use up to six named designs. Systematic and named designs together must remain within the {{ candidate_limit }}-candidate limit and the numerical workload limits.</p>
+            </div>
+        </details>
+    </details>
+    <div class="design-combined-workload" aria-live="polite" aria-atomic="true">
+        <p class="design-help" data-combined-expansion-summary role="status" aria-live="polite"></p>
+        <p class="design-help" data-combined-workload-summary></p>
+        <p class="design-help" data-combined-workload-note></p>
+    </div>
 </fieldset>
 {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
 {% set prefix = 'combined_' ~ side ~ '_' %}
@@ -253,7 +327,7 @@
         <button id="generate-combined-candidates" type="button" data-generation-url="{{ url_for('generate_candidates') }}" aria-describedby="combined-generation-help" disabled>Generate and preview candidate times</button>
         <button id="toggle-combined-generation-preview" type="button" aria-controls="combined-generation-content" aria-expanded="false" hidden>Show preview</button>
     </div>
-    <p id="combined-generation-help" class="design-help">Preview uses the current inputs for environments with generated schedules, including retained observations and their timing rules. It does not run simulated studies or require data used only for another environment or an assessment target. A replicate sweep can add an available variant as an editable copy in an unused specification, retaining the original sweep. Leaving time selection as “Generate” makes Calculate run the search again.</p>
+    <p id="combined-generation-help" class="design-help">Preview generates times for systematic sweeps and named designs using the current references, retained observations, and timing rules. It does not run simulated studies. Copy an available schedule into an editable named design to keep its specific times. Copies from a sweep leave that sweep included. Calculate regenerates any schedule still requested by counts.</p>
     <p id="combined-generation-status" class="design-help" role="status" aria-live="polite"></p>
     <div id="combined-generation-content" tabindex="-1" hidden></div>
 </div>

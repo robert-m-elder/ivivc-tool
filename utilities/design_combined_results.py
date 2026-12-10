@@ -284,7 +284,7 @@ def present_combined_generation_result(result, *, source_summaries=None, profile
         candidate = candidates.setdefault(name, dict(
             name=name, index=int(outcome['candidate_index']), rows=[], total_new_units=0,
             complete=name in result.designs,
-            copyable=name in result.designs and outcome.get('origin', 'named') == 'named',
+            copyable=name in result.designs, origin=outcome.get('origin', 'named'),
             generation_diagnostics=[],
             variant_id=outcome.get('variant_id', str(outcome['candidate_index'])),
             is_sweep=outcome.get('is_sweep', False)))

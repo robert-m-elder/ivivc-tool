@@ -11,6 +11,15 @@ MAX_EXPANDED_CANDIDATES = 100
 MAX_RECOVERY_CANDIDATE_SIMULATIONS = 10000
 
 
+def combined_workload_limits():
+    """Expose the request limits for the browser's pre-calculation summary."""
+    return dict(candidates=MAX_EXPANDED_CANDIDATES,
+                recovery_candidate_simulations=MAX_RECOVERY_CANDIDATE_SIMULATIONS,
+                ivivc_candidate_simulations=MAX_CANDIDATE_SIMULATIONS,
+                ivivc_propagation_draws=MAX_PROPAGATION_DRAWS,
+                ivivc_point_draws=MAX_POINT_DRAWS)
+
+
 def validate_combined_workload(settings, candidates, *, prediction=None,
                                existing_in_vitro=None, existing_in_vivo=None):
     """Check requested work before fitting, including candidates that may fail.
