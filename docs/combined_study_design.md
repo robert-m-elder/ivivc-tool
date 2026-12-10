@@ -128,12 +128,18 @@ global optimality or improved IVIVC performance. See
 
 ## Read the results
 
+The output begins with **Inputs used for this comparison** and
+**Interpretation**, followed by **Sources and retained observations**. Review
+the submitted settings, calculation notes, and expected behavior before
+comparing candidates. The comparison navigation follows the same order and
+lets you jump directly to a section.
+
 Compare measurement effort with each selected outcome and its availability.
 There is no overall score or automatic preferred candidate. Additional times,
 repeated retained times, new measurements, and historical observations have
 separate counts; unknown historical replicate totals are not inferred.
 
-Start with **Candidate comparison** and choose an outcome. Recovery options
+In **Candidate comparison**, choose an outcome. Recovery options
 include mean integrated RMSE, mean normalized RMSE, mean maximum absolute error,
 and mean curve-interval width. Selected IVIVC relationship and independent
 target outputs offer RMSE and mean interval width. Each value retains its own
@@ -176,8 +182,10 @@ selection** to start again.
 
 Inspection shows the selected candidates' actual schedules, timing information,
 recovery summaries and distributions, and applicable IVIVC outputs and
-diagnostics. Failed candidates remain selectable. If no selected recovery curve
-is available, any remaining dashed generating reference is identified as an
+diagnostics in the following **Candidate schedules**, **Independent curve
+recovery**, and **IVIVC assessment** sections. Failed candidates remain
+selectable. If no selected recovery curve is available, any remaining dashed
+generating reference is identified as an
 assumption. The matrix, performance plot, full comparison table, and source
 information remain available independently of this selection. Inspection uses
 the completed results and does not run another calculation.

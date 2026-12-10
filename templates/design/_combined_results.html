@@ -8,14 +8,71 @@
 
 <div data-combined-result>
     <section class="design-section" aria-labelledby="combined-summary-heading">
-        <h3 id="combined-summary-heading" tabindex="-1">Combined comparison</h3>
+        <h3 id="combined-summary-heading" tabindex="-1">Inputs used for this comparison</h3>
         {% if has_comparison %}<p>Each assessed candidate uses the same simulated measurements for its selected curve-recovery and IVIVC assessments. Historical observations remain fixed.</p>{% else %}<p>No complete candidate schedule was available for simulation. Review the generation outcomes and timing requirements below.</p>{% endif %}
         <div class="design-preview-table"><table class="design-settings-table">
-            <caption>Inputs used for this comparison</caption>
+            <caption>Submitted assumptions and numerical settings</caption>
             <tbody>{% for label, value in settings_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
         </table></div>
         {% include 'design/_combined_candidate_specifications.html' %}
         {% if warnings %}<details class="design-notice" open><summary>Calculation notes</summary><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></details>{% endif %}
+    </section>
+
+    <section class="design-section" aria-labelledby="combined-assumptions-heading">
+        <h3 id="combined-assumptions-heading" tabindex="-1">Interpretation</h3>
+        <p>These results assess the specified candidates under the supplied trajectories, models, and measurement assumptions. Curve recovery and IVIVC outcomes answer separate questions; the comparison does not assign an overall ranking.</p>
+        <p class="design-help">Candidates share reference selections and measurement-error draws at common times. Generating references are independent between environments. Small differences may reflect simulation noise. Source models, recovery models, and IVIVC model choices remain separate assumptions.</p>
+        <p class="design-help">New measurement variability is simulated before fitting. Mean-curve and IVIVC intervals propagate their supported fitted-parameter and target-input uncertainty; they exclude scatter of additional future individual target measurements. Across-study errors and empirical ranges describe variation across the simulated studies. Missing truth is not zero error, and these model-based comparisons do not establish IVIVC transferability.</p>
+        <p class="design-help">Failure stages can overlap within a study. An unavailable assessment does not discard usable outcomes from another assessment or environment. Candidates with an unavailable generated schedule are excluded before simulation and listed separately from failures within simulated studies.</p>
+    </section>
+
+    <section class="design-section" aria-labelledby="combined-sources-heading">
+        <h3 id="combined-sources-heading" tabindex="-1">Sources and retained observations</h3>
+        {% for imported in source_summaries + profile_summaries %}{% set summary = imported.get('summary', imported) %}
+        <details><summary>{{ imported.get('label', 'Input data') }}</summary>
+            <p class="design-help">File: {{ imported.get('filename', summary.get('filename', '')) }}{% if imported.get('worksheet', summary.get('worksheet')) %} · Worksheet: {{ imported.get('worksheet', summary.get('worksheet')) }}{% endif %}.</p>
+            {% if summary.get('interpretation') %}<p>{{ summary.interpretation }}</p>{% endif %}
+            {% if summary.get('mapping') %}<p class="design-help">{% for label, value in summary.mapping.items() %}{{ label }} → {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+            {% if summary.get('retained_rows') is not none %}<p class="design-help">Rows: {{ summary.retained_rows }} retained, {{ summary.get('omitted_rows', 0) }} omitted.</p>{% endif %}
+        </details>{% endfor %}
+        <div class="design-preview-table"><table>
+            <caption>Historical observations retained in every study</caption>
+            <thead><tr><th scope="col">Environment</th><th scope="col">Rows</th><th scope="col">Times</th><th scope="col">Reported independent units</th><th scope="col">Precision</th></tr></thead>
+            <tbody>{% for row in existing_rows %}<tr><th scope="row">{{ row.side }}</th><td>{{ row.rows }}</td><td>{{ row.times }}</td><td>{{ row.units }}</td><td>{{ row.precision }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% for source in source_previews %}<h4>{{ source.side }}</h4>
+        <p class="design-help">Mode: {{ source.mode }}. Generating source: {{ source.source_kind }}. Source model: {{ source.model }}. Usable reference draws: {{ source.draws }}. Reference time range: {{ source.range }}.</p>
+        {{ interactive_chart(source.figure, source.plot, source.side ~ ' generating reference and retained observations', source.side ~ ' time', 'Analyzed response', source.identifier) }}
+        {% if not source.has_reference %}<p class="design-help">No generating reference was supplied. Errors and coverage requiring this reference remain unavailable.</p>{% endif %}
+        {% if source.updated %}
+        <p class="design-help">The cumulative retained observations update the original prior once. Complete trajectory shapes stay fixed; their weights change. The shaded range uses the updated weights. Effective trajectory counts describe weight concentration, not independent experiments or evidence of a credible reference.</p>
+        <div class="design-preview-table"><table><caption>{{ source.side }} reference update</caption>
+            <tbody>{% for label, value in source.update_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% elif source.fitted_retained %}
+        <p class="design-help">The retained observations define the reference fit once. They are not used again to reweight it.</p>
+        {% endif %}
+        <details><summary>{{ source.side }} source parameters and response scale</summary>
+            {% if source.source_rows %}<div class="design-preview-table"><table>
+                <tbody>{% for label, value in source.source_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+            </table></div>{% endif %}
+            {% if source.parameters %}<div class="design-preview-table"><table>
+                <thead><tr><th scope="col">Parameter</th><th scope="col">Estimate</th><th scope="col">Standard error</th></tr></thead>
+                <tbody>{% for parameter in source.parameters %}<tr><th scope="row">{{ parameter.name }}</th><td>{{ parameter.value }}</td><td>{{ parameter.se }}</td></tr>{% endfor %}</tbody>
+            </table></div>{% endif %}
+            {% if source.derived %}
+            <p class="design-help">Source datasets are preprocessed once using their own fixed constants. Retained observations are supplied on the analyzed in vivo reference scale and are not normalized again.</p>
+            {% else %}
+            <p class="design-help">Analyzed response = {{ source.slope }} × supplied response + {{ source.intercept }}. These constants are fixed across candidates and studies.</p>
+            {% endif %}
+            {% for chart in source.source_charts %}{{ interactive_chart(chart.figure, chart.plot, chart.title, chart.x_label, chart.y_label, chart.identifier) }}{% endfor %}
+            {% if source.ratios %}<div class="design-preview-table"><table>
+                <caption>Empirical ratios and normalized record weights</caption>
+                <thead><tr><th scope="col">Record</th><th scope="col">Source</th><th scope="col">In vivo / in vitro ratio</th><th scope="col">Original weight</th><th scope="col">Current weight</th></tr></thead>
+                <tbody>{% for row in source.ratios %}<tr><th scope="row">{{ row.record }}</th><td>{{ row.source }}</td><td>{{ row.ratio }}</td><td>{{ row.prior }}</td><td>{{ row.current }}</td></tr>{% endfor %}</tbody>
+            </table></div>{% endif %}
+        </details>{% endfor %}
+        <p class="design-help">Shaded reference ranges summarize the supported fitted-parameter, target-input, or empirical-ratio uncertainty for the selected source. They use any updated trajectory weights and exclude future measurement scatter. A deterministic reference has no estimated uncertainty range.</p>
     </section>
 
     {% include 'design/_combined_comparison.html' %}
@@ -105,60 +162,4 @@
         {% endif %}
     </section>
 
-    <section class="design-section" aria-labelledby="combined-sources-heading">
-        <h3 id="combined-sources-heading" tabindex="-1">Sources and retained observations</h3>
-        {% for imported in source_summaries + profile_summaries %}{% set summary = imported.get('summary', imported) %}
-        <details><summary>{{ imported.get('label', 'Input data') }}</summary>
-            <p class="design-help">File: {{ imported.get('filename', summary.get('filename', '')) }}{% if imported.get('worksheet', summary.get('worksheet')) %} · Worksheet: {{ imported.get('worksheet', summary.get('worksheet')) }}{% endif %}.</p>
-            {% if summary.get('interpretation') %}<p>{{ summary.interpretation }}</p>{% endif %}
-            {% if summary.get('mapping') %}<p class="design-help">{% for label, value in summary.mapping.items() %}{{ label }} → {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
-            {% if summary.get('retained_rows') is not none %}<p class="design-help">Rows: {{ summary.retained_rows }} retained, {{ summary.get('omitted_rows', 0) }} omitted.</p>{% endif %}
-        </details>{% endfor %}
-        <div class="design-preview-table"><table>
-            <caption>Historical observations retained in every study</caption>
-            <thead><tr><th scope="col">Environment</th><th scope="col">Rows</th><th scope="col">Times</th><th scope="col">Reported independent units</th><th scope="col">Precision</th></tr></thead>
-            <tbody>{% for row in existing_rows %}<tr><th scope="row">{{ row.side }}</th><td>{{ row.rows }}</td><td>{{ row.times }}</td><td>{{ row.units }}</td><td>{{ row.precision }}</td></tr>{% endfor %}</tbody>
-        </table></div>
-        {% for source in source_previews %}<h4>{{ source.side }}</h4>
-        <p class="design-help">Mode: {{ source.mode }}. Generating source: {{ source.source_kind }}. Source model: {{ source.model }}. Usable reference draws: {{ source.draws }}. Reference time range: {{ source.range }}.</p>
-        {{ interactive_chart(source.figure, source.plot, source.side ~ ' generating reference and retained observations', source.side ~ ' time', 'Analyzed response', source.identifier) }}
-        {% if not source.has_reference %}<p class="design-help">No generating reference was supplied. Errors and coverage requiring this reference remain unavailable.</p>{% endif %}
-        {% if source.updated %}
-        <p class="design-help">The cumulative retained observations update the original prior once. Complete trajectory shapes stay fixed; their weights change. The shaded range uses the updated weights. Effective trajectory counts describe weight concentration, not independent experiments or evidence of a credible reference.</p>
-        <div class="design-preview-table"><table><caption>{{ source.side }} reference update</caption>
-            <tbody>{% for label, value in source.update_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
-        </table></div>
-        {% elif source.fitted_retained %}
-        <p class="design-help">The retained observations define the reference fit once. They are not used again to reweight it.</p>
-        {% endif %}
-        <details><summary>{{ source.side }} source parameters and response scale</summary>
-            {% if source.source_rows %}<div class="design-preview-table"><table>
-                <tbody>{% for label, value in source.source_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
-            </table></div>{% endif %}
-            {% if source.parameters %}<div class="design-preview-table"><table>
-                <thead><tr><th scope="col">Parameter</th><th scope="col">Estimate</th><th scope="col">Standard error</th></tr></thead>
-                <tbody>{% for parameter in source.parameters %}<tr><th scope="row">{{ parameter.name }}</th><td>{{ parameter.value }}</td><td>{{ parameter.se }}</td></tr>{% endfor %}</tbody>
-            </table></div>{% endif %}
-            {% if source.derived %}
-            <p class="design-help">Source datasets are preprocessed once using their own fixed constants. Retained observations are supplied on the analyzed in vivo reference scale and are not normalized again.</p>
-            {% else %}
-            <p class="design-help">Analyzed response = {{ source.slope }} × supplied response + {{ source.intercept }}. These constants are fixed across candidates and studies.</p>
-            {% endif %}
-            {% for chart in source.source_charts %}{{ interactive_chart(chart.figure, chart.plot, chart.title, chart.x_label, chart.y_label, chart.identifier) }}{% endfor %}
-            {% if source.ratios %}<div class="design-preview-table"><table>
-                <caption>Empirical ratios and normalized record weights</caption>
-                <thead><tr><th scope="col">Record</th><th scope="col">Source</th><th scope="col">In vivo / in vitro ratio</th><th scope="col">Original weight</th><th scope="col">Current weight</th></tr></thead>
-                <tbody>{% for row in source.ratios %}<tr><th scope="row">{{ row.record }}</th><td>{{ row.source }}</td><td>{{ row.ratio }}</td><td>{{ row.prior }}</td><td>{{ row.current }}</td></tr>{% endfor %}</tbody>
-            </table></div>{% endif %}
-        </details>{% endfor %}
-        <p class="design-help">Shaded reference ranges summarize the supported fitted-parameter, target-input, or empirical-ratio uncertainty for the selected source. They use any updated trajectory weights and exclude future measurement scatter. A deterministic reference has no estimated uncertainty range.</p>
-    </section>
-
-    <section class="design-section" aria-labelledby="combined-assumptions-heading">
-        <h3 id="combined-assumptions-heading" tabindex="-1">Interpretation</h3>
-        <p>These results assess the specified candidates under the supplied trajectories, models, and measurement assumptions. Curve recovery and IVIVC outcomes answer separate questions; the comparison does not assign an overall ranking.</p>
-        <p class="design-help">Candidates share reference selections and measurement-error draws at common times. Generating references are independent between environments. Small differences may reflect simulation noise. Source models, recovery models, and IVIVC model choices remain separate assumptions.</p>
-        <p class="design-help">New measurement variability is simulated before fitting. Mean-curve and IVIVC intervals propagate their supported fitted-parameter and target-input uncertainty; they exclude scatter of additional future individual target measurements. Across-study errors and empirical ranges describe variation across the simulated studies. Missing truth is not zero error, and these model-based comparisons do not establish IVIVC transferability.</p>
-        <p class="design-help">Failure stages can overlap within a study. An unavailable assessment does not discard usable outcomes from another assessment or environment. Candidates with an unavailable generated schedule are excluded before simulation and listed separately from failures within simulated studies.</p>
-    </section>
 </div>

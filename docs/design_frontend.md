@@ -881,6 +881,14 @@ establish a runtime guarantee or scientific validation of a study or IVIVC.
 
 ### Reading combined results
 
+The result sections follow the comparison navigation: **Inputs**,
+**Interpretation**, **Sources**, **Comparison**, **Schedules**, **Recovery**,
+and **IVIVC**. The Inputs section records the submitted settings, count choices,
+and calculation notes. The Sources section shows generating references and
+retained observations before the candidate outcomes. Schedules, Recovery, and IVIVC
+show details for the inspection selection described below. The other
+sections remain available independently of that selection.
+
 **Candidate comparison** places measurement effort beside the selected
 assessment outcomes. Every requested expanded candidate appears in entered
 order, including generated variants that could not be simulated. Each

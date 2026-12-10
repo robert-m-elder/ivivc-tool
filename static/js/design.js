@@ -92,8 +92,8 @@
                 ['prediction', 'Targets'], ['failures', 'Details'],
             ],
             combined: [
-                ['summary', 'Summary'], ['comparison', 'Comparison'], ['schedules', 'Designs'], ['recovery', 'Recovery'],
-                ['ivivc', 'IVIVC'], ['sources', 'Expected behavior'], ['assumptions', 'Assumptions'],
+                ['summary', 'Inputs'], ['assumptions', 'Interpretation'], ['sources', 'Sources'],
+                ['comparison', 'Comparison'], ['schedules', 'Schedules'], ['recovery', 'Recovery'], ['ivivc', 'IVIVC'],
             ],
         };
         if (sectionLinks) Object.entries(comparisonSections).forEach(([kind, sections]) => {
