@@ -15,6 +15,7 @@ from .design_combined_comparison import build_combined_comparison
 from .design_combined_timeline import build_combined_timelines
 from .design_planning_results import _number, _plot, _timing_flag, _timing_presentation
 from .design_plotly import make_figure
+from .design_recovery_inspection import _pointwise_summary
 
 
 _COLORS = ('#296a83', '#a75328', '#557a46', '#8458a4', '#a32f48', '#487f77')
@@ -71,13 +72,39 @@ def _candidate_ids(result):
     return {name: 'candidate-' + str(index) for index, name in enumerate(result.designs)}
 
 
+def _recovery_band(recovery, name, candidate_id, color):
+    """Summarize the median's complete-curve population, without retaining draws."""
+    complete = recovery.curve_available
+    count = int(np.count_nonzero(complete))
+    if count < 2:
+        return []
+    summary = _pointwise_summary(recovery.fitted_curves, complete)
+    figure = make_figure([], band=zip(recovery.evaluation_times, summary['lower'], summary['upper']),
+                         title='', x_label='', y_label='Analyzed response', identifier='',
+                         band_label=name + ' — across-study central 95% range')
+    if figure is None:
+        return []
+    rgb = ','.join(str(int(color[index:index + 2], 16)) for index in (1, 3, 5))
+    for index, trace in enumerate(figure['data']):
+        trace.update(showlegend=False, fillcolor='rgba(' + rgb + ',0.13)',
+                     meta=dict(role='candidate', candidate_id=candidate_id,
+                               component='range_lower' if index % 2 == 0 else 'range_upper',
+                               n_curves=count, n_trials=recovery.n_trials))
+        if index % 2:
+            trace['hovertemplate'] = ('Time: %{x:.6g}<br>Across-study 2.5th–97.5th percentiles: '
+                                     '%{customdata[0]:.6g} to %{customdata[1]:.6g}<br>'
+                                     f'Complete recovered curves: {count}/{recovery.n_trials}'
+                                     '<extra>%{fullData.name}</extra>')
+    return figure['data']
+
+
 def _recovery_sections(result):
     sections = []
     if result.comparison is None:
         return sections
     candidate_ids = _candidate_ids(result)
     for side, model in result.settings['recovery_models'].items():
-        rows, series = [], []
+        rows, series, bands = [], [], []
         reference = result.references.get(side)
         if reference is not None:
             series.append(dict(label='Central generating reference', color='#20313d',
@@ -97,14 +124,31 @@ def _recovery_sections(result):
                              metrics=metrics, failures=_failures(recovery.errors)))
             if recovery.curve_available.any():
                 median = np.median(recovery.fitted_curves[recovery.curve_available], axis=0)
-                series.append(dict(label=name + ' — median recovered curve', **_candidate_style(index),
-                                   meta=dict(candidate_id=candidate_ids[name], role='candidate'),
+                style = _candidate_style(index)
+                bands.extend(_recovery_band(recovery, name, candidate_ids[name], style['color']))
+                series.append(dict(label=name, **style,
+                                   meta=dict(candidate_id=candidate_ids[name], role='candidate',
+                                             component='median', n_curves=summary['n_curve_available'],
+                                             n_trials=recovery.n_trials),
                                    join=len(recovery.evaluation_times) > 1,
                                    values=list(zip(recovery.evaluation_times, median))))
         section = dict(side=side, label=SIDE_LABELS[side], model=model, rows=rows,
                        confidence_level=_number(100 * next(iter(result.comparison.results.values())).recovery[side].confidence_level))
         section.update(_chart(series, SIDE_LABELS[side] + ' recovered curves',
                               SIDE_LABELS[side] + ' time', 'Analyzed response', 'combined-recovery-' + side))
+        if section['figure'] is not None:
+            data = section['figure']['data']
+            # Draw every filled range behind the median lines and reference.
+            data[:0] = bands
+            for index, trace in enumerate(data):
+                # Semantic candidate IDs may contain CSS punctuation. Plotly UIDs may not.
+                trace['uid'] = 'combined-recovery-' + side + '-' + str(index)
+                trace['legendgroup'] = trace['meta'].get('candidate_id', 'reference')
+                trace['showlegend'] = trace['meta'].get('component') not in ('range_lower', 'range_upper')
+                if trace['meta'].get('component') == 'median':
+                    trace['hovertemplate'] = ('Time: %{x:.6g}<br>Median recovered response: %{y:.6g}<br>'
+                                             f"Complete recovered curves: {trace['meta']['n_curves']}/{trace['meta']['n_trials']}"
+                                             '<extra>%{fullData.name}</extra>')
         sections.append(section)
     return sections
 

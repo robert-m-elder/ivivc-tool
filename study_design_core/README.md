@@ -726,6 +726,13 @@ The interval width describes fitted-parameter uncertainty in a mean curve;
 it does not include additional future-observation variability. Error summaries
 describe recovery across the simulated studies under the supplied assumptions.
 
+The Combined browser presentation also shows pointwise 2.5th–97.5th percentile
+ranges of recovered response across complete available recovered curves,
+using the same population as its existing median. Partial curves and failed
+fits are excluded from all coordinates. One complete curve gives a median
+without a range; zero gives neither. These compact display summaries reuse
+retained curves and do not alter simulation, metrics, or fitted interval widths.
+
 Recovery is evaluated over the reference's supported grid by default. An
 explicit `evaluation_times` vector must remain within that supported domain.
 Optional `evaluation_weights` emphasize grid points before trapezoidal

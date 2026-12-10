@@ -58,7 +58,7 @@ class CombinedIntegratedComparison(unittest.TestCase):
                 np.testing.assert_array_equal(references[0]['x'], reference.time_grid)
                 np.testing.assert_array_equal(references[0]['y'], reference.central_curve)
             actual = {trace['meta']['candidate_id']: trace for trace in traces
-                      if trace['meta']['role'] == 'candidate'}
+                      if trace['meta'].get('component') == 'median'}
             expected = {identifiers[name]: candidate.recovery[section['side']]
                         for name, candidate in compared.items()
                         if candidate.recovery[section['side']].curve_available.any()}
@@ -67,6 +67,19 @@ class CombinedIntegratedComparison(unittest.TestCase):
                 np.testing.assert_array_equal(actual[identifier]['x'], recovery.evaluation_times)
                 np.testing.assert_array_equal(actual[identifier]['y'],
                     np.median(recovery.fitted_curves[recovery.curve_available], axis=0))
+                bands = [trace for trace in traces if trace['meta'].get('candidate_id') == identifier
+                         and trace['meta'].get('component') in ('range_lower', 'range_upper')]
+                count = int(np.count_nonzero(recovery.curve_available))
+                self.assertEqual(len(bands), 2 if count >= 2 else 0)
+                if bands:
+                    bounds = np.quantile(recovery.fitted_curves[recovery.curve_available], [.025, .975], axis=0)
+                    for trace, expected_bound in zip(bands, bounds):
+                        np.testing.assert_allclose(trace['y'], expected_bound)
+                        self.assertFalse(trace['showlegend'])
+                        self.assertEqual(trace['legendgroup'], actual[identifier]['legendgroup'])
+                        self.assertEqual(trace['meta']['n_curves'], count)
+            self.assertEqual(len({trace['uid'] for trace in traces}), len(traces))
+            self.assertTrue(all(trace['uid'].replace('-', '').replace('_', '').isalnum() for trace in traces))
         for section in context['output_sections']:
             traces = [] if section['figure'] is None else section['figure']['data']
             actual = {trace['meta']['candidate_id']: trace for trace in traces}

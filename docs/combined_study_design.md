@@ -193,6 +193,14 @@ Colors stay consistent across the selected schedules, recovery curves, and
 IVIVC details. Deselect a design to make room for another, or use **Clear
 selection** to start again.
 
+In **Independent curve recovery**, lines show pointwise medians and shading
+shows the 2.5th–97.5th percentiles across the same complete available recovered
+curves. Click a design's legend entry to hide or restore its median and shading
+together. The generating reference has its own entry. With one complete curve,
+only the median is shown; with none, neither a recovered line nor shading is
+shown. This pointwise across-study range is separate from the fitted mean-curve
+interval-width statistic and is not a simultaneous band.
+
 Inspection shows the selected candidates' actual schedules, timing information,
 recovery summaries and distributions, and applicable IVIVC outputs and
 diagnostics in the following **Candidate schedules**, **Independent curve

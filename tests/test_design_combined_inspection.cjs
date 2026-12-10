@@ -23,13 +23,23 @@ function figure(kind) {
     const reference = {type: 'scatter', name: 'Central generating reference', x: [0, 2, 5], y: [1, .6, .2],
         line: {color: '#20313d', dash: 'dash'}, meta: {role: 'reference'}};
     const indices = kind === 'recovery' ? [0, 1, 4] : [0, 2, 4];
-    return {data: [...(kind === 'recovery' ? [reference] : []), ...indices.map(index => ({
+    const medians = indices.map(index => ({
         type: 'scatter', mode: 'lines', name: 'Unrelated displayed label', legendgroup: 'old-' + index,
         x: kind === 'recovery' ? [0, 2, 5] : [0.9, 0.5, 0.1],
         y: index === 4 ? [0, 0, 0] : [1 + index, null, .2 + index],
         line: {color: '#abcdef', dash: index === 1 ? 'dot' : 'solid'}, marker: {color: '#abcdef'},
-        meta: {role: 'candidate', candidate_id: 'design-' + index},
-    }))], layout: {title: {text: kind}, xaxis: {title: {text: 'Native coordinate'}},
+        meta: {role: 'candidate', candidate_id: 'design-' + index,
+            ...(kind === 'recovery' ? {component: 'median'} : {})},
+    }));
+    const bands = kind === 'recovery' ? medians.filter(trace => trace.meta.candidate_id !== 'design-4').flatMap(trace =>
+        ['range_lower', 'range_upper'].map((component, index) => ({...trace,
+            y: trace.y.map(value => value === null ? null : value + (index ? .1 : -.1)),
+            showlegend: false, line: {width: 0},
+            ...(index ? {fill: 'tonexty', fillcolor: 'rgba(1,2,3,0.13)'} : {hoverinfo: 'skip'}),
+            meta: {...trace.meta, component},
+        }))) : [];
+    return {data: [...bands, ...(kind === 'recovery' ? [reference] : []), ...medians],
+        layout: {title: {text: kind}, xaxis: {title: {text: 'Native coordinate'}},
         yaxis: {title: {text: 'Native quantity'}}}};
 }
 
@@ -47,7 +57,7 @@ function timelineInspection(environment, data) {
         })}};
 }
 
-function fixture(data = payload(), {missingRenderer = false, missingTimelineBuilder = false, fail = false} = {}) {
+function fixture(data = payload(), {missingRenderer = false, missingTimelineBuilder = false, fail = false, figures = {}} = {}) {
     class Element {
         constructor(tagName = 'div', attributes = {}) {
             this.tagName = tagName.toUpperCase(); this.attributes = {...attributes}; this.children = [];
@@ -121,7 +131,7 @@ function fixture(data = payload(), {missingRenderer = false, missingTimelineBuil
         const chartStatus = add('data-combined-inspection-chart-status', outer);
         const plot = add('data-design-plot', outer);
         const target = add('data-design-plot-target', plot); target.hidden = true; target.id = 'plot-' + kind;
-        const spec = add('data-design-plot-spec', plot); spec.textContent = JSON.stringify(figure(kind));
+        const spec = add('data-design-plot-spec', plot); spec.textContent = JSON.stringify(figures[kind] || figure(kind));
         const fallback = add('data-design-plot-fallback', plot); const svg = fallback.append(new Element('svg'));
         svg.textContent = 'ALL_CANDIDATE_SVG';
         const plotStatus = add('data-design-plot-status', plot);
@@ -174,7 +184,7 @@ function fixture(data = payload(), {missingRenderer = false, missingTimelineBuil
     };
 }
 
-const candidateIds = figure => figure.data.filter(trace => trace.meta?.role === 'candidate').map(trace => trace.meta.candidate_id);
+const candidateIds = figure => [...new Set(figure.data.filter(trace => trace.meta?.role === 'candidate').map(trace => trace.meta.candidate_id))];
 const schedules = figure => figure.data.filter(trace => trace.meta?.kind === 'schedule');
 const scheduleIds = figure => schedules(figure).map(trace => trace.meta.schedule_id);
 
@@ -189,7 +199,8 @@ test('inspection uses stable IDs, preserves native values, and leaves the comple
     assert.deepEqual(candidateIds(f.latest('recovery')), ['design-0', 'design-1']);
     assert.deepEqual(candidateIds(f.latest('ivivc')), ['design-0', 'design-2']);
     for (const kind of ['recovery', 'ivivc']) for (const trace of f.latest(kind).data) {
-        const retained = JSON.parse(original[kind]).data.find(row => row.meta?.candidate_id === trace.meta?.candidate_id && row.meta?.role === trace.meta?.role);
+        const retained = JSON.parse(original[kind]).data.find(row => row.meta?.candidate_id === trace.meta?.candidate_id &&
+            row.meta?.role === trace.meta?.role && row.meta?.component === trace.meta?.component);
         assert.deepEqual(trace.x, retained.x); assert.deepEqual(trace.y, retained.y);
         if (trace.meta.role === 'candidate') assert.equal(trace.line.color, f.selection().colors[trace.meta.candidate_id]);
         else assert.deepEqual(trace.line, retained.line);
@@ -342,4 +353,47 @@ test('obsolete renders and disposed selections cannot replace current or replace
         assert.deepEqual(scheduleIds(f.latest(side)), ['design-4']);
         assert.equal(f.charts[side].fallback.hidden, true);
     }
+});
+
+test('range components share selection colors and legend groups while UIDs remain safe and distinct', async () => {
+    const data = payload(), recovery = figure('recovery');
+    const ids = new Map(data.candidates.map((candidate, index) => [candidate.id, 'systematic:' + index + '.<tag>']));
+    data.candidates.forEach(candidate => {candidate.id = ids.get(candidate.id);});
+    recovery.data.forEach(trace => {
+        if (trace.meta?.role === 'candidate') trace.meta.candidate_id = ids.get(trace.meta.candidate_id);
+    });
+    const saved = JSON.stringify(recovery);
+    const f = fixture(data, {figures: {recovery}}); await settle();
+    f.change(data.candidates[1].id, true); await settle();
+    const before = f.latest('recovery');
+    assert.equal(before.layout.legend.groupclick, 'togglegroup');
+    assert.equal(before.layout.legend.uirevision, before.layout.uirevision);
+    assert.match(f.charts.recovery.status.textContent, /^2 of 2 selected designs/);
+    const allUids = before.data.map(trace => trace.uid);
+    assert.equal(new Set(allUids).size, allUids.length);
+    assert.ok(allUids.every(uid => /^[A-Za-z0-9_-]+$/.test(uid)));
+    for (const id of f.selection().selectedIds) {
+        const traces = before.data.filter(trace => trace.meta?.candidate_id === id);
+        assert.equal(traces.length, 3);
+        assert.equal(traces.filter(trace => trace.showlegend !== false).length, 1);
+        assert.ok(traces.every(trace => trace.legendgroup === id));
+        const color = f.selection().colors[id];
+        const rgb = [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16)).join(',');
+        const filled = traces.find(trace => trace.fill === 'tonexty');
+        assert.equal(filled.fillcolor, 'rgba(' + rgb + ',0.13)');
+        assert.equal(traces[0].meta.component, 'range_lower');
+        assert.equal(traces[1].meta.component, 'range_upper');
+        assert.ok(traces.every(trace => trace.line.color === color));
+    }
+    const reference = before.data.find(trace => trace.meta?.role === 'reference');
+    assert.ok(!f.selection().selectedIds.includes(reference.legendgroup));
+    // Removing the first design must neither orphan a band nor renumber the
+    // surviving design's traces; adding it back must leave the saved spec intact.
+    const surviving = before.data.filter(trace => trace.meta?.candidate_id === data.candidates[1].id);
+    f.change(data.candidates[0].id, false); await settle();
+    assert.deepEqual(f.latest('recovery').data.filter(trace => trace.meta?.role === 'candidate'), surviving);
+    f.change(data.candidates[0].id, true); await settle();
+    assert.deepEqual(f.latest('recovery').data, before.data);
+    assert.equal(JSON.stringify(recovery), saved);
+    assert.equal(f.charts.recovery.encoded.textContent, saved);
 });

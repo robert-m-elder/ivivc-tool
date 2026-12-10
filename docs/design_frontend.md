@@ -1022,10 +1022,26 @@ three-schedule defaults. Timeline updates share the Combined inspection
 controller and plot lifecycle, so changing a selection does not request new
 generation, fitting, or simulation.
 
-Selected recovery plots retain the medians over complete usable recovered
-curves, and IVIVC plots retain pointwise median estimates at their native
-coordinates. Selection does not add empirical bands, reconstruct IVIVC source
-profiles, choose example studies, or change the interval meanings below. A
+Selected recovery plots show medians and pointwise 2.5th–97.5th percentile ranges
+over the same complete usable recovered curves. Partial curves and failed fits
+do not contribute at any coordinate. At least two complete curves are needed
+for shading; one gives a median only and zero gives neither. These across-study
+ranges are not fitted mean-curve intervals or simultaneous bands. The presenter
+reuses the planning quantile helper with the complete-curve mask and sends only
+compact bounds, medians, and counts, without fitting or simulating again.
+
+Each design has one legend entry; `groupclick: 'togglegroup'` hides or restores
+its median and both range boundaries together. All band pairs precede median
+lines so fills remain behind the curves. Component metadata identifies medians
+and lower/upper boundaries, while candidate IDs retain manifest identity. The
+inspection controller recolors filled ranges with the shared selection colors
+and assigns distinct, stable CSS-safe trace UIDs independently of semantic IDs.
+Changing selections resets the graph's legend visibility consistently across
+all components. The generating reference retains its separate legend group.
+
+IVIVC plots retain pointwise median estimates at their native coordinates.
+Selection does not reconstruct IVIVC source profiles, choose example studies,
+or change the interval meanings below. A
 shared generating reference keeps its neutral style. When it is the only
 remaining curve, the display identifies it as an assumption rather than a
 recovered fit. Clearing every selection removes candidate curves and references

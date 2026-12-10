@@ -27,12 +27,17 @@
 
     function figure(state, chart, chosen) {
         const data = [];
-        for (const trace of chart.base?.data || []) {
+        for (const [index, trace] of (chart.base?.data || []).entries()) {
+            // Keep IDs stable across selections and distinct for every band component.
+            // Semantic candidate IDs can contain punctuation unsafe in Plotly CSS selectors.
+            const uid = 'combined-inspection-' + index;
             const id = trace.meta?.candidate_id;
-            if (trace.meta?.role === 'reference' && chosen.selectedIds.length) data.push({...trace});
+            if (trace.meta?.role === 'reference' && chosen.selectedIds.length) data.push({...trace, uid});
             else if (trace.meta?.role === 'candidate' && state.selected.has(id)) {
                 const color = chosen.colors[id];
-                data.push({...trace, uid: id, legendgroup: id,
+                const rgb = [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16)).join(',');
+                data.push({...trace, uid, legendgroup: id,
+                    ...(trace.fill ? {fillcolor: 'rgba(' + rgb + ',0.13)'} : {}),
                     line: {...trace.line, color}, marker: {...trace.marker, color}});
             }
         }
@@ -45,7 +50,8 @@
                     'No estimates are available for the selected designs in this view. Their calculation counts and diagnostics remain available.';
         const key = 'combined-inspection-' + chart.id + '-' + chosen.selectedIds.map(id => id + chosen.colors[id]).join('-');
         const specification = {data, render_key: key,
-            layout: {...chart.base?.layout, uirevision: key}};
+            layout: {...chart.base?.layout, uirevision: key,
+                legend: {...chart.base?.layout?.legend, groupclick: 'togglegroup', uirevision: key}}};
         if (!data.some(hasPoints)) {
             specification.empty_message = message;
             specification.layout.annotations = [{xref: 'paper', yref: 'paper', x: .5, y: .5,
