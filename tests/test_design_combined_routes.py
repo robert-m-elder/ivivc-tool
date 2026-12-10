@@ -538,11 +538,42 @@ class CombinedDesignRoutes(unittest.TestCase):
                    'combined_candidate_0_in_vivo_replicates')
         with patch('utilities.design_combined.prepare_combined_environments',
                    side_effect=AssertionError('An oversized expanded request must fail before fitting')):
-            self.error(self.calculate(
+            self.error(self.calculate(ivivc_form(), existing_vitro=VITRO,
                 combined_candidate_0_in_vivo_replicates='1,2,3,4',
                 combined_candidate_1_name='Second specification',
                 combined_candidate_1_in_vivo_times='0,4,8',
                 combined_candidate_1_in_vivo_replicates='1,2,3,4', n_simulations='200'), 'n_simulations')
+
+    def test_systematic_requests_serialize_the_same_allocations_in_preview_and_calculation(self):
+        values = {key: value for key, value in generated_form(
+            combined_sweep_enabled='on', combined_sweep_number_of_times='3',
+            combined_sweep_replicates='1,2').items()
+            if not key.startswith('combined_candidate_')}
+        preview = self.generation_success(self.generate(values))
+        manifest = preview['candidate_manifest']
+        self.assertEqual(manifest['candidate_count'], 2)
+        self.assertEqual(preview['workload']['candidate_simulations'], 0)
+        self.assertFalse(self.copy_ids(preview['html']))
+        self.assertEqual(len(preview['schedules']), 2)
+        for row in preview['schedules']:
+            variant = manifest['variants'][row['candidate_name']]
+            self.assertEqual(row['origin'], 'systematic')
+            self.assertEqual(row['variant_id'], variant['variant_id'])
+            self.assertEqual(row['allocation'], variant['allocation'])
+            self.assertEqual(row['shared_coordinates'], variant['shared_coordinates'])
+        retained = []
+
+        def record(*args, **kwargs):
+            result = run_combined_comparison(*args, **kwargs)
+            retained.append(result)
+            return result
+
+        with patch('utilities.design_combined.run_combined_comparison', side_effect=record):
+            self.success(self.calculate(values))
+        result, = retained
+        self.assertEqual(result.settings['candidate_manifest'], manifest)
+        self.assertEqual(result.settings['workload']['candidate_simulations'], 4)
+        self.assertEqual(set(result.designs), set(manifest['variants']))
 
 
 if __name__ == '__main__':

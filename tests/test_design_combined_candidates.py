@@ -119,7 +119,7 @@ class CombinedCandidateExpansion(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(manifest['specifications'][0]['combination_mode'], 'corresponding')
 
-    def test_no_additions_cannot_sweep_counts_and_expansion_cannot_exceed_24_or_collide(self):
+    def test_no_additions_cannot_sweep_counts_and_named_variants_do_not_collide(self):
         with self.assertRaises(PlanningInputError) as caught:
             expand(inputs(combined_in_vivo_mode='additions',
                 combined_candidate_0_in_vivo_times='', combined_candidate_0_in_vivo_replicates='2,4'))
@@ -132,10 +132,10 @@ class CombinedCandidateExpansion(unittest.TestCase):
         rows, manifest = expand(form, candidate_sides=('in_vivo',))
         self.assertEqual(len(rows), 24)
         self.assertEqual(manifest['candidate_count'], 24)
-        with self.assertRaises(PlanningInputError) as caught:
-            expand(dict(form, combined_candidate_5_in_vivo_replicates='1,2,3,4,5'),
-                   candidate_sides=('in_vivo',))
-        self.assertEqual(caught.exception.field_id, 'combined-candidates')
+        rows, manifest = expand(dict(form, combined_candidate_5_in_vivo_replicates='1,2,3,4,5'),
+                                candidate_sides=('in_vivo',))
+        self.assertEqual(len(rows), 25)
+        self.assertEqual(manifest['candidate_count'], 25)
         collision = inputs(combined_candidate_0_in_vivo_replicates='2,4')
         expanded, _ = expand(collision, candidate_sides=('in_vivo',))
         collision.update(combined_candidate_1_name=expanded[0]['name'],

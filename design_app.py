@@ -98,11 +98,13 @@ def create_app(config=None):
         from utilities.design_calibration import calibration_options
         from utilities.design_planning import model_options
         from utilities.design_reference_sources import reference_options
+        from utilities.design_combined_workload import MAX_EXPANDED_CANDIDATES
 
         return render_template('design/index.html', settings=_default_settings(),
                                datasets=DATASETS, planning_models=model_options(),
                                reference_options=reference_options(),
-                               cal_options=calibration_options())
+                               cal_options=calibration_options(),
+                               combined_candidate_limit=MAX_EXPANDED_CANDIDATES)
 
     def import_error(message, field_id=None):
         return jsonify(ok=False, errors=[{'field_id': field_id, 'message': message}]), 400
@@ -339,11 +341,15 @@ def create_app(config=None):
                 schedules = [dict(candidate_index=row['candidate_index'], side=row['side'],
                                   times=[float(time) for time in row['times']],
                                   variant_id=row['variant_id'], candidate_name=row['candidate'],
-                                  replicate_counts=dict(row['replicate_counts']), is_sweep=row['is_sweep'])
+                                  replicate_counts=dict(row['replicate_counts']), is_sweep=row['is_sweep'],
+                                  origin=row['origin'], sweep_mode=row['sweep_mode'],
+                                  allocation=row['allocation'], shared_coordinates=row['shared_coordinates'])
                              for row in result.generation_outcomes
                              if row['kind'] == 'generated' and row['status'] == 'available'
                              and row['candidate'] in result.designs]
-                return jsonify(ok=True, html=html, schedules=schedules)
+                return jsonify(ok=True, html=html, schedules=schedules,
+                               candidate_manifest=result.settings['candidate_manifest'],
+                               workload=result.settings['workload'])
             context = present_combined_result(result, source_summaries=source_summaries,
                                                profile_summaries=profile_summaries)
             html = render_template('design/_combined_results.html', **context)

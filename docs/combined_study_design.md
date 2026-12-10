@@ -80,8 +80,13 @@ calibration observations simulated for each candidate.
    of date until recalculated.
 
 There are at most six named rows, six replicate choices per environment, and
-24 expanded candidates. Counts range from 1 to 100. Workload limits also apply
-to the expanded comparison and give an input error if exceeded.
+100 expanded candidates. Replicate counts range from 1 to 100. Curve-recovery
+comparisons allow up to 10,000 candidate-study simulations. Selecting IVIVC
+assessment applies the tighter limits of 1,200 candidate-study simulations,
+100,000 propagation draws, and 10 million evaluated point draws. These totals
+use the expanded candidate count, including schedules that may prove
+unavailable. Exceeding a limit gives an input error before source fitting;
+the app preserves the requested settings rather than reducing them silently.
 
 Manual schedules keep their times across replicate choices. Generated times
 can change with replication, especially when existing observations already

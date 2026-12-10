@@ -138,6 +138,10 @@ def build_combined_comparison(result):
             fits = dict(count=int(candidate.ivivc.fit_success.sum()), total=int(candidate.n_simulations))
         candidates.append(dict(
             id=str(variant['variant_id']), name=name, simulated=simulated,
+            origin=variant.get('origin', 'named'), sweep_mode=variant.get('sweep_mode'),
+            sweep_id=variant.get('sweep_id'), allocation=variant.get('allocation'),
+            shared_coordinates=variant.get('shared_coordinates'),
             status='Simulated' if simulated else 'Not simulated', problems=problems,
             effort=effort, metrics=values, ivivc_fits=fits))
-    return dict(environments=environments, metrics=metrics, groups=groups, candidates=candidates)
+    return dict(environments=environments, metrics=metrics, groups=groups, candidates=candidates,
+                workload=settings.get('workload'))

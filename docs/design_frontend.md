@@ -595,7 +595,7 @@ planning and calibration tasks retain their existing controls and calculations.
 4. **Candidate designs:** enter up to six named schedule specifications. Specify times or
    request a generated schedule independently in each varied environment. Each
    replicate field accepts one count or a list to compare. Choose how to combine
-   lists within that specification, with at most 24 expanded candidates across
+   lists within that specification, with at most 100 expanded candidates across
    all rows. Each expanded candidate uses one constant count per proposed time
    in each environment. Blank manual times retain existing data without additions; a
    new study requires proposed times. Sampling again at an existing time adds
@@ -604,8 +604,9 @@ planning and calibration tasks retain their existing controls and calculations.
    baseline consumes one of the requested additions.
 5. **Calculation:** shared settings control reference draws, simulated studies,
    and the seed. Optional IVIVC propagation has its own draw count. The same
-   existing workload bounds apply to the expanded candidate count before
-   fitting generating sources.
+   workload bounds apply to the expanded candidate count before fitting
+   generating sources. Curve recovery permits larger sweeps than IVIVC
+   assessment; the limits are specified below.
 
 Combined controls and upload roles have separate names. Switching tasks or
 hiding an environment preserves entered values and selected files while
@@ -714,7 +715,7 @@ For a specification with one allocation, copying changes its generated sides
 to editable manual times. For a sweep, **Add editable copy** creates a separate
 named row for the selected variant and preserves the original sweep. It copies
 the resolved counts for both environments and leaves the manual companion's
-times intact. This requires an unused row and room within the 24-candidate limit.
+times intact. This requires an unused row and room within the 100-candidate limit.
 Both actions activate manual constraints for the copied generated environments.
 Leaving a side in generated mode makes comparison generate it again from the
 current inputs. Input changes mark the preview out of date and disable copying
@@ -770,17 +771,77 @@ retaining every candidate's separate identity and diagnostics. To isolate the
 effect of replication at unchanged times, use a manual schedule or add an
 editable copy of a generated variant and enter the desired replicate list there.
 
-There are at most 24 expanded candidates per request, including unavailable
-generated candidates. The existing limits of 1,200 candidate-study simulations,
-100,000 IVIVC propagation draws, and 10 million point draws also apply after
-expansion. Exceeding a limit produces a linked error before source fitting;
-the app does not silently remove combinations or reduce simulation settings.
+There are at most 100 expanded candidates per request, including unavailable
+generated candidates. Curve-recovery-only requests allow 10,000 candidate-study
+simulations. If IVIVC assessment is selected, the limits remain 1,200
+candidate-study simulations, 100,000 IVIVC propagation draws, and 10 million
+evaluated point draws. A candidate-study is one simulated study for one joint
+candidate; selecting both recovery environments does not count it twice.
+Propagation draws multiply candidate-studies by the requested IVIVC draw count.
+Point draws additionally multiply by the relationship and target evaluation
+point count, including the scalar time-constant ratio where applicable.
+Exceeding a limit produces a linked error before source fitting; the app does
+not silently remove combinations or reduce simulation settings. These are work
+limits, not runtime guarantees. Calibration and ordinary planning keep their
+existing limits.
 
 Within a comparison, alternatives share reference selections and measurement
 errors at common times. An allocation with fewer replicates uses the initial
 replicate draws from the same plan. Changing the candidate set between requests
 can change the shared time grid and largest replicate count, so an unchanged
 seed alone does not guarantee identical measurements across different sets.
+
+### Systematic count requests
+
+Combined 09 adds the request and calculation support for systematic sweeps.
+The compact browser controls are deferred to Combined 10; the current named
+design editor remains usable. Request fields are:
+
+| Field | Meaning |
+| --- | --- |
+| `combined_sweep_enabled` | Check to include systematic candidates; absence preserves named-only requests. |
+| `combined_sweep_mode` | `matched` (default), `in_vitro`, `in_vivo`, or `independent`. |
+| `combined_sweep_number_of_times` | Additional-time choices shared by matched environments, or used by the swept environment in a one-environment sweep. |
+| `combined_sweep_replicates` | Corresponding replicate choices. Every time-count choice combines with every replicate-count choice. |
+| `combined_sweep_<side>_number_of_times` | Environment-specific choices for independent sweeps, or one held count for a future companion environment. |
+| `combined_sweep_<side>_replicates` | Environment-specific replicate choices, with one value for a held future companion. |
+
+`<side>` is `in_vitro` or `in_vivo`. Lists accept commas or spaces, preserve
+entered order, and require distinct whole counts: 1–20 additional times and
+1–100 replicates. An omitted active count field defaults to 3; an explicitly
+empty field is an error. Zero-addition baselines continue to use named rows.
+Fixed or inactive environments ignore sweep controls. A selected one-environment
+sweep must refer to an environment with proposed measurements.
+
+Matched lists `3,4,5` and `1,2,3` create nine joint candidates. Both selected
+future environments receive the same count pair, but generate their actual
+times independently using their own references and timing requirements.
+A one-environment sweep also creates nine candidates when its companion has
+one constant future allocation; retained-only companions need no allocation.
+Independent 3-by-3 environment grids create 81 joint candidates. The total cap
+includes any named designs, which remain separate even if their allocations
+match a systematic candidate.
+
+Expansion precedes source fitting. The manifest records each candidate's
+origin, stable identity, per-environment counts, sweep mode, and shared
+coordinates for matched sweeps. Systematic IDs depend on mode and allocation,
+not list position. Preview and comparison use the same manifest and schedule
+generation path. Unavailable allocations retain their provenance and diagnostic
+rows. Preview applies the candidate-count cap but does not simulate studies or
+require IVIVC assessment settings. Systematic previews do not expose the
+legacy named-row copy action; that integration belongs with the new editor.
+
+For example, 81 candidates with 100 simulated studies fit the recovery-only
+budget. With IVIVC assessment and 100 propagation draws, 81 candidates permit
+at most 12 simulated studies each under the draw budget; the point budget must
+also be satisfied. No calculation setting is lowered automatically.
+`settings['workload']` records the requested counts and applicable limits,
+including all requested candidates before schedule feasibility is known.
+
+`examples/benchmark_combined_sweeps.py` measures numerical preparation and
+assessment separately using generated schedules and public core APIs. It is
+an optional benchmark, outside the test suite. Its synthetic cases do not
+establish a runtime guarantee or scientific validation of a study or IVIVC.
 
 ### Reading combined results
 

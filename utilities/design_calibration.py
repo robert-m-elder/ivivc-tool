@@ -27,6 +27,9 @@ from .design_model_selection import design_model_selection
 
 SIDES = ('in_vitro', 'in_vivo')
 MAX_CANDIDATES = 6
+MAX_CANDIDATE_SIMULATIONS = 1200
+MAX_PROPAGATION_DRAWS = 100000
+MAX_POINT_DRAWS = 10000000
 
 
 @dataclass
@@ -226,13 +229,17 @@ def _candidate_requests(form, settings, *, generation_only=False):
     return candidates
 
 
-def _candidate_budget(settings, candidates):
+def _candidate_budget(settings, candidates, *, max_candidate_simulations=MAX_CANDIDATE_SIMULATIONS):
     """Bound shared comparison work before fitting a generating source."""
-    if len(candidates) * settings['n_simulations'] > 1200:
-        raise PlanningInputError('Use at most 1200 candidate simulations per request.', 'n_simulations')
+    if len(candidates) * settings['n_simulations'] > max_candidate_simulations:
+        maximum = max_candidate_simulations // len(candidates)
+        raise PlanningInputError(
+            f'Use at most {max_candidate_simulations} candidate simulations per request. '
+            f'With {len(candidates)} candidates, use at most {maximum} simulated studies '
+            'per candidate, or reduce the candidate count.', 'n_simulations')
     if (settings.get('interval_draws') is not None
-            and len(candidates) * settings['n_simulations'] * settings['interval_draws'] > 100000):
-        raise PlanningInputError('Reduce simulations, candidates, or interval draws to at most 100000 propagation draws per request.', 'cal_interval_draws')
+            and len(candidates) * settings['n_simulations'] * settings['interval_draws'] > MAX_PROPAGATION_DRAWS):
+        raise PlanningInputError(f'Reduce simulations, candidates, or interval draws to at most {MAX_PROPAGATION_DRAWS} propagation draws per request.', 'cal_interval_draws')
 
 
 def _grid(form, side):
@@ -477,7 +484,7 @@ def run_calibration_generation(form: Mapping, *, existing_in_vitro=None, existin
 
 def _validate_prediction_and_workload(settings, candidates, *, prediction=None,
                                       existing_in_vitro=None, existing_in_vivo=None):
-    """Validate optional target inputs and propagation cost before source fitting."""
+    """Validate target inputs and propagation cost; return the point count."""
     if settings['assess_target']:
         _course(prediction, 'cal-target-file')
         if len(prediction.time) > 200:
@@ -488,11 +495,12 @@ def _validate_prediction_and_workload(settings, candidates, *, prediction=None,
                    + (1 if settings['method'] == 'tau_ratio' else 0)
                    + (len(prediction.time) if settings['assess_target'] else 0))
     if (len(candidates) * settings['n_simulations'] * settings['interval_draws'] * point_count
-            > 10_000_000):
-        raise PlanningInputError('Reduce evaluation points, candidates, simulations, or interval draws to at most 10000000 point draws per request.', 'cal_interval_draws')
+            > MAX_POINT_DRAWS):
+        raise PlanningInputError(f'Reduce evaluation points, candidates, simulations, or interval draws to at most {MAX_POINT_DRAWS} point draws per request.', 'cal_interval_draws')
     if settings['assess_target'] and prediction is not None and (
             prediction is existing_in_vitro or prediction is existing_in_vivo):
         raise PlanningInputError('Target observations must be independent of calibration measurements.', 'cal-target-file')
+    return point_count
 
 
 def _assessment_options(settings, *, prediction=None, warnings):

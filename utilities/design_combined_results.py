@@ -6,6 +6,7 @@ import numpy as np
 
 from study_design_core import time_scaling_weight_summary
 
+from .design_calibration import SIDES
 from .design_calibration_results import (
     SIDE_LABELS, _existing_rows, _observation_description, _output_result, _source_previews,
 )
@@ -252,13 +253,24 @@ def _schedule_sections(result):
 
 def _candidate_specifications(result):
     """Record the entered counts and explicit expansion policy beside outcomes."""
-    return [dict(
-        name=spec['name'], variant_count=spec['variant_count'],
-        combination=('All combinations' if spec['combination_mode'] == 'all'
-                     else 'Corresponding entries; a single value is reused'),
-        in_vitro=', '.join(str(value) for value in spec['replicate_options'].get('in_vitro', ())) or '—',
-        in_vivo=', '.join(str(value) for value in spec['replicate_options'].get('in_vivo', ())) or '—',
-    ) for spec in result.settings.get('candidate_manifest', {}).get('specifications', ())]
+    policies = {
+        'all': 'All replicate combinations within this named specification',
+        'corresponding': 'Corresponding entries; a single value is reused',
+        'matched': 'Same additional-time and replicate counts in both selected environments',
+        'in_vitro': 'Sweep in vitro; hold any future in vivo allocation constant',
+        'in_vivo': 'Sweep in vivo; hold any future in vitro allocation constant',
+        'independent': 'All combinations of the environment allocations',
+    }
+    rows = []
+    for spec in result.settings.get('candidate_manifest', {}).get('specifications', ()):
+        row = dict(name=spec['name'], variant_count=spec['variant_count'],
+                   combination=policies[spec['combination_mode']])
+        for side in SIDES:
+            replicates = ', '.join(str(value) for value in spec['replicate_options'].get(side, ()))
+            times = ', '.join(str(value) for value in spec.get('time_options', {}).get(side, ()))
+            row[side] = f'N = {times}; n = {replicates}' if times else f'n = {replicates}' if replicates else '—'
+        rows.append(row)
+    return rows
 
 
 def present_combined_generation_result(result, *, source_summaries=None, profile_summaries=None):
@@ -271,7 +283,9 @@ def present_combined_generation_result(result, *, source_summaries=None, profile
         name, side = outcome['candidate'], outcome['side']
         candidate = candidates.setdefault(name, dict(
             name=name, index=int(outcome['candidate_index']), rows=[], total_new_units=0,
-            copyable=name in result.designs, generation_diagnostics=[],
+            complete=name in result.designs,
+            copyable=name in result.designs and outcome.get('origin', 'named') == 'named',
+            generation_diagnostics=[],
             variant_id=outcome.get('variant_id', str(outcome['candidate_index'])),
             is_sweep=outcome.get('is_sweep', False)))
         available = outcome['status'] == 'available'
@@ -298,7 +312,7 @@ def present_combined_generation_result(result, *, source_summaries=None, profile
                 side=SIDE_LABELS[side], label='Schedule generation',
                 status=outcome['status'], message=outcome.get('message', '')))
     for candidate in candidates.values():
-        if not candidate['copyable']:
+        if not candidate['complete']:
             # A partial schedule is not a complete candidate with zero additions.
             candidate['total_new_units'] = '—'
     sources = []
@@ -365,8 +379,10 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
     selected = [SIDE_LABELS[side] + ' curve recovery' for side in settings['recovery_models']]
     if settings['assess_ivivc']:
         selected.append('IVIVC assessment')
+    manifest = settings.get('candidate_manifest', {})
     setting_rows = [('Selected outcomes', '; '.join(selected)),
-                    ('Named schedule specifications', str(settings.get('requested_specification_count', len(result.designs)))),
+                    ('Named schedule specifications', str(manifest.get('named_specification_count',
+                        settings.get('requested_specification_count', len(result.designs))))),
                     ('Expanded candidates requested', str(settings.get('requested_candidate_count', len(result.designs)))),
                     ('Candidates assessed', str(len(compared))),
                     ('Simulated studies per assessed candidate',
@@ -374,6 +390,11 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
                     ('Response preprocessing', normalization),
                     ('Requested source parameter draws (per ratio for time scaling)', str(settings['reference_draws'])),
                     ('Random seed', str(settings['random_seed']))]
+    if manifest.get('systematic_candidate_count'):
+        setting_rows.insert(2, ('Systematic sweep candidates', str(manifest['systematic_candidate_count'])))
+    workload = settings.get('workload')
+    if workload:
+        setting_rows.append(('Candidate-study simulations requested', str(workload['candidate_simulations'])))
     if settings['assess_ivivc']:
         pair = settings.get('model_pair')
         model_rows = ([('In vitro IVIVC model', pair['in_vitro_model'] if pair else settings['model_name']),

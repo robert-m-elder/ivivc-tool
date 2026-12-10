@@ -155,7 +155,7 @@ class CombinedReplicateSweeps(unittest.TestCase):
                 self.assertIn(name.replace('<', '&lt;').replace('>', '&gt;'), rendered)
 
     def test_expanded_workload_is_rejected_before_source_fitting(self):
-        values = form(
+        values = ivivc_form(
             n_simulations='200', combined_candidate_0_in_vivo_replicates='1,2,3,4',
             combined_candidate_1_name='Second specification',
             combined_candidate_1_in_vivo_times='0,2,4,8',

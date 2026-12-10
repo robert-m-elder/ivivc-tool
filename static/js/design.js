@@ -44,6 +44,7 @@
         };
         const combinedIVIVC = document.getElementById('combined_ivivc');
         const combinedCandidates = Array.from(root.querySelectorAll('[data-combined-candidate]'));
+        const combinedCandidateLimit = Number(root.querySelector('[data-combined-candidates]')?.dataset.maxCandidates) || 100;
         const combinedSourceChoices = new Map();
         const files = new WeakMap();
         let nextFile = 0;
@@ -278,8 +279,8 @@
             const variants = combinedCandidates.filter(row => row.dataset.combinedActive === 'true')
                 .map(row => combinedReplicateVariants(row.dataset.combinedCandidate));
             if (variants.some(items => items === null)) return 'Resolve the replicate choices before adding an editable copy.';
-            if (variants.reduce((total, items) => total + items.length, 0) >= 24) {
-                return 'The 24-candidate limit is reached. Reduce the current combinations before adding an editable copy; the original sweep will remain included.';
+            if (variants.reduce((total, items) => total + items.length, 0) >= combinedCandidateLimit) {
+                return 'The ' + combinedCandidateLimit + '-candidate limit is reached. Reduce the current combinations before adding an editable copy; the original sweep will remain included.';
             }
             return '';
         }
@@ -614,8 +615,8 @@
                     summary.dataset.expandedCount = variants ? String(variants.length) : '';
                     if (!variants) {
                         summary.textContent = 'Check replicate counts and pairing: use distinct integer choices, matching list lengths for pairing, and one count when no new measurements are proposed.';
-                    } else if (variants.length > 24) {
-                        summary.textContent = variants.length + ' candidates exceed the 24-candidate limit. Reduce replicate choices or pair entries in order.';
+                    } else if (variants.length > combinedCandidateLimit) {
+                        summary.textContent = variants.length + ' candidates exceed the ' + combinedCandidateLimit + '-candidate limit. Reduce replicate choices or pair entries in order.';
                     } else {
                         const label = sides.length === 2 ? 'In vitro / in vivo' : sides.length ? sides[0].replaceAll('_', ' ') : '';
                         const pairs = variants.map(variant => sides.map(side => variant[side]).join(' / ')).join('; ');
@@ -627,7 +628,7 @@
             root.querySelectorAll('[data-combined-expansion-summary]').forEach(summary => {
                 summary.dataset.expandedCount = valid ? String(total) : '';
                 summary.textContent = valid ? total + ' candidates after combining replicate choices' +
-                    (total > 24 ? '; reduce the total to at most 24.' : '. Simulation and propagation limits also apply.') :
+                    (total > combinedCandidateLimit ? '; reduce the total to at most ' + combinedCandidateLimit + '.' : '. Simulation and propagation limits also apply.') :
                     'Resolve the replicate-choice inputs to review the complete candidate count.';
             });
         }

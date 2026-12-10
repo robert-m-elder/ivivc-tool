@@ -215,7 +215,7 @@
                     </section>
                     <section class="design-section" aria-labelledby="combined-candidates-heading">
                         <h3 id="combined-candidates-heading" tabindex="-1">4 · Candidate designs</h3>
-                        {{ combined_candidates() }}
+                        {{ combined_candidates(combined_candidate_limit|default(100)) }}
                     </section>
                 </div>
 

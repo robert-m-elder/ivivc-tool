@@ -508,7 +508,7 @@ function fixture({planning = false, calibration = false, combined = false, plots
         const ivivcAdvanced = element("div", {"data-combined-ivivc-advanced": ""}, group);
         controls.intervalDraws = field("combined_interval_draws", "8", ivivcAdvanced);
         controls.referenceDraws = calibrationControls ? calibrationControls.referenceDraws : field("reference_draws", "4", details);
-        const candidatesGroup = element("fieldset", {id: "combined-candidates", "data-combined-candidates": ""}, group);
+        const candidatesGroup = element("fieldset", {id: "combined-candidates", "data-combined-candidates": "", "data-max-candidates": "100"}, group);
         controls.add = element("button", {type: "button", "data-add-combined-candidate": ""}, candidatesGroup);
         for (let index = 0; index < 6; index++) {
             const prefix = "combined_candidate_" + index + "_";
@@ -3140,14 +3140,17 @@ test("a sweep copy cannot replace a draft or exceed the row and expanded-candida
     const bounded = fixture({combined: true});
     const full = bounded.combined, sweep = full.candidates[0];
     full.ivivc.checked = true;
-    sweep.sides.in_vitro.replicates.value = "1,2,3,4,5,6";
-    sweep.sides.in_vivo.replicates.value = "1,2,3,4";
     sweep.sides.in_vivo.kind.value = "generated";
-    sweep.combinations.value = "all";
+    for (const row of full.candidates.slice(0, 4)) {
+        row.sides.in_vitro.replicates.value = "1,2,3,4,5";
+        row.sides.in_vivo.replicates.value = "1,2,3,4,5";
+        row.combinations.value = "all";
+    }
     bounded.task.value = "combined";
     await bounded.emit(bounded.task, "change");
-    assert.equal(full.expansionSummary.dataset.expandedCount, "24");
-    assert.equal(full.candidates[1].row.dataset.combinedActive, "false");
+    for (let index = 1; index < 4; index++) await bounded.emit(full.add, "click");
+    assert.equal(full.expansionSummary.dataset.expandedCount, "100");
+    assert.equal(full.candidates[4].row.dataset.combinedActive, "false");
     const variant = combinedVariant(0, {in_vitro: 1, in_vivo: 1}, {in_vivo: [0, 4, 8]});
     const request = bounded.emit(full.generate, "click");
     bounded.requests.at(-1).resolve({ok: true, json: async () => generationPayload(variant)});
@@ -3157,8 +3160,8 @@ test("a sweep copy cannot replace a draft or exceed the row and expanded-candida
     assert.equal(blocked.disabled, true);
     assert(blocked.title.length > 0);
     await bounded.emit(blocked, "click");
-    assert.equal(full.candidates[1].row.dataset.combinedActive, "false");
-    assert.equal(sweep.sides.in_vivo.replicates.value, "1,2,3,4");
+    assert.equal(full.candidates[4].row.dataset.combinedActive, "false");
+    assert.equal(sweep.sides.in_vivo.replicates.value, "1,2,3,4,5");
 });
 
 test("malformed or incomplete replicate variants retain the prior preview and cannot change the draft", async () => {

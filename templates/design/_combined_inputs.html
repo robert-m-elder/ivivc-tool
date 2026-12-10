@@ -139,10 +139,10 @@
 {% endfor %}
 {%- endmacro %}
 
-{% macro combined_candidates() -%}
-<fieldset id="combined-candidates" class="design-comparison-options" tabindex="-1" data-combined-candidates>
+{% macro combined_candidates(candidate_limit) -%}
+<fieldset id="combined-candidates" class="design-comparison-options" tabindex="-1" data-combined-candidates data-max-candidates="{{ candidate_limit }}">
     <legend>Named candidate designs</legend>
-    <p class="design-help">Enter up to six named specifications, with at most 24 candidates after replicate choices are combined. Specify times directly or generate a curve-recovery schedule in either environment. The additional distinct-time count excludes retained times and includes any mandatory new baseline.</p>
+    <p class="design-help">Enter up to six named specifications, with at most {{ candidate_limit }} candidates after replicate choices are combined. Specify times directly or generate a curve-recovery schedule in either environment. The additional distinct-time count excludes retained times and includes any mandatory new baseline.</p>
     {{ field_error('combined-candidates') }}
     {% for index in range(6) %}{% set prefix = 'combined_candidate_' ~ index ~ '_' %}
     <fieldset class="design-comparison-options" data-combined-candidate="{{ index }}" data-combined-active="{{ 'true' if index == 0 else 'false' }}"{% if index != 0 %} hidden{% endif %}>

@@ -18,13 +18,13 @@ from study_design_core import (
 
 from .design_calibration import (
     SIDES, CalibrationComparisonResult, _assessment_options,
-    _build_calibration_candidates, _candidate_budget,
-    _seed, _settings as _calibration_settings, _validate_prediction_and_workload,
+    _build_calibration_candidates, _seed, _settings as _calibration_settings,
 )
 from .design_planning import PlanningInputError, _checked, _number
 from .design_combined_references import prepare_combined_environments
-from .design_combined_candidates import expand_combined_candidates
+from .design_combined_candidates import discover_generated_sides, expand_combined_candidates
 from .design_combined_schedules import parse_combined_sampling, generate_combined_schedules
+from .design_combined_workload import validate_combined_workload
 
 
 @dataclass
@@ -44,10 +44,7 @@ def combined_input_settings(form: Mapping, *, generation_only=False) -> dict:
                                  'combined-assessments')
     candidate_sides = tuple(side for side in active
                            if form.get('combined_' + side + '_mode', 'prospective') != 'fixed')
-    generated = tuple(side for side in candidate_sides
-        if any(f'combined_candidate_{index}_name' in form
-                and form.get(f'combined_candidate_{index}_{side}_kind', 'manual') == 'generated'
-                for index in range(6)))
+    generated = discover_generated_sides(form, candidate_sides)
     if generation_only:
         active = generated
         if not active:
@@ -209,11 +206,9 @@ def _prepare_combined_candidates(form, *, generation_only=False, **inputs):
                         and not len(request['times'])):
                     raise PlanningInputError('A prospective dataset requires proposed sampling times.',
                                              request['field'] + 'times')
-        if not generation_only:
-            _candidate_budget(settings, candidates)
-        if settings['assess_ivivc']:
-            _validate_prediction_and_workload(settings, candidates, prediction=inputs.get('prediction'),
-                existing_in_vitro=inputs.get('existing_in_vitro'), existing_in_vivo=inputs.get('existing_in_vivo'))
+        settings['workload'] = validate_combined_workload(settings, candidates,
+            prediction=inputs.get('prediction'), existing_in_vitro=inputs.get('existing_in_vitro'),
+            existing_in_vivo=inputs.get('existing_in_vivo'))
         sampling = parse_combined_sampling(form, settings, candidates,
             existing_in_vitro=inputs.get('existing_in_vitro'), existing_in_vivo=inputs.get('existing_in_vivo'))
         settings['sampling'] = sampling
