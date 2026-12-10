@@ -887,21 +887,63 @@ order, including generated variants that could not be simulated. Each
 environment has its own additional-distinct-time and new-measurement counts;
 the app does not add those measurement counts into a common cost.
 
-The overview uses the stored mean integrated RMSE and mean-curve interval width
-for each selected recovery assessment, with each metric's available-study
-count. IVIVC fitting has its own availability count. Selected relationship and
+The overview uses the stored means for integrated RMSE, normalized integrated
+RMSE, maximum absolute error, and curve-interval width for each selected
+recovery assessment, with each metric's available-study count. Normalized RMSE
+is dimensionless; other recovery metrics use the analyzed response scale.
+IVIVC fitting has its own availability count. Selected relationship and
 target outputs show aggregate mean interval width and RMSE with their
 point-calculation or estimate/truth-pair counts. Missing truth leaves error
 unavailable even when a fit and its intervals are usable. Generation failure,
 assessment failure, and unavailable truth do not become zero-valued outcomes.
 
-The optional **Sampling effort and outcomes** plot compares one selected metric
-with new measurements in one explicit environment. Each available candidate is
-a separate marker; changing either selector only changes the display. There is
-no overall ranking, combined score, or automatic best candidate. Candidates
-without a usable count or metric remain in the overview even when they have no
-plot marker. Compare availability and the other environment's effort before
-interpreting a lower error or narrower interval as a preferable design.
+One **Outcome** selector updates both the systematic matrix and performance
+plot. The **Systematic sweep matrix** uses requested additional-time counts as
+rows and replicate counts as columns, sorted numerically. It uses systematic
+candidate allocations, so a generation failure retains its requested cell.
+Each cell retains its metric value and availability count. An unavailable
+value is a dash; a real zero remains zero. Candidate identity and generation
+diagnostics are available on the cell and in the full comparison. An
+unrequested cell is distinct from an unavailable requested result. If multiple
+candidates occupy a cell, they are identified as multiple results rather than
+averaged or silently overwritten.
+
+Matched sweeps show their joint count grid. One-environment sweeps show the
+varying environment and identify any held future companion. Independent
+sweeps offer an environment selector and a paired additional-time/replicate
+selector for the other environment. The matrix displays the resulting slice;
+it never pools outcomes across companion allocations. Named designs remain
+outside the systematic matrix.
+
+The **Sampling effort and outcomes** plot offers additional distinct times,
+replicates per proposed time, and new measurements for one explicit
+environment. The default scope includes the displayed systematic slice and
+all named candidates. Within that slice, systematic lines hold replicate
+count fixed, or time count fixed when replicates are on the horizontal axis.
+Unavailable outcomes remain gaps. Held companion axes, duplicate horizontal
+coordinates, and long series lists use markers rather than ambiguous or
+crowded lines. Named candidates always use separate markers, grouped by their
+specification in the legend with individual identities and availability in
+hover information. **All candidates** uses a scatter view, grouping systematic
+points into one legend entry. No candidate values are aggregated by that
+display grouping.
+
+Plot counts use actual sampling effort. In particular, a named schedule's
+additional-time count excludes proposed times already present in retained
+observations. Retained-only baselines have zero additional measurements and no
+future replicate count. Requested allocation counts locate unavailable
+systematic candidates only as gaps; they do not supply simulated outcomes.
+Generated schedules can change with replication, so connected points compare
+complete designs rather than replication at unchanged actual times.
+
+The numerical **All candidate designs** table retains entered order and every
+outcome, including candidates without plot markers. It starts collapsed for
+more than 12 candidates. The matrix remains usable if interactive plotting
+fails, and the full table remains available if browser scripting fails.
+Changing selectors does not fit, simulate, or request new calculations. There
+is no overall ranking, combined score, or automatic best candidate. Compare
+availability and the other environment's effort before interpreting a lower
+error or narrower interval as a preferable design.
 
 The detailed recovery and IVIVC sections retain their curves, distributions,
 coverage, coordinate-level availability, and calculation failures. The overview

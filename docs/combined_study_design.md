@@ -133,15 +133,38 @@ There is no overall score or automatic preferred candidate. Additional times,
 repeated retained times, new measurements, and historical observations have
 separate counts; unknown historical replicate totals are not inferred.
 
-Start with **Candidate comparison**, which keeps every requested candidate in
-entered order. It places each environment's effort beside recovery error and
-interval width, IVIVC fit availability, and the selected relationship/target
-metrics. Generated candidates that could not be simulated remain visible.
-The **Sampling effort and outcomes** plot lets you select one environment's
-new-measurement count and one outcome metric. Changing these selectors only
-changes the display. Counts from the two environments are not added into a
-common cost; candidates without a usable metric remain in the table even if
-they have no plot marker.
+Start with **Candidate comparison** and choose an outcome. Recovery options
+include mean integrated RMSE, mean normalized RMSE, mean maximum absolute error,
+and mean curve-interval width. Selected IVIVC relationship and independent
+target outputs offer RMSE and mean interval width. Each value retains its own
+availability count and units.
+
+For systematic sweeps, the **Systematic sweep matrix** places additional
+distinct times in rows and replicates per time in columns. Matched sweeps use
+the joint count pairs directly. For independent sweeps, choose the environment
+whose counts form the matrix and fix one count pair in the other environment.
+This displays one slice of the comparison without averaging across different
+companion allocations. Matrix counts are sorted numerically. Unavailable
+outcomes remain in their requested cells as a dash; they are not zero error.
+
+The **Sampling effort and outcomes** plot shows the same selected outcome
+against additional times, replicates per proposed time, or new measurements in
+one environment. By default it shows the displayed sweep slice and all named
+designs; **All candidates** gives a scatter view of the full comparison.
+Systematic lines compare candidates at fixed replicate counts, or fixed
+time counts when replicates form the horizontal axis. Gaps retain unavailable
+outcomes. Generated times can change with replicate count, so these comparisons
+do not isolate replication at unchanged sampling times. Named designs remain
+separate markers and are not added to matrix cells.
+
+**All candidate designs** keeps every requested candidate in entered order,
+including generation failures, with each environment's effort and all selected
+outcomes. It starts collapsed for comparisons with more than 12 candidates.
+Changing result selectors only changes the display. Counts from the two
+environments are not added into a common cost; candidates without a usable
+metric remain in the table even if they have no plot marker. A retained-only
+baseline can appear at zero new measurements or additional times; it has no
+future replicate count.
 
 | Result | Interpretation |
 | --- | --- |

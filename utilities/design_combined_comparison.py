@@ -10,6 +10,8 @@ from .design_planning_results import _number
 
 _RECOVERY_METRICS = (
     ('integrated_rmse', 'Mean integrated RMSE'),
+    ('normalized_integrated_rmse', 'Mean normalized integrated RMSE'),
+    ('maximum_absolute_error', 'Mean maximum absolute error'),
     ('mean_curve_interval_width', 'Mean curve-interval width'),
 )
 _IVIVC_METRICS = (
@@ -52,9 +54,11 @@ def _definitions(settings, summaries):
         for name, label in _RECOVERY_METRICS:
             key = group + '.' + name
             keys.append(key)
+            quantity_label = ('Fraction of reference response scale' if name == 'normalized_integrated_rmse'
+                              else SIDE_LABELS[side] + ' response (analyzed scale)')
             metrics.append(dict(key=key, label=group_label + ' — ' + label,
                                 short_label=label, group=group,
-                                quantity_label=SIDE_LABELS[side] + ' response (analyzed scale)',
+                                quantity_label=quantity_label,
                                 denominator='studies'))
         groups.append(dict(key=group, label=group_label, metric_keys=keys))
     if settings['assess_ivivc']:
@@ -123,10 +127,13 @@ def build_combined_comparison(result):
         for environment in environments:
             side = environment['key']
             counts = None if candidate is None else candidate.sampling_counts[side]
+            model = (None if counts is None or not counts.new_measurements else
+                     getattr(result.designs[name], side + '_observation_model'))
             effort[side] = (None if counts is None else dict(
                 measurements=int(counts.new_measurements),
                 additional=int(counts.additional_distinct_times),
-                repeated=int(counts.repeated_existing_times), total=int(counts.total_distinct_times)))
+                repeated=int(counts.repeated_existing_times), total=int(counts.total_distinct_times),
+                replicates=None if model is None else int(model.replicates_per_time)))
         problems = [dict(side=SIDE_LABELS[outcome['side']], status=outcome['status'],
                          message=outcome.get('message', ''))
                     for outcome in result.generation_outcomes
@@ -141,7 +148,11 @@ def build_combined_comparison(result):
             origin=variant.get('origin', 'named'), sweep_mode=variant.get('sweep_mode'),
             sweep_id=variant.get('sweep_id'), allocation=variant.get('allocation'),
             shared_coordinates=variant.get('shared_coordinates'),
+            specification_index=variant.get('specification_index'),
+            specification_name=variant.get('specification_name', name),
+            replicate_counts=variant.get('replicate_counts', {}),
             status='Simulated' if simulated else 'Not simulated', problems=problems,
             effort=effort, metrics=values, ivivc_fits=fits))
     return dict(environments=environments, metrics=metrics, groups=groups, candidates=candidates,
+                specifications=settings.get('candidate_manifest', {}).get('specifications', []),
                 workload=settings.get('workload'))

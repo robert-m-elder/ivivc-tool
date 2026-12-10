@@ -4,9 +4,8 @@
     if (window.DesignCombinedComparison) return;
 
     const states = new WeakMap();
-    const colors = ['#296a83', '#a75328', '#557a46', '#8458a4', '#a32f48', '#487f77'];
-    const symbols = ['circle', 'square', 'diamond', 'cross'];
     const finite = value => typeof value === 'number' && Number.isFinite(value);
+    const number = value => finite(value) ? String(Number(value.toPrecision(6))) : '—';
     const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
         ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
 
@@ -17,47 +16,70 @@
         return found;
     }
 
-    function figure(overview, environment, metric) {
-        const xLabel = environment.label + ' new measurements';
-        const yLabel = (metric.short_label || metric.label) +
-            (metric.quantity_label ? ' (' + metric.quantity_label + ')' : '');
-        const data = [];
-        overview.candidates.forEach((candidate, index) => {
-            const effort = candidate.effort[environment.key];
-            const value = candidate.metrics[metric.key];
-            if (!candidate.simulated || !finite(effort?.measurements) ||
-                    !finite(value?.value) || !(value.count > 0)) return;
-            data.push({
-                type: 'scatter', mode: 'markers', name: escape(candidate.name),
-                uid: candidate.id, legendgroup: candidate.id,
-                x: [effort.measurements], y: [value.value],
-                marker: {color: colors[index % colors.length], size: 10,
-                    symbol: symbols[Math.floor(index / colors.length) % symbols.length]},
-                customdata: [[value.count, value.total]], meta: {candidate_id: candidate.id},
-                hovertemplate: escape(xLabel) + ': %{x:.6g}<br>' + escape(yLabel) + ': %{y:.6g}<br>' +
-                    'Available: %{customdata[0]} / %{customdata[1]} ' + escape(metric.denominator) +
-                    '<extra>%{fullData.name}</extra>',
-            });
-        });
-        const key = 'combined-comparison-' + environment.key + '-' + metric.key;
-        const specification = {data, render_key: key, layout: {
-            title: {text: escape(metric.label), x: 0},
-            xaxis: {title: {text: escape(xLabel)}, rangemode: 'tozero',
-                showgrid: false, zeroline: false, automargin: true},
-            yaxis: {title: {text: escape(yLabel)}, rangemode: 'tozero',
-                gridcolor: '#e5ebef', zeroline: false, automargin: true},
-            font: {family: 'Arial, sans-serif', color: '#20313d'},
-            paper_bgcolor: 'white', plot_bgcolor: 'white', height: 460,
-            margin: {l: 80, r: 25, t: 65, b: 120},
-            legend: {orientation: 'h', x: 0, y: -.25, groupclick: 'togglegroup'},
-            hovermode: 'closest', uirevision: key,
-        }};
-        if (!data.length) {
-            specification.empty_message = 'No available values for this selection. All candidates remain in the comparison table.';
-            specification.layout.annotations = [{xref: 'paper', yref: 'paper', x: .5, y: .5,
-                text: 'No available values for this selection.', showarrow: false}];
+    function options(select, rows, value) {
+        if (!select) return;
+        select.innerHTML = rows.map(row => '<option value="' + escape(row.key) + '">' +
+            escape(row.label) + '</option>').join('');
+        select.value = value || '';
+        select.disabled = rows.length < 2;
+    }
+
+    function matrixCell(candidates, metric) {
+        if (!candidates.length) return '<td>Not requested</td>';
+        if (candidates.length > 1) {
+            return '<td title="' + escape(candidates.map(candidate => candidate.name).join('\n')) +
+                '">' + candidates.length + ' candidates; see all candidate results</td>';
         }
-        return {specification, xLabel, yLabel};
+        const candidate = candidates[0], value = candidate.metrics[metric.key];
+        const available = candidate.simulated && finite(value?.value) && value.count > 0;
+        const details = [candidate.name, candidate.status,
+            ...(candidate.problems || []).map(problem => problem.side + ': ' + (problem.message || problem.status))];
+        const result = available ? (value.display ?? number(value.value)) : '—';
+        const counts = candidate.simulated ? number(value?.count) + ' / ' + number(value?.total) + ' ' + metric.denominator :
+            'Not simulated';
+        const description = details.join('\n') + '\n' + metric.label + ': ' + result + '\n' + counts;
+        return '<td data-combined-matrix-candidate="' + escape(candidate.id) + '" title="' + escape(description) +
+            '" aria-label="' + escape(description) + '"><strong>' + escape(result) + '</strong>' +
+            '<span class="design-combined-cell-count">' + escape(counts) + '</span></td>';
+    }
+
+    function renderMatrix(state, metric) {
+        const view = window.DesignCombinedViews.matrix(state.overview, {
+            environment: state.matrixEnvironment?.value || state.environment.value,
+            companion: state.companion?.value,
+        });
+        state.matrixView = view;
+        if (state.matrix) state.matrix.hidden = !view.available;
+        if (state.scope) {
+            state.scope.disabled = !view.available;
+            if (!view.available) state.scope.value = 'all';
+        }
+        if (!view.available) return view;
+        options(state.matrixEnvironment, view.environments, view.environment);
+        const independent = view.mode === 'independent' && view.environments.length > 1;
+        if (state.matrixEnvironmentField) state.matrixEnvironmentField.hidden = !independent;
+        if (state.matrixEnvironment) state.matrixEnvironment.disabled = !independent;
+        options(state.companion, view.companions, view.companion);
+        if (state.companionField) state.companionField.hidden = !view.companions.length;
+        if (state.matrixControls) state.matrixControls.hidden = !independent && !view.companions.length;
+        if (state.matrixCaption) state.matrixCaption.textContent = view.label + '. ' + view.context;
+        if (state.matrixTable) {
+            const heading = '<thead><tr><th scope="col">Additional distinct times</th>' +
+                view.columnValues.map(value => '<th scope="col">' + number(value) + ' replicates per time</th>').join('') +
+                '</tr></thead>';
+            const rows = view.rows.map(row => '<tr><th scope="row">' + number(row.number_of_times) + '</th>' +
+                row.cells.map(cell => matrixCell(cell.candidates, metric)).join('') + '</tr>').join('');
+            state.matrixTable.innerHTML = '<caption>' + escape(view.label + ': ' + metric.label +
+                (metric.quantity_label ? ' (' + metric.quantity_label + ')' : '')) + '</caption>' +
+                heading + '<tbody>' + rows + '</tbody>';
+        }
+        if (state.matrixStatus) {
+            const available = view.candidates.filter(candidate => candidate.simulated &&
+                finite(candidate.metrics[metric.key]?.value) && candidate.metrics[metric.key].count > 0).length;
+            state.matrixStatus.textContent = available + ' of ' + view.candidates.length +
+                ' systematic candidates in this view have an available value. Each cell retains its calculation count; a dash means unavailable.';
+        }
+        return view;
     }
 
     function fallback(state) {
@@ -66,19 +88,22 @@
         const status = state.plot.querySelector('[data-design-plot-status]');
         if (target) target.hidden = true;
         if (values) values.hidden = false;
-        if (status) status.textContent = 'Interactive plot unavailable. Candidate values and availability remain in the comparison table.';
+        if (status) status.textContent = 'Interactive plot unavailable. Numerical values and availability remain in the matrix and all candidate results.';
     }
 
     function render(state) {
         const environment = state.overview.environments.find(item => item.key === state.environment.value);
         const metric = state.overview.metrics.find(item => item.key === state.metric.value);
         if (!environment || !metric) return;
+        const view = renderMatrix(state, metric);
         const version = ++state.version;
-        const {specification, xLabel, yLabel} = figure(state.overview, environment, metric);
+        const {specification, xLabel, yLabel, availableCount, requestedCount} = window.DesignCombinedViews.performance(
+            state.overview, {environment: environment.key, metric: metric.key,
+                axis: state.axis?.value || 'measurements', scope: state.scope?.value || 'all', matrix: view});
         const target = state.plot.querySelector('[data-design-plot-target]');
         if (target) target.setAttribute('aria-label', yLabel + ' versus ' + xLabel + '.');
-        state.availability.textContent = specification.data.length + ' of ' + state.overview.candidates.length +
-            ' candidates have a value for this selection. The table retains all requested candidates and their calculation counts.';
+        state.availability.textContent = availableCount + ' of ' + requestedCount + ' candidates in this plot selection have a value (' +
+            state.overview.candidates.length + ' requested overall). All candidate results retain the full comparison and calculation counts.';
         if (typeof window.DesignPlots?.update !== 'function') {
             fallback(state);
             return;
@@ -93,32 +118,46 @@
     }
 
     function initialize(root) {
-        if (states.has(root)) return;
+        if (states.has(root) || !window.DesignCombinedViews) return;
         let overview;
         try {
             overview = JSON.parse(root.querySelector('[data-combined-comparison-data]')?.textContent || 'null');
         } catch (error) { return; }
         if (!Array.isArray(overview?.candidates) || !overview.environments?.length || !overview.metrics?.length) return;
-        const state = {overview, version: 0, disposed: false,
-            environment: root.querySelector('[data-combined-effort-environment]'),
-            metric: root.querySelector('[data-combined-effort-metric]'),
-            panel: root.querySelector('[data-combined-effort-panel]'),
-            plot: root.querySelector('[data-combined-effort-plot]'),
-            availability: root.querySelector('[data-combined-effort-availability]')};
+        const find = hook => root.querySelector('[data-combined-' + hook + ']');
+        const state = {overview, version: 0, disposed: false, companionChoices: new Map(),
+            environment: find('effort-environment'), metric: find('effort-metric'),
+            axis: find('effort-axis'), scope: find('view-scope'), panel: find('effort-panel'),
+            plot: find('effort-plot'), availability: find('effort-availability'),
+            matrix: find('matrix'), matrixControls: find('matrix-controls'), matrixTable: find('matrix-table'),
+            matrixCaption: find('matrix-caption'), matrixStatus: find('matrix-status'),
+            matrixEnvironment: find('matrix-environment'), matrixEnvironmentField: find('matrix-environment-field'),
+            companion: find('companion-select'), companionField: find('companion-field')};
         if (!state.environment || !state.metric || !state.plot || !state.availability) return;
         const hasAdditions = item => overview.candidates.some(candidate =>
             candidate.simulated && candidate.effort[item.key]?.measurements > 0);
         const environment = overview.environments.find(item => item.key === 'in_vivo' && hasAdditions(item)) ||
             overview.environments.find(hasAdditions) || overview.environments[0];
-        const metric = overview.metrics.find(item => overview.candidates.some(candidate =>
-            candidate.simulated && finite(candidate.metrics[item.key]?.value) && candidate.metrics[item.key].count > 0)) ||
-            overview.metrics[0];
-        state.environment.value = environment.key;
+        const view = window.DesignCombinedViews.matrix(overview, {environment: environment.key});
+        const usableMetric = item => overview.candidates.some(candidate => candidate.simulated &&
+            finite(candidate.metrics[item.key]?.value) && candidate.metrics[item.key].count > 0);
+        const metric = overview.metrics.find(item => /\.(integrated_rmse|rmse)$/.test(item.key) && usableMetric(item)) ||
+            overview.metrics.find(usableMetric) || overview.metrics[0];
+        state.environment.value = view.available ? view.environment : environment.key;
+        if (state.matrixEnvironment) state.matrixEnvironment.value = view.environment || environment.key;
         state.metric.value = metric.key;
         state.environment.disabled = overview.environments.length < 2;
         state.metric.disabled = overview.metrics.length < 2;
+        if (state.axis) { state.axis.value = 'additional'; state.axis.disabled = false; }
+        if (state.scope) { state.scope.value = view.available ? 'slice' : 'all'; state.scope.disabled = !view.available; }
         state.changed = event => {
-            if (event.target === state.environment || event.target === state.metric) render(state);
+            if (event.target === state.matrixEnvironment) {
+                if (state.companion) state.companion.value = state.companionChoices.get(state.matrixEnvironment.value) || '';
+                state.environment.value = state.matrixEnvironment.value;
+            } else if (event.target === state.companion) {
+                state.companionChoices.set(state.matrixView.environment, state.companion.value);
+            }
+            if ([state.environment, state.metric, state.axis, state.scope, state.matrixEnvironment, state.companion].includes(event.target)) render(state);
         };
         state.toggled = () => {
             if (state.panel?.open && typeof window.DesignPlots?.resize === 'function') {

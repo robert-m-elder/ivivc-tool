@@ -1,0 +1,21 @@
+<section class="design-combined-matrix" aria-labelledby="combined-matrix-heading" data-combined-matrix hidden>
+    <h4 id="combined-matrix-heading">Systematic sweep matrix</h4>
+    <div class="design-field-grid" data-combined-matrix-controls>
+        <div class="design-field" data-combined-matrix-environment-field hidden>
+            <label for="combined-matrix-environment">Counts shown in the matrix</label>
+            <select id="combined-matrix-environment" data-combined-matrix-environment disabled>
+                {% for environment in comparison_overview.environments %}<option value="{{ environment.key }}">{{ environment.label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="design-field" data-combined-companion-field hidden>
+            <label for="combined-companion-allocation">Fixed counts in the other environment</label>
+            <select id="combined-companion-allocation" data-combined-companion-select disabled></select>
+        </div>
+    </div>
+    <p class="design-help" data-combined-matrix-caption></p>
+    <div class="design-preview-table">
+        <table class="design-combined-matrix-table" data-combined-matrix-table></table>
+    </div>
+    <p class="design-help" data-combined-matrix-status role="status" aria-live="polite"></p>
+    <p class="design-help">Each cell represents a requested count pair. Independent sweeps hold both counts in the other environment fixed for the displayed slice. Named designs remain in the plot and all-design table.</p>
+</section>

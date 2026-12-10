@@ -525,6 +525,25 @@
 .design-page .design-combined-workload { margin-top: .75rem; }
 .design-page [data-combined-workload-note][data-state="error"] { color: var(--design-error); }
 
+/* Numerical sweep grids and plots share the existing result-control sizing. */
+.design-page .design-combined-matrix { margin: .5rem 0 1.25rem; }
+.design-page .design-combined-matrix > h4 { margin: 0 0 .75rem; }
+.design-page .design-combined-performance-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.design-page .design-combined-performance,
+.design-page .design-combined-all-designs { margin-top: 1rem; }
+.design-page .design-combined-performance > summary,
+.design-page .design-combined-all-designs > summary {
+    font-weight: 600;
+    cursor: pointer;
+    margin-bottom: .75rem;
+}
+.design-page .design-combined-matrix-table :is(th, td) { min-width: 6.5rem; }
+.design-page .design-combined-matrix-table td { border-inline-start: 1px solid var(--design-border); }
+.design-page .design-combined-matrix-table td .design-help { margin: .25rem 0 0; }
+.design-page .design-combined-cell-count { display: block; margin-top: .25rem; }
+
 /* Four shared rows keep a row's labels, controls, help, and errors independent.
    Auto-sized label tracks follow wrapping/zoom; one-column grids naturally
    allocate a separate set of tracks to each field. No text is truncated. */

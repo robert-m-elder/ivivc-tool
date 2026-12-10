@@ -1,0 +1,174 @@
+/* Arrange existing Combined results for display; never fit or simulate here. */
+(function (root, factory) {
+    'use strict';
+    const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    if (root) root.DesignCombinedViews = api;
+})(typeof window === 'undefined' ? null : window, function () {
+    'use strict';
+
+    const finite = value => typeof value === 'number' && Number.isFinite(value);
+    const count = value => Number.isInteger(value) && value > 0;
+    const array = value => Array.isArray(value) ? value : [];
+    const sorted = values => [...new Set(values.filter(count))].sort((a, b) => a - b);
+    const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
+        ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
+    const colors = ['#296a83', '#a75328', '#557a46', '#8458a4', '#a32f48', '#487f77'];
+    const allocation = (candidate, side) => candidate.allocation?.[side];
+    const pairKey = pair => pair.number_of_times + ':' + pair.replicates;
+    const pairLabel = pair => 'N = ' + pair.number_of_times + ', n = ' + pair.replicates;
+
+    function matrix(overview, {environment, companion} = {}) {
+        const empty = {available: false, mode: null, environment: null, environments: [],
+            companionSide: null, companions: [], companion: null, candidates: [],
+            rowValues: [], columnValues: [], rows: [], label: '', context: ''};
+        const systematic = array(overview.candidates).filter(candidate => candidate.origin === 'systematic');
+        if (!systematic.length) return empty;
+        const first = systematic[0], mode = first.sweep_mode;
+        const candidates = systematic.filter(candidate => candidate.sweep_id === first.sweep_id &&
+            candidate.sweep_mode === mode);
+        const environments = array(overview.environments).filter(item => candidates.some(candidate => {
+            const pair = allocation(candidate, item.key);
+            return pair && count(pair.number_of_times) && count(pair.replicates);
+        }));
+        if (!environments.length) return empty;
+        const preferred = ['in_vitro', 'in_vivo'].includes(mode) ? mode : environment;
+        const shown = environments.find(item => item.key === preferred) ||
+            environments.find(item => item.key === 'in_vivo') || environments[0];
+        const other = environments.find(item => item.key !== shown.key);
+        const companions = [];
+        let selected = candidates, companionValue = null;
+        if (mode === 'independent' && other) {
+            const options = new Map();
+            candidates.forEach(candidate => {
+                const pair = allocation(candidate, other.key);
+                if (pair && count(pair.number_of_times) && count(pair.replicates))
+                    options.set(pairKey(pair), {key: pairKey(pair), label: pairLabel(pair)});
+            });
+            companions.push(...options.values());
+            companionValue = companions.find(item => item.key === companion)?.key || companions[0]?.key || null;
+            selected = candidates.filter(candidate => {
+                const pair = allocation(candidate, other.key);
+                return pair && pairKey(pair) === companionValue;
+            });
+        }
+        const specification = array(overview.specifications).find(item => item.origin === 'systematic' &&
+            item.sweep_id === first.sweep_id);
+        const rowValues = sorted([...array(specification?.time_options?.[shown.key]),
+            ...candidates.map(candidate => allocation(candidate, shown.key)?.number_of_times)]);
+        const columnValues = sorted([...array(specification?.replicate_options?.[shown.key]),
+            ...candidates.map(candidate => allocation(candidate, shown.key)?.replicates)]);
+        const rows = rowValues.map(number_of_times => ({number_of_times,
+            cells: columnValues.map(replicates => ({replicates, candidates: selected.filter(candidate => {
+                const pair = allocation(candidate, shown.key);
+                return pair?.number_of_times === number_of_times && pair.replicates === replicates;
+            })}))}));
+        let label = shown.label + ' additional times and replicates';
+        let context = 'Each cell identifies a requested systematic candidate.';
+        if (mode === 'matched' && environments.length > 1) {
+            label = 'Both environments — matched counts';
+            context = 'Both environments use these count pairs; their actual generated times may differ.';
+        } else if (other) {
+            const pair = allocation(selected[0] || first, other.key);
+            context = other.label + ' held at ' + (pair ? pairLabel(pair) : 'the selected allocation') + '.';
+        }
+        return {available: true, mode, environment: shown.key, environments,
+            companionSide: other?.key || null, companions, companion: companionValue,
+            candidates: selected, rowValues, columnValues, rows, label, context};
+    }
+
+    function point(candidate, environment, metric, axis) {
+        let x = candidate.effort?.[environment]?.[axis];
+        // Requested counts locate unavailable generated designs in a line gap;
+        // they never supply an observed/simulated outcome or actual effort.
+        if (!candidate.simulated && candidate.origin === 'systematic') {
+            const pair = allocation(candidate, environment);
+            x = axis === 'additional' ? pair?.number_of_times : axis === 'replicates' ?
+                pair?.replicates : pair && pair.number_of_times * pair.replicates;
+        }
+        const value = candidate.metrics?.[metric];
+        const y = candidate.simulated && finite(value?.value) && value.count > 0 ? value.value : null;
+        return {candidate, x: finite(x) ? x : null, y,
+            custom: [value?.count || 0, value?.total || 0, escape(candidate.name),
+                candidate.id, escape(candidate.status || (candidate.simulated ? 'Simulated' : 'Not simulated'))]};
+    }
+
+    function performance(overview, {environment, metric, axis = 'additional', scope = 'slice', matrix: view} = {}) {
+        const shown = array(overview.environments).find(item => item.key === environment) ||
+            overview.environments?.[0] || {key: '', label: 'Environment'};
+        const measure = array(overview.metrics).find(item => item.key === metric) ||
+            overview.metrics?.[0] || {key: '', label: 'Outcome', denominator: 'calculations'};
+        if (!['additional', 'replicates', 'measurements'].includes(axis)) axis = 'additional';
+        const names = {additional: 'additional distinct times', replicates: 'replicates per proposed time',
+            measurements: 'new measurements'};
+        const xLabel = shown.label + ' ' + names[axis];
+        const yLabel = (measure.short_label || measure.label) +
+            (measure.quantity_label ? ' (' + measure.quantity_label + ')' : '');
+        const slice = scope !== 'all' && view?.available;
+        const candidates = slice ? [...view.candidates,
+            ...array(overview.candidates).filter(candidate => candidate.origin !== 'systematic')] : array(overview.candidates);
+        const points = candidates.map(candidate => point(candidate, shown.key, measure.key, axis));
+        const availableCount = points.filter(item => finite(item.x) && finite(item.y)).length;
+        const fixedKey = axis === 'replicates' ? 'number_of_times' : 'replicates';
+        const fixedValues = new Set(candidates.filter(candidate => candidate.origin === 'systematic')
+            .map(candidate => allocation(candidate, shown.key)?.[fixedKey]).filter(count));
+        // A held companion has no meaningful horizontal sweep. Also keep very
+        // long replicate lists from producing dozens of one-point legend rows.
+        const lines = slice && (view.environment === shown.key || view.mode === 'matched') && fixedValues.size <= 12;
+        const groups = new Map();
+        points.forEach(item => {
+            const candidate = item.candidate, systematic = candidate.origin === 'systematic';
+            const fixed = allocation(candidate, shown.key)?.[fixedKey];
+            const connected = systematic && lines && count(fixed);
+            const key = systematic ? 'systematic' + (connected ? ':' + fixed : '') :
+                'named:' + (candidate.specification_index ?? candidate.specification_name ?? candidate.name);
+            const label = systematic ? 'Systematic' + (connected ? ': ' +
+                (axis === 'replicates' ? 'N = ' : 'n = ') + fixed : ' sweep') :
+                candidate.specification_name || candidate.name;
+            if (!groups.has(key)) groups.set(key, {key, label, connected, points: []});
+            groups.get(key).points.push(item);
+        });
+        const data = [];
+        for (const group of groups.values()) {
+            let rows = group.points.filter(item => finite(item.x));
+            const connected = group.connected && new Set(rows.map(item => item.x)).size === rows.length;
+            if (connected) rows = [...rows].sort((a, b) => a.x - b.x);
+            else rows = rows.filter(item => finite(item.y));
+            if (!rows.some(item => finite(item.y))) continue;
+            const color = colors[data.length % colors.length];
+            data.push({type: 'scatter', mode: connected ? 'lines+markers' : 'markers',
+                name: escape(group.label), uid: group.key, legendgroup: group.key, connectgaps: false,
+                x: rows.map(item => item.x), y: rows.map(item => item.y),
+                line: {color, width: 2}, marker: {color, size: 9,
+                    symbol: group.key.startsWith('named:') ? 'diamond' : 'circle'},
+                customdata: rows.map(item => item.custom),
+                meta: {candidate_ids: rows.map(item => item.candidate.id)},
+                hovertemplate: '%{customdata[2]}<br>' + escape(xLabel) + ': %{x:.6g}<br>' +
+                    escape(yLabel) + ': %{y:.6g}<br>Available: %{customdata[0]} / %{customdata[1]} ' +
+                    escape(measure.denominator) + '<br>%{customdata[4]}<extra>%{fullData.name}</extra>',
+            });
+        }
+        const key = ['combined-performance', shown.key, measure.key, axis, slice ? 'slice' : 'all',
+            view?.environment || '', view?.companion || ''].join('-');
+        const specification = {data, render_key: key, layout: {
+            title: {text: escape(measure.label), x: 0},
+            xaxis: {title: {text: escape(xLabel)}, rangemode: 'tozero',
+                showgrid: false, zeroline: false, automargin: true},
+            yaxis: {title: {text: escape(yLabel)}, rangemode: 'tozero',
+                gridcolor: '#e5ebef', zeroline: false, automargin: true},
+            font: {family: 'Arial, sans-serif', color: '#20313d'},
+            paper_bgcolor: 'white', plot_bgcolor: 'white', height: 460,
+            margin: {l: 80, r: 25, t: 65, b: 120},
+            legend: {orientation: 'h', x: 0, y: -.25, groupclick: 'togglegroup'},
+            hovermode: 'closest', uirevision: key,
+        }};
+        if (!availableCount) {
+            specification.empty_message = 'No available values for this selection. All candidates remain in the comparison table.';
+            specification.layout.annotations = [{xref: 'paper', yref: 'paper', x: .5, y: .5,
+                text: 'No available values for this selection.', showarrow: false}];
+        }
+        return {specification, xLabel, yLabel, availableCount, requestedCount: candidates.length};
+    }
+
+    return Object.freeze({matrix, performance});
+});

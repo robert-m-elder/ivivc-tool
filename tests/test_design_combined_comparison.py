@@ -39,7 +39,8 @@ class CombinedIntegratedComparison(unittest.TestCase):
         self.assertEqual([row['name'] for row in overview['candidates']], list(variants))
         self.assertEqual({row['key'] for row in overview['environments']}, {'in_vitro', 'in_vivo'})
         self.assertEqual({metric['key'] for metric in overview['metrics']}, {
-            'recovery.in_vivo.integrated_rmse', 'recovery.in_vivo.mean_curve_interval_width',
+            'recovery.in_vivo.integrated_rmse', 'recovery.in_vivo.normalized_integrated_rmse',
+            'recovery.in_vivo.maximum_absolute_error', 'recovery.in_vivo.mean_curve_interval_width',
             'ivivc.relationship.rmse', 'ivivc.relationship.mean_interval_width',
             'ivivc.prediction.rmse', 'ivivc.prediction.mean_interval_width',
         })
@@ -51,9 +52,15 @@ class CombinedIntegratedComparison(unittest.TestCase):
             effort = row['effort']['in_vivo']
             self.assertEqual((effort['measurements'], effort['additional'], effort['repeated'],
                               effort['total']), (3 * count, 2, 1, 4))
+            self.assertEqual(effort['replicates'], count)
+            self.assertEqual(row['replicate_counts'], variants[row['name']]['replicate_counts'])
+            self.assertEqual(row['specification_index'], 0)
+            self.assertEqual(row['specification_name'], CANDIDATE)
             self.assertEqual(row['effort']['in_vitro']['measurements'], 0)
+            self.assertIsNone(row['effort']['in_vitro']['replicates'])
             recovery = actual.recovery['in_vivo']
-            for key in ('integrated_rmse', 'mean_curve_interval_width'):
+            for key in ('integrated_rmse', 'normalized_integrated_rmse',
+                        'maximum_absolute_error', 'mean_curve_interval_width'):
                 finite = getattr(recovery, key)
                 finite = finite[np.isfinite(finite)]
                 self.assert_metric(row['metrics']['recovery.in_vivo.' + key],
@@ -113,7 +120,9 @@ class CombinedIntegratedComparison(unittest.TestCase):
         for side in ('in_vitro', 'in_vivo'):
             self.assertEqual(row['effort'][side]['measurements'], 0)
             self.assertEqual(row['effort'][side]['total'], 5)
-        for key in ('recovery.in_vivo.integrated_rmse', 'ivivc.relationship.rmse'):
+            self.assertIsNone(row['effort'][side]['replicates'])
+        for key in ('recovery.in_vivo.integrated_rmse', 'recovery.in_vivo.normalized_integrated_rmse',
+                    'recovery.in_vivo.maximum_absolute_error', 'ivivc.relationship.rmse'):
             self.assertIsNone(row['metrics'][key]['value'])
             self.assertEqual(row['metrics'][key]['count'], 0)
         for key in ('recovery.in_vivo.mean_curve_interval_width',
@@ -133,15 +142,26 @@ class CombinedIntegratedComparison(unittest.TestCase):
             combined_candidate_1_in_vivo_replicates='1,3', **timing_window())
         all_failed = {key: value for key, value in values.items()
                       if not key.startswith('combined_candidate_1_')}
-        for settings in (values, all_failed):
-            with self.subTest(specifications=1 if settings is all_failed else 2):
+        systematic = {key: value for key, value in values.items()
+                      if not key.startswith('combined_candidate_')}
+        systematic.update(combined_sweep_enabled='on', combined_sweep_number_of_times='1,3',
+                          combined_sweep_replicates='1,3')
+        for label, settings in (('partial named', values), ('all failed', all_failed),
+                                ('partial systematic', systematic)):
+            with self.subTest(label=label):
                 result = run(settings, in_vivo_source=course())
                 overview = build_combined_comparison(result)
                 variants = result.settings['candidate_manifest']['variants']
+                self.assertEqual(overview['specifications'],
+                                 result.settings['candidate_manifest']['specifications'])
                 self.assertEqual([row['name'] for row in overview['candidates']], list(variants))
                 compared = {} if result.comparison is None else result.comparison.results
                 self.assertEqual(sum(row['simulated'] for row in overview['candidates']), len(compared))
                 for row in overview['candidates']:
+                    variant = variants[row['name']]
+                    for key in ('allocation', 'shared_coordinates', 'replicate_counts',
+                                'specification_index', 'specification_name', 'origin', 'sweep_mode'):
+                        self.assertEqual(row[key], variant[key])
                     if row['name'] in compared:
                         self.assertIsNotNone(row['effort']['in_vivo'])
                         continue

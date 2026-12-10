@@ -1,0 +1,195 @@
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {matrix, performance} = require('../static/js/design-combined-views.js');
+
+const sides = ['in_vitro', 'in_vivo'];
+const metric = 'recovery.in_vivo.integrated_rmse';
+const clone = value => JSON.parse(JSON.stringify(value));
+function freeze(value) {
+    if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); }
+    return value;
+}
+function overview(mode = 'matched', times = [3, 4, 5], reps = [1, 2, 3], active = sides) {
+    const pairs = times.flatMap(number_of_times => reps.map(replicates => ({number_of_times, replicates})));
+    const allocations = mode === 'independent' && active.length === 2 ?
+        pairs.flatMap(a => pairs.map(b => ({in_vitro: a, in_vivo: b}))) :
+        pairs.map(pair => Object.fromEntries(active.map(side => [side,
+            sides.includes(mode) && side !== mode ? {number_of_times: 6, replicates: 2} : pair])));
+    return {
+        environments: sides.map(side => ({key: side, label: side === 'in_vivo' ? 'In vivo' : 'In vitro'})),
+        metrics: [{key: metric, label: 'In vivo recovery — mean integrated RMSE', short_label: 'Mean integrated RMSE',
+            quantity_label: 'In vivo response', denominator: 'studies'}],
+        specifications: [{origin: 'systematic', sweep_id: 'systematic',
+            time_options: Object.fromEntries(active.map(side => [side, sides.includes(mode) && side !== mode ? [6] : times])),
+            replicate_options: Object.fromEntries(active.map(side => [side, sides.includes(mode) && side !== mode ? [2] : reps]))}],
+        candidates: allocations.map((allocation, index) => ({
+            id: 's-' + index, name: 'Systematic ' + index, origin: 'systematic', sweep_id: 'systematic',
+            sweep_mode: mode, simulated: true, status: 'Simulated', allocation,
+            effort: Object.fromEntries(sides.map(side => [side, allocation[side] ? {
+                additional: allocation[side].number_of_times, replicates: allocation[side].replicates,
+                measurements: allocation[side].number_of_times * allocation[side].replicates,
+            } : {additional: 0, measurements: 0, replicates: null}])),
+            metrics: {[metric]: {value: (index + 1) / 100, count: 8, total: 10}},
+        })),
+    };
+}
+function named(id = 'named-0', changes = {}) {
+    return {id, name: 'Named design', specification_index: 0, specification_name: 'Named design',
+        origin: 'named', simulated: true, status: 'Simulated',
+        allocation: {in_vivo: {number_of_times: null, replicates: 4}},
+        effort: {in_vitro: {additional: 0, measurements: 0, replicates: null},
+            in_vivo: {additional: 2, measurements: 12, replicates: 4}},
+        metrics: {[metric]: {value: .25, count: 6, total: 10}}, ...changes};
+}
+function plottedIds(result) { return result.specification.data.flatMap(trace => trace.meta.candidate_ids); }
+
+test('matched grids use requested joint counts, sort irregular choices, and keep named schedules separate', () => {
+    const data = overview('matched', [7, 3, 5], [4, 1, 2]);
+    data.candidates.push(named());
+    freeze(data);
+    const before = JSON.stringify(data), view = matrix(data);
+    assert.equal(view.available, true);
+    assert.equal(view.environment, 'in_vivo');
+    assert.deepEqual(view.rowValues, [3, 5, 7]);
+    assert.deepEqual(view.columnValues, [1, 2, 4]);
+    assert.equal(view.candidates.length, 9);
+    assert.equal(view.companions.length, 0);
+    for (const row of view.rows) for (const cell of row.cells) {
+        assert.equal(cell.candidates.length, 1);
+        for (const side of sides) assert.deepEqual(cell.candidates[0].allocation[side], {
+            number_of_times: row.number_of_times, replicates: cell.replicates,
+        });
+    }
+    const plot = performance(data, {environment: 'in_vivo', metric, matrix: view});
+    assert.equal(plot.requestedCount, 10);
+    assert.equal(plot.availableCount, 10);
+    assert.equal(plot.specification.data.length, 4);
+    assert.equal(plot.specification.data.at(-1).mode, 'markers');
+    assert.equal(JSON.stringify(data), before);
+});
+
+test('independent grids fix both companion counts, preserve all 81 designs, and bound plot legends', () => {
+    const data = overview('independent');
+    data.candidates.push(named());
+    const initial = matrix(data), selected = matrix(data, {environment: 'in_vivo', companion: '5:3'});
+    assert.equal(initial.companions.length, 9);
+    assert.equal(initial.companion, '3:1');
+    assert.equal(selected.candidates.length, 9);
+    assert.equal(selected.companionSide, 'in_vitro');
+    assert.ok(selected.candidates.every(candidate => candidate.allocation.in_vitro.number_of_times === 5 &&
+        candidate.allocation.in_vitro.replicates === 3));
+    const opposite = matrix(data, {environment: 'in_vitro', companion: '4:2'});
+    assert.equal(opposite.candidates.length, 9);
+    assert.ok(opposite.candidates.every(candidate => candidate.allocation.in_vivo.number_of_times === 4 &&
+        candidate.allocation.in_vivo.replicates === 2));
+    assert.equal(matrix(data, {companion: '99:99'}).companion, '3:1');
+    const sliced = performance(data, {environment: 'in_vivo', metric, matrix: selected});
+    assert.equal(sliced.requestedCount, 10);
+    assert.deepEqual(new Set(plottedIds(sliced)), new Set([...selected.candidates.map(item => item.id), 'named-0']));
+    const all = performance(data, {environment: 'in_vivo', metric, scope: 'all', matrix: selected});
+    assert.equal(all.requestedCount, 82);
+    assert.equal(all.availableCount, 82);
+    assert.equal(all.specification.data.length, 2);
+    assert.ok(all.specification.data.every(trace => trace.mode === 'markers'));
+    assert.equal(data.candidates.length, 82);
+});
+
+test('one-environment and retained-only choices cannot sweep a held companion or invent historical replication', () => {
+    for (const side of sides) {
+        const other = sides.find(item => item !== side), data = overview(side);
+        const view = matrix(data, {environment: other});
+        assert.equal(view.environment, side);
+        assert.equal(view.companions.length, 0);
+        assert.equal(view.candidates.length, 9);
+        const held = performance(data, {environment: other, metric, matrix: view});
+        assert.equal(held.specification.data.length, 1);
+        assert.equal(held.specification.data[0].mode, 'markers');
+        assert.deepEqual([...new Set(held.specification.data[0].x)], [6]);
+        const fixedCompanion = matrix(overview(side, [3, 4, 5], [1, 2, 3], [side]));
+        assert.equal(fixedCompanion.environments.length, 1);
+        assert.equal(fixedCompanion.companionSide, null);
+        assert.equal(fixedCompanion.candidates.length, 9);
+    }
+    const data = overview();
+    data.candidates = [named()];
+    assert.equal(matrix(data).available, false);
+    for (const [axis, expected] of [['additional', 2], ['replicates', 4], ['measurements', 12]]) {
+        const plot = performance(data, {environment: 'in_vivo', metric, axis});
+        assert.deepEqual(plot.specification.data[0].x, [expected]);
+    }
+    const fixed = performance(data, {environment: 'in_vitro', metric, axis: 'replicates'});
+    assert.equal(fixed.requestedCount, 1);
+    assert.equal(fixed.availableCount, 0);
+    assert.deepEqual(fixed.specification.data, []);
+    assert.ok(fixed.specification.empty_message);
+    assert.deepEqual(performance(data, {environment: 'in_vitro', metric, axis: 'additional'})
+        .specification.data[0].x, [0]);
+});
+
+test('failed or missing calculations remain matrix cells and line gaps while true zero is available', () => {
+    const data = overview('matched', [3, 4, 5], [1]);
+    data.candidates[0].metrics[metric].value = 0;
+    const failed = data.candidates[1];
+    failed.simulated = false; failed.status = 'Not simulated'; failed.effort = {in_vitro: null, in_vivo: null};
+    failed.metrics[metric] = {value: null, count: 0, total: 0};
+    failed.problems = [{side: 'In vivo', status: 'infeasible', message: 'Unavailable schedule'}];
+    let view = matrix(data);
+    assert.equal(view.rows[1].cells[0].candidates[0], failed);
+    let plot = performance(data, {environment: 'in_vivo', metric, matrix: view});
+    assert.equal(plot.availableCount, 2);
+    assert.equal(plot.requestedCount, 3);
+    assert.deepEqual(plot.specification.data[0].x, [3, 4, 5]);
+    assert.deepEqual(plot.specification.data[0].y, [0, null, .03]);
+    assert.equal(plot.specification.data[0].connectgaps, false);
+    assert.deepEqual(plot.specification.data[0].customdata.map(row => row.slice(0, 2)), [[8, 10], [0, 0], [8, 10]]);
+    assert.deepEqual(plot.specification.data[0].meta.candidate_ids, ['s-0', 's-1', 's-2']);
+    assert.deepEqual(plottedIds(performance(data, {environment: 'in_vivo', metric, scope: 'all', matrix: view})), ['s-0', 's-2']);
+    data.candidates[2].metrics[metric] = {value: 0, count: 0, total: 10};
+    plot = performance(data, {environment: 'in_vivo', metric, matrix: view});
+    assert.deepEqual(plot.specification.data[0].y, [0, null, null]);
+    data.candidates.splice(1, 1);
+    view = matrix(data);
+    assert.deepEqual(view.rowValues, [3, 4, 5]);
+    assert.deepEqual(view.rows[1].cells[0].candidates, []);
+});
+
+test('duplicate coordinates retain separate candidates and never average or connect ambiguous points', () => {
+    const data = overview('matched', [3, 4], [1]);
+    const duplicate = clone(data.candidates[0]);
+    duplicate.id = 'duplicate'; duplicate.name = 'Alternative allocation'; duplicate.metrics[metric].value = 99;
+    data.candidates.push(duplicate);
+    const view = matrix(data), cell = view.rows[0].cells[0];
+    assert.deepEqual(cell.candidates.map(candidate => candidate.id), ['s-0', 'duplicate']);
+    const plot = performance(data, {environment: 'in_vivo', metric, matrix: view});
+    assert.equal(plot.specification.data[0].mode, 'markers');
+    assert.deepEqual(plot.specification.data[0].y, [.01, .02, 99]);
+    assert.deepEqual(plottedIds(plot), ['s-0', 's-1', 'duplicate']);
+});
+
+test('replicate axes group by time count, long lists stay compact, and user text cannot become plot markup', () => {
+    const data = overview();
+    const attack = '<img src=x onerror="alert(1)">';
+    data.candidates.push(named('named-1', {name: attack, specification_name: attack}));
+    data.metrics[0].label = attack;
+    freeze(data);
+    const before = JSON.stringify(data), view = matrix(data);
+    const plot = performance(data, {environment: 'in_vivo', metric, axis: 'replicates', matrix: view});
+    for (const trace of plot.specification.data.slice(0, 3)) {
+        assert.deepEqual(trace.x, [1, 2, 3]);
+        assert.equal(trace.mode, 'lines+markers');
+        const members = trace.meta.candidate_ids.map(id => data.candidates.find(candidate => candidate.id === id));
+        assert.equal(new Set(members.map(candidate => candidate.allocation.in_vivo.number_of_times)).size, 1);
+    }
+    const namedTrace = plot.specification.data.at(-1);
+    assert.ok(!namedTrace.name.includes('<img'));
+    assert.ok(!namedTrace.customdata[0][2].includes('<img'));
+    assert.ok(!plot.specification.layout.title.text.includes('<img'));
+    assert.equal(namedTrace.customdata[0][3], 'named-1');
+    assert.equal(JSON.stringify(data), before);
+    const many = overview('matched', [3], Array.from({length: 100}, (_, index) => index + 1));
+    const compact = performance(many, {environment: 'in_vivo', metric, matrix: matrix(many)});
+    assert.equal(compact.availableCount, 100);
+    assert.equal(compact.specification.data.length, 1);
+    assert.equal(compact.specification.data[0].mode, 'markers');
+});
