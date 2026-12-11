@@ -196,12 +196,38 @@ class PerformanceSpecifications(unittest.TestCase):
             self.assertEqual(trace['mode'], 'lines+markers')
         self.assertEqual(context['rows'][0]['number_of_times'], 4)
         self.assertEqual(context['rows'][0]['number_of_new_times'], 1)
+        lower, upper = value['layout']['xaxis']['range']
+        self.assertGreater(lower, 0)
+        self.assertLess(lower, 1)
+        self.assertGreater(upper, 1)
+        self.assertEqual([label for _, label in context['performance_plot']['x_ticks']], ['1'])
+
+    def test_initial_performance_figure_and_fallback_share_integer_count_domain(self):
+        context = present_planning_result(self.result)
+        axis = context['performance_figure']['layout']['xaxis']
+        counts = [row['number_of_times'] for row in context['rows']]
+        lower, upper = axis['range']
+        self.assertGreater(lower, 0)
+        self.assertLess(lower, min(counts))
+        self.assertGreater(upper, max(counts))
+        ticks = context['performance_plot']['x_ticks']
+        self.assertTrue(ticks)
+        for position, label in ticks:
+            count = float(label)
+            self.assertEqual(count, int(count))
+            self.assertAlmostEqual(position, 70 + (count - lower) / (upper - lower) * 650)
+        for trace in context['performance_figure']['data']:
+            self.assertIn('analyzed response units', trace['hovertemplate'])
 
     def test_nonfinite_metrics_stay_json_gaps_and_do_not_join_adjacent_results(self):
         result = deepcopy(self.result)
         summary = next(iter(result.comparison.summaries.values()))
         summary.mean_irmse, summary.p90_irmse = np.nan, np.inf
         value = present_planning_result(result)['performance_figure']
+        lower, upper = value['layout']['xaxis']['range']
+        # The missing three-time result still belongs to this comparison's domain.
+        self.assertLess(lower, 3)
+        self.assertGreater(upper, 4)
         for trace in value['data'][:2]:
             self.assertIsNone(trace['x'][0])
             self.assertIsNone(trace['y'][0])

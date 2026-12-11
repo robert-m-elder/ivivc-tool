@@ -182,11 +182,58 @@ test('all noncrossing or invalid outcomes remain explicit when no finite median 
     assert.match(f.help.textContent, /No finite median time is plotted/);
     assert.equal(f.calls.purges.length, 0);
     assert.equal(f.calls.updates.at(-1).spec.data.length, 0);
+    const [lower, upper] = f.calls.updates.at(-1).spec.layout.xaxis.range;
+    assert.ok(lower > 0 && lower < 3 && upper > 5);
     assert.match(f.calls.updates.at(-1).spec.layout.annotations[0].text, /No finite values/);
     f.change(f.measure, 'irmse');
     assert.equal(f.target.hidden, false);
     assert.match(f.status.textContent, /Interactive plot ready/);
     assert.ok(f.calls.updates.at(-1).spec.data.length > 0);
+});
+
+test('performance count domain includes unavailable rows and stays focused across measure switches', () => {
+    const payload = data();
+    payload.performance.schedules.forEach((schedule, index) => { schedule.x = [4, 5, 6][index]; });
+    Object.assign(payload.performance.schedules[2].measures.irmse.error, {primary: null, secondary: null});
+    const before = JSON.stringify(payload), f = fixture({payload});
+    const initial = f.calls.updates.at(-1).spec.layout.xaxis;
+    assert.ok(initial.range[0] > 0 && initial.range[0] < 4 && initial.range[1] > 6);
+    assert.equal(initial.dtick, 1);
+    f.change(f.measure, 'endpoint-0');
+    f.change(f.view, 'time');
+    assert.deepEqual(Array.from(f.calls.updates.at(-1).spec.layout.xaxis.range), Array.from(initial.range));
+    assert.equal(JSON.stringify(payload), before);
+});
+
+test('singleton and sparse count comparisons keep integer ticks and do not force a zero baseline', () => {
+    for (const sizes of [[6, 6, 6], [1, 500, 1000], [0, 0, 0], [0, 1, 2]]) {
+        const payload = data();
+        payload.performance.schedules.forEach((schedule, index) => { schedule.x = sizes[index]; });
+        const f = fixture({payload}), axis = f.calls.updates.at(-1).spec.layout.xaxis;
+        assert.ok(Number.isInteger(axis.dtick) && axis.dtick >= 1);
+        assert.ok(axis.range[0] < Math.min(...sizes));
+        assert.ok(axis.range[1] > Math.max(...sizes));
+        assert.ok(axis.range[1] > axis.range[0]);
+        if (Math.min(...sizes) > 0) assert.ok(axis.range[0] > 0);
+    }
+    const payload = data();
+    payload.performance.schedules.forEach(schedule => { schedule.x = null; });
+    const f = fixture({payload}), spec = f.calls.updates.at(-1).spec;
+    assert.equal(spec.layout.xaxis.range, undefined);
+    assert.equal(spec.data.length, 0);
+    assert.doesNotMatch(JSON.stringify(spec), /NaN|Infinity/);
+});
+
+test('concise axis labels preserve full value units in hover and accessible descriptions', () => {
+    const payload = data(), labels = payload.performance.measures[1].views.error;
+    labels.y_label = 'Absolute time error';
+    labels.value_label = 'Absolute timing error (in vivo time units)';
+    const f = fixture({payload});
+    f.change(f.measure, 'endpoint-0');
+    const spec = f.calls.updates.at(-1).spec;
+    assert.equal(spec.layout.yaxis.title.text, labels.y_label);
+    assert.ok(spec.data.every(trace => trace.hovertemplate.includes(labels.value_label)));
+    assert.ok(f.target.attributes['aria-label'].includes(labels.value_label));
 });
 
 test('numerical controls survive plotting failure and returning to IRMSE recovers', async () => {

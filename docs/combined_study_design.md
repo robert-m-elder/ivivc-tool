@@ -225,6 +225,13 @@ outcomes. Generated times can change with replicate count, so these comparisons
 do not isolate replication at unchanged sampling times. Named designs remain
 separate markers and are not added to matrix cells.
 
+The horizontal axis focuses on the counts in the displayed comparison rather
+than starting at zero. A retained-only design still appears at its actual zero
+count. Count ticks are integers, and a comparison with one count retains space
+around its markers. Short vertical labels keep the plot readable; the selected
+outcome, response scale, units, and availability remain in the heading, hover
+text, and numerical tables.
+
 **All outcomes** retains the full comparison with each environment's effort,
 all selected outcomes and counts, and generation reasons. It starts collapsed
 inside Supporting information and always retains every requested design. Changing result
@@ -235,8 +242,8 @@ baseline can appear at zero new measurements or additional times; it has no
 future replicate count.
 
 Use the **Inspect** checkboxes in **Screen candidates** to compare up to
-five designs in the detailed sections below. **Choose designs to inspect**
-returns to the screening table and focuses an available checkbox. The first requested candidate is
+five designs in the detailed sections below. Changes take effect immediately.
+The first requested candidate is
 selected initially; this is an input-order default, not a performance ranking.
 Colors stay consistent across the selected schedules, recovery curves, and
 IVIVC details. Deselect a design to make room for another, or use **Clear

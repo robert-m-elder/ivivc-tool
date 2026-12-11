@@ -1057,6 +1057,16 @@ systematic candidates only as gaps; they do not supply simulated outcomes.
 Generated schedules can change with replication, so connected points compare
 complete designs rather than replication at unchanged actual times.
 
+The performance count axis uses a padded range around the current slice and
+named candidates, or all candidates in the scatter view. It updates when the
+environment, horizontal axis, or slice changes. Real zero-addition counts stay
+at zero; missing replicate counts remain unavailable. Finite counts retain
+their positions when an outcome is unavailable, without creating a plotted
+value. Single-count comparisons retain a nonzero span, and tick spacing uses
+whole counts. Concise vertical labels and a separate title area keep plot text
+apart; full outcome identity, response scale, and units remain in hover text,
+the accessible chart description, and the numerical tables.
+
 The numerical **All outcomes** table retains entered order and every
 outcome with its full count, including candidates without plot markers and
 the reasons for generation failures. It starts collapsed inside Supporting
@@ -1069,10 +1079,9 @@ is no overall ranking, combined score, or automatic best candidate. Compare
 availability and the other environment's effort before interpreting a lower
 error or narrower interval as a preferable design.
 
-**Inspect** checkboxes in **Screen candidates** select up to five designs
-for the detailed sections. **Choose designs to inspect** scrolls to the compact
-table and focuses an available checkbox, and
-**Clear selection** removes the current selection. The first requested
+**Inspect** checkboxes in **Screen candidates** immediately select up to five
+designs for the detailed sections. **Clear selection** removes the current
+selection. The first requested
 candidate is selected initially, including when its generation failed. This
 default does not rank outcomes or substitute a successful design. At five
 selections, unchecked controls are disabled until a design is deselected.
@@ -1496,6 +1505,14 @@ with a separate vertically stacked row for each schedule. Remaining selected
 schedules keep their colors when another schedule is added or removed. Once
 three are selected, deselect one before choosing another. Clearing all
 selections hides the timelines until a schedule is chosen again.
+
+The study-size performance plot uses concise vertical labels with full units
+and measure definitions in its hover text, help, and table. Its horizontal
+range follows the compared total or new-time counts, including a zero-addition
+baseline when present. Both the initial SVG fallback and interactive measure
+views use integer count ticks and preserve space around a single count.
+Changing the inspection selection leaves this full performance comparison
+unchanged.
 
 The timeline uses open circles for completed observations, squares for fixed
 proposed times, diamonds for explicitly selected latest-before anchors, and

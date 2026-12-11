@@ -101,15 +101,12 @@ function fixture(data = payload(), {missingRenderer = false, missingTimelineBuil
             for (const listener of this.listeners[event.type] || []) listener(event);
             if (event.bubbles && this.parentElement) this.parentElement.dispatchEvent(event);
         }
-        focus() { this.focused = true; }
-        scrollIntoView() { this.scrolled = true; }
     }
     const holder = new Element(), root = holder.append(new Element('div', {'data-combined-result': ''}));
     const add = (attribute, parent = root, value = '', tag = 'div') => parent.append(new Element(tag, {[attribute]: value}));
     const encoded = add('data-combined-comparison-data'); encoded.textContent = JSON.stringify(data);
     const status = add('data-combined-inspection-status');
     const clear = add('data-combined-inspection-clear', root, '', 'button'); clear.disabled = true;
-    const choose = add('data-combined-inspection-choose', root, '', 'button');
     const screening = add('data-combined-screening');
     screening.setAttribute('id', 'combined-screening-table'); screening.setAttribute('tabindex', '0');
     const all = add('data-combined-all-outcomes', root, '', 'details');
@@ -175,7 +172,7 @@ function fixture(data = payload(), {missingRenderer = false, missingTimelineBuil
     vm.runInNewContext(source, context);
     const initialize = () => {window.DesignCombinedInspection.initialize(holder); window.DesignPlots?.initialize(holder);};
     initialize();
-    return {holder, root, encoded, status, clear, choose, screening, all, controls, details, swatches, overviewRows, empty,
+    return {holder, root, encoded, status, clear, screening, all, controls, details, swatches, overviewRows, empty,
         matrix, sourcePanel, charts, calls, window, initialize,
         selection: () => plain(window.DesignCombinedInspection.getSelection(root)),
         latest: kind => calls.draws.filter(call => call.target === charts[kind].target).at(-1),
@@ -188,12 +185,13 @@ const candidateIds = figure => [...new Set(figure.data.filter(trace => trace.met
 const schedules = figure => figure.data.filter(trace => trace.meta?.kind === 'schedule');
 const scheduleIds = figure => schedules(figure).map(trace => trace.meta.schedule_id);
 
-test('inspection uses stable IDs, preserves native values, and leaves the complete comparison unchanged', async () => {
+test('direct inspection checkboxes preserve native values and leave the complete comparison unchanged', async () => {
     const data = payload(), before = JSON.stringify(data), f = fixture(data);
     const original = Object.fromEntries(Object.entries(f.charts).map(([key, chart]) => [key, chart.encoded.textContent]));
     await settle();
     assert.deepEqual(f.selection().selectedIds, ['design-0']);
     assert.deepEqual(candidateIds(f.latest('recovery')), ['design-0']);
+    assert.ok([...f.controls.values()].every(control => !control.disabled));
     f.change('design-1', true); f.change('design-2', true);
     await settle();
     assert.deepEqual(candidateIds(f.latest('recovery')), ['design-0', 'design-1']);
@@ -220,9 +218,6 @@ test('inspection uses stable IDs, preserves native values, and leaves the comple
     assert.equal(f.matrix.textContent, 'Complete matrix retained'); assert.equal(f.matrix.hidden, false);
     assert.equal(f.sourcePanel.hidden, false);
     assert.deepEqual(candidateIds(f.latest('performance')), ['design-0', 'design-2', 'design-4']);
-    f.click(f.choose);
-    assert.equal(f.screening.scrolled, true);
-    assert.equal([...f.controls.values()].find(control => !control.disabled).focused, true);
     assert.equal(f.all.open, false);
     for (const [key, chart] of Object.entries(f.charts)) assert.equal(chart.encoded.textContent, original[key]);
     assert.equal(f.encoded.textContent, before); assert.equal(JSON.stringify(data), before);

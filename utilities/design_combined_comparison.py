@@ -14,6 +14,12 @@ _RECOVERY_METRICS = (
     ('maximum_absolute_error', 'Mean maximum absolute error'),
     ('mean_curve_interval_width', 'Mean curve-interval width'),
 )
+_RECOVERY_AXIS_LABELS = {
+    'integrated_rmse': 'Mean IRMSE',
+    'normalized_integrated_rmse': 'Mean normalized IRMSE',
+    'maximum_absolute_error': 'Mean max. absolute error',
+    'mean_curve_interval_width': 'Mean interval width',
+}
 _IVIVC_METRICS = (
     ('mean_interval_width', 'Mean interval width', 'width_counts', 'interval points'),
     ('rmse', 'RMSE', 'error_counts', 'estimate/truth pairs'),
@@ -57,7 +63,7 @@ def _definitions(settings, summaries):
             quantity_label = ('Fraction of reference response scale' if name == 'normalized_integrated_rmse'
                               else SIDE_LABELS[side] + ' response (analyzed scale)')
             metrics.append(dict(key=key, label=group_label + ' — ' + label,
-                                short_label=label, group=group,
+                                short_label=label, axis_label=_RECOVERY_AXIS_LABELS[name], group=group,
                                 quantity_label=quantity_label,
                                 denominator='studies'))
         groups.append(dict(key=group, label=group_label, metric_keys=keys))
@@ -75,7 +81,7 @@ def _definitions(settings, summaries):
                 key = group + '.' + name
                 keys.append(key)
                 metrics.append(dict(key=key, label=label + ' — ' + metric_label,
-                                    short_label=metric_label, group=group,
+                                    short_label=metric_label, axis_label=metric_label, group=group,
                                     quantity_label=quantity_label, denominator=denominator))
             groups.append(dict(key=group, label=label, metric_keys=keys))
     return metrics, groups

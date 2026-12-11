@@ -6,6 +6,8 @@ retaining noncrossing statuses separately from finite plotting coordinates.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from .design_endpoints import endpoint_definitions
@@ -19,14 +21,37 @@ def _finite(value):
     return value if np.isfinite(value) else None
 
 
+def performance_count_axis(values):
+    """Frame displayed study counts, including rows whose outcomes are missing.
+
+    Count axes use integer ticks and need room around a singleton. Positive
+    counts do not acquire an artificial zero baseline through padding.
+    """
+    counts = [value for raw in values if (value := _finite(raw)) is not None]
+    axis = {'tickmode': 'linear', 'tick0': 0, 'dtick': 1}
+    if not counts:
+        return axis
+    first, last = min(counts), max(counts)
+    span = last - first
+    pad = max(.5, span * .05)
+    lower = -pad if first == 0 else max(.5, first - pad)
+    rough_step = max(1., span / 7)
+    magnitude = 10 ** math.floor(math.log10(rough_step))
+    step = next(multiplier * magnitude for multiplier in (1, 2, 5, 10)
+                if multiplier * magnitude >= rough_step)
+    axis.update(range=[lower, last + pad], dtick=step)
+    return axis
+
+
 def _measures(definitions):
     measures = [{
         'id': 'irmse', 'label': 'Whole curve — IRMSE', 'kind': 'curve',
         'views': {'error': {
-            'title': 'Simulated curve recovery error versus study size',
-            'y_label': 'IRMSE (analyzed response units)',
+            'title': 'Simulated curve recovery error',
+            'y_label': 'IRMSE',
+            'value_label': 'IRMSE (analyzed response units)',
             'primary_label': 'Mean IRMSE', 'secondary_label': '90th percentile IRMSE',
-            'help': 'IRMSE compares each recovered curve with its simulated true curve '
+            'help': 'IRMSE uses analyzed response units. It compares each recovered curve with its simulated true curve '
                     'across the assessment range. Mean and 90th-percentile errors use '
                     'successful fits with finite errors. Lower error means closer '
                     'recovery under the supplied assumptions; read errors with fit counts.',
@@ -38,8 +63,9 @@ def _measures(definitions):
             'id': f'endpoint-{index}', 'label': label, 'kind': 'endpoint',
             'views': {
                 'error': {
-                    'title': f'{label}: absolute timing error versus study size',
-                    'y_label': 'Absolute timing error (in vivo time units)',
+                    'title': f'{label}: absolute timing error',
+                    'y_label': 'Absolute time error',
+                    'value_label': 'Absolute timing error (in vivo time units)',
                     'primary_label': 'Median absolute time error',
                     'secondary_label': '90th percentile absolute time error',
                     'help': 'Timing errors compare each recovered endpoint with that '
@@ -49,8 +75,9 @@ def _measures(definitions):
                             'two noncrossings do not imply zero error.',
                 },
                 'time': {
-                    'title': f'{label}: recovered endpoint time versus study size',
-                    'y_label': 'Recovered endpoint time (in vivo time)',
+                    'title': f'{label}: recovered endpoint time',
+                    'y_label': 'Endpoint time',
+                    'value_label': 'Recovered endpoint time (in vivo time units)',
                     'primary_label': 'Recovered median time',
                     'secondary_label': 'Central 95% recovered time range',
                     'help': 'Recovered endpoint times use equally weighted simulated '

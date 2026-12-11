@@ -99,6 +99,22 @@
                 candidate.id, escape(candidate.status || (candidate.simulated ? 'Simulated' : 'Not simulated'))]};
     }
 
+    function countAxis(points) {
+        // Keep a scope's known counts visible even when its selected outcome
+        // is missing. Failed calculations must not crop the requested range.
+        const coordinates = points.map(point => point.x).filter(finite);
+        if (!coordinates.length) return {};
+        const first = Math.min(...coordinates), last = Math.max(...coordinates);
+        const span = last - first, padding = Math.max(.5, span * .05);
+        const target = Math.max(1, span / 7), magnitude = 10 ** Math.floor(Math.log10(target));
+        const step = [1, 2, 5, 10].find(value => value * magnitude >= target) * magnitude;
+        return {
+            range: [first > 0 ? Math.max(.5, first - padding) : first - padding,
+                last + padding],
+            tickmode: 'linear', tick0: 0, dtick: step,
+        };
+    }
+
     function performance(overview, {environment, metric, axis = 'additional', scope = 'slice', matrix: view} = {}) {
         const shown = array(overview.environments).find(item => item.key === environment) ||
             overview.environments?.[0] || {key: '', label: 'Environment'};
@@ -108,7 +124,8 @@
         const names = {additional: 'additional distinct times', replicates: 'replicates per proposed time',
             measurements: 'new measurements'};
         const xLabel = shown.label + ' ' + names[axis];
-        const yLabel = (measure.short_label || measure.label) +
+        const yLabel = measure.axis_label || measure.short_label || measure.label;
+        const valueLabel = measure.label +
             (measure.quantity_label ? ' (' + measure.quantity_label + ')' : '');
         const slice = scope !== 'all' && view?.available;
         const candidates = slice ? [...view.candidates,
@@ -150,21 +167,22 @@
                 customdata: rows.map(item => item.custom),
                 meta: {candidate_ids: rows.map(item => item.candidate.id)},
                 hovertemplate: '%{customdata[2]}<br>' + escape(xLabel) + ': %{x:.6g}<br>' +
-                    escape(yLabel) + ': %{y:.6g}<br>Available: %{customdata[0]} / %{customdata[1]} ' +
+                    escape(valueLabel) + ': %{y:.6g}<br>Available: %{customdata[0]} / %{customdata[1]} ' +
                     escape(measure.denominator) + '<br>%{customdata[4]}<extra>%{fullData.name}</extra>',
             });
         }
         const key = ['combined-performance', shown.key, measure.key, axis, slice ? 'slice' : 'all',
             view?.environment || '', view?.companion || ''].join('-');
         const specification = {data, render_key: key, layout: {
-            title: {text: escape(measure.label), x: 0},
-            xaxis: {title: {text: escape(xLabel)}, rangemode: 'tozero',
+            title: {text: escape(measure.label), x: 0, xref: 'container', xanchor: 'left',
+                y: 1, yref: 'container', yanchor: 'top', pad: {t: 12, l: 12}},
+            xaxis: {title: {text: escape(xLabel), standoff: 12}, ...countAxis(points),
                 showgrid: false, zeroline: false, automargin: true},
-            yaxis: {title: {text: escape(yLabel)}, rangemode: 'tozero',
+            yaxis: {title: {text: escape(yLabel), standoff: 12}, rangemode: 'tozero',
                 gridcolor: '#e5ebef', zeroline: false, automargin: true},
             font: {family: 'Arial, sans-serif', color: '#20313d'},
-            paper_bgcolor: 'white', plot_bgcolor: 'white', height: 460,
-            margin: {l: 80, r: 25, t: 65, b: 120},
+            paper_bgcolor: 'white', plot_bgcolor: 'white', height: 480,
+            margin: {l: 80, r: 25, t: 80, b: 120},
             legend: {orientation: 'h', x: 0, y: -.25, groupclick: 'togglegroup'},
             hovermode: 'closest', uirevision: key,
         }};
@@ -173,7 +191,7 @@
             specification.layout.annotations = [{xref: 'paper', yref: 'paper', x: .5, y: .5,
                 text: 'No available values for this selection.', showarrow: false}];
         }
-        return {specification, xLabel, yLabel, availableCount, requestedCount: candidates.length};
+        return {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount: candidates.length};
     }
 
     return Object.freeze({matrix, performance});

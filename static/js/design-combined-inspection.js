@@ -155,7 +155,7 @@
         const first = candidates[0].id;
         const state = {root, candidates, controls, byId: new Map(candidates.map(candidate => [candidate.id, candidate])),
             selected: new Set([first]), colors: new Map([[first, palette[0]]]), version: 0, disposed: false,
-            statuses: all('status'), clearButtons: all('clear'), chooseButtons: all('choose'), charts: []};
+            statuses: all('status'), clearButtons: all('clear'), charts: []};
         all('chart').forEach(element => {
             const plot = element.querySelector('[data-design-plot]');
             let base;
@@ -191,16 +191,8 @@
         };
         state.clicked = event => {
             const clear = event.target.closest?.('[data-combined-inspection-clear]') || event.target;
-            const choose = event.target.closest?.('[data-combined-inspection-choose]') || event.target;
             if (state.clearButtons.includes(clear)) { state.selected.clear(); render(state); }
-            if (state.chooseButtons.includes(choose)) {
-                const table = root.querySelector('[data-combined-screening]');
-                table?.scrollIntoView?.({block: 'start'});
-                const target = state.controls.find(control => !control.disabled) || table;
-                target?.focus?.();
-            }
         };
-        state.chooseButtons.forEach(button => { button.disabled = false; });
         root.addEventListener('change', state.changed);
         root.addEventListener('click', state.clicked);
         states.set(root, state);

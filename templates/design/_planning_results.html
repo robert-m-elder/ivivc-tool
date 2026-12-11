@@ -131,13 +131,14 @@
                 </select>
             </div>
         </div>
+        {% set performance_labels = inspection.performance.measures[0].views.error %}
         <div class="design-interactive-plot" data-design-plot data-performance-plot>
-            <div id="planning-performance-plot-interactive" data-design-plot-target hidden role="img" aria-label="Simulated recovery error versus number of sampling times. IRMSE versus {{ performance_x_label }}."></div>
+            <div id="planning-performance-plot-interactive" data-design-plot-target hidden role="img" aria-label="{{ performance_labels.title }}. {{ performance_labels.value_label }} versus {{ performance_x_label }}."></div>
             <script type="application/json" data-design-plot-spec>{{ performance_figure|tojson }}</script>
-            <div data-design-plot-fallback>{{ chart(performance_plot, 'Simulated recovery error versus number of sampling times', performance_x_label, 'IRMSE', 'planning-performance-plot') }}</div>
+            <div data-design-plot-fallback>{{ chart(performance_plot, performance_labels.title, performance_x_label, performance_labels.y_label, 'planning-performance-plot') }}</div>
             <p class="design-help" data-design-plot-status role="status" aria-live="polite"></p>
         </div>
-        <p id="planning-performance-help" class="design-help" data-performance-help aria-live="polite">{{ inspection.performance.measures[0].views.error.help }}</p>
+        <p id="planning-performance-help" class="design-help" data-performance-help aria-live="polite">{{ performance_labels.help }}</p>
         <p class="design-help">The measure controls update this plot and table together using the completed comparison. Colors identify schedule types: suggested, evenly spaced, and manual. Manual schedules are separate points. Inspect selects schedules for the detailed views below. Endpoint details and crossing outcomes remain below.</p>
         <p class="design-help">Use Inspect to select up to three schedules, then <a href="#planning-schedule-inspection">view their timelines and exact sampling details</a>.</p>
         <div class="design-preview-table">

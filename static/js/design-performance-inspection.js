@@ -77,6 +77,18 @@
         return detail;
     }
 
+    function countAxis(schedules) {
+        const counts = schedules.map(schedule => schedule.x).filter(finite);
+        const axis = {tickmode: 'linear', tick0: 0, dtick: 1};
+        if (!counts.length) return axis;
+        const first = Math.min(...counts), last = Math.max(...counts), span = last - first;
+        const pad = Math.max(.5, span * .05), roughStep = Math.max(1, span / 7);
+        const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+        axis.dtick = [1, 2, 5, 10].map(value => value * magnitude).find(value => value >= roughStep);
+        axis.range = [first === 0 ? -pad : Math.max(.5, first - pad), last + pad];
+        return axis;
+    }
+
     function figure(state, measure, view, labels) {
         const data = [], groups = new Map();
         state.schedules.forEach(schedule => {
@@ -102,7 +114,8 @@
                 showlegend: true,
                 customdata: rows.map(schedule => hoverDetail(schedule, values(schedule, measure, view), measure, view)),
                 hovertemplate: '%{customdata}<br>' + escape(state.performance.x_label) + ': %{x:.6g}<br>' +
-                    escape(secondary ? labels.secondary_label : labels.primary_label) + ': %{y:.6g}<extra>%{fullData.name}</extra>',
+                    escape(secondary ? labels.secondary_label : labels.primary_label) + ': %{y:.6g}<br>' +
+                    escape(labels.value_label || labels.y_label) + '<extra>%{fullData.name}</extra>',
                 meta: {statistic, schedule_ids: rows.map(schedule => schedule.id)},
             };
             if (view === 'time') {
@@ -133,13 +146,14 @@
             });
         });
         const specification = {data, render_key: 'performance-' + measure.id + '-' + view, layout: {
-            title: {text: escape(labels.title), x: 0},
-            xaxis: {title: {text: escape(state.performance.x_label)}, tickmode: 'linear', tick0: 0, dtick: 1,
+            title: {text: escape(labels.title), x: 0, xref: 'container', xanchor: 'left',
+                y: 1, yref: 'container', yanchor: 'top', pad: {t: 12, l: 12}},
+            xaxis: {...countAxis(state.schedules), title: {text: escape(state.performance.x_label), standoff: 12},
                 showgrid: false, zeroline: false, automargin: true},
-            yaxis: {title: {text: escape(labels.y_label)}, gridcolor: '#e5ebef', zeroline: false, automargin: true},
+            yaxis: {title: {text: escape(labels.y_label), standoff: 12}, gridcolor: '#e5ebef', zeroline: false, automargin: true},
             font: {family: 'Arial, sans-serif', color: '#20313d'}, paper_bgcolor: 'white', plot_bgcolor: 'white',
-            margin: {l: 70, r: 25, t: 65, b: 160}, height: 460,
-            legend: {orientation: 'h', x: 0, y: -45 / 235, yanchor: 'top', font: {size: 11}, groupclick: 'togglegroup'},
+            margin: {l: 70, r: 25, t: 80, b: 160}, height: 480,
+            legend: {orientation: 'h', x: 0, y: -45 / 240, yanchor: 'top', font: {size: 11}, groupclick: 'togglegroup'},
             hovermode: 'closest', uirevision: 'performance-' + measure.id + '-' + view,
         }};
         if (!data.length) {
@@ -149,8 +163,6 @@
                 showarrow: false, font: {color: '#506371', size: 13}, align: 'center'}];
             specification.layout.yaxis.showticklabels = false;
             specification.layout.xaxis.visible = specification.layout.yaxis.visible = true;
-            const sizes = state.schedules.map(schedule => schedule.x).filter(finite);
-            if (sizes.length) specification.layout.xaxis.range = [Math.min(...sizes) - .5, Math.max(...sizes) + .5];
         }
         return specification;
     }
@@ -182,7 +194,8 @@
             (missing.length ? ' No finite median time is plotted for ' + missing.join('; ') +
                 '. Read their beyond-horizon or unavailable outcomes in the table.' : '');
         const target = state.plot.querySelector('[data-design-plot-target]');
-        if (target) target.setAttribute('aria-label', labels.title + '. ' + labels.y_label + ' versus ' + state.performance.x_label + '.');
+        if (target) target.setAttribute('aria-label', labels.title + '. ' +
+            (labels.value_label || labels.y_label) + ' versus ' + state.performance.x_label + '.');
         // The server-rendered SVG describes IRMSE. Do not show it under a
         // different measure if plotting is unavailable or a render is pending.
         const fallback = state.plot.querySelector('[data-design-plot-fallback]');

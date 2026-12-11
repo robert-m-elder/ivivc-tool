@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from utilities.design_performance_inspection import build_performance_inspection
+from utilities.design_performance_inspection import build_performance_inspection, performance_count_axis
 
 
 DEFINITION = dict(kind='relative_decrease', value=50., direction='decreasing', label='T50')
@@ -36,6 +36,20 @@ def fixture():
 
 
 class PerformanceInspection(unittest.TestCase):
+    def test_count_axis_frames_available_counts_without_an_artificial_zero(self):
+        for values in ([4, 5, 6], [6], [1, 1000], [0, 2], [0]):
+            with self.subTest(values=values):
+                axis = performance_count_axis(values + [None, np.nan, np.inf])
+                lower, upper = axis['range']
+                self.assertLess(lower, min(values))
+                self.assertGreater(upper, max(values))
+                self.assertGreater(upper, lower)
+                self.assertEqual(axis['dtick'], int(axis['dtick']))
+                self.assertGreaterEqual(axis['dtick'], 1)
+                if min(values) > 0:
+                    self.assertGreater(lower, 0)
+        self.assertNotIn('range', performance_count_axis([None, np.nan, np.inf]))
+
     def test_curve_and_endpoint_measures_reuse_retained_values_and_ids(self):
         result, rows, recovery = fixture()
         original = deepcopy(recovery)
@@ -57,6 +71,18 @@ class PerformanceInspection(unittest.TestCase):
         self.assertEqual(endpoint['time']['upper_status'], 'beyond_horizon')
         self.assertEqual(recovery, original)
         json.dumps(data, allow_nan=False)
+
+    def test_short_axis_labels_retain_full_quantity_and_units_separately(self):
+        result, rows, recovery = fixture()
+        measures = build_performance_inspection(result, rows, recovery, x_label='Total times')['measures']
+        curve = measures[0]['views']['error']
+        error, time = (measures[1]['views'][key] for key in ('error', 'time'))
+        self.assertIn('analyzed response units', curve['value_label'])
+        for view in (error, time):
+            self.assertIn('in vivo time units', view['value_label'])
+            self.assertLess(len(view['y_label']), len(view['value_label']))
+        self.assertIn('absolute', error['value_label'].lower())
+        self.assertIn('recovered', time['value_label'].lower())
 
     def test_beyond_horizon_median_stays_unresolved_and_adaptive_size_uses_new_times(self):
         result, rows, recovery = fixture()

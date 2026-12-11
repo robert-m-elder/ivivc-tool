@@ -349,6 +349,26 @@ test('numerical matrix remains available without plotting and distinguishes true
     assert.equal(f.matrixTable.innerHTML, retained);
 });
 
+test('short plot axes retain the full outcome and units in hover and accessible descriptions', async () => {
+    const data = payload();
+    data.metrics[0].axis_label = 'IRMSE';
+    data.metrics[1].axis_label = 'Interval width';
+    data.metrics[1].quantity_label = 'Concentration (mg/L)';
+    const f = fixture(data);
+    for (const metric of data.metrics) {
+        f.change(f.metric, metric.key);
+        await settle();
+        assert.equal(f.latest().layout.yaxis.title.text, metric.axis_label);
+        const description = f.target.getAttribute('aria-label');
+        assert.ok(description.includes(metric.label));
+        assert.ok(description.includes(metric.quantity_label));
+        for (const trace of f.latest().data) {
+            assert.ok(trace.hovertemplate.includes(metric.label));
+            assert.ok(trace.hovertemplate.includes(metric.quantity_label));
+        }
+    }
+});
+
 test('the server-selected outcome is shared by the compact table, matrix, and effort plot', async () => {
     const data = independentPayload();
     const metric = {key: 'ivivc.relationship.rmse', label: 'Relationship RMSE',

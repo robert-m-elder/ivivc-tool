@@ -834,7 +834,8 @@
 .design-page [data-planning-controls] > h4 { margin-top: .25rem; }
 .design-page [data-design-plot-target] { width: 100%; min-width: 0; height: 380px; }
 .design-page [data-design-plot-target][hidden] { display: none; }
-.design-page #planning-performance-plot-interactive { height: auto; min-height: 460px; }
+.design-page #planning-performance-plot-interactive,
+.design-page #combined-effort-interactive { height: auto; min-height: 480px; }
 .design-page [data-recovery-plot] [data-design-plot-target] { height: auto; min-height: 380px; }
 .design-page .design-source-plots { display: grid; gap: 1rem; margin: 1rem 0; }
 .design-page .design-source-plots figure { margin: 0; }

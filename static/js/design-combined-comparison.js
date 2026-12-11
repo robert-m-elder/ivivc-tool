@@ -137,11 +137,11 @@
         renderScreening(state, metric);
         const view = renderMatrix(state, metric);
         const version = ++state.version;
-        const {specification, xLabel, yLabel, availableCount, requestedCount} = window.DesignCombinedViews.performance(
+        const {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount} = window.DesignCombinedViews.performance(
             state.overview, {environment: environment.key, metric: metric.key,
                 axis: state.axis?.value || 'measurements', scope: state.scope?.value || 'all', matrix: view});
         const target = state.plot.querySelector('[data-design-plot-target]');
-        if (target) target.setAttribute('aria-label', yLabel + ' versus ' + xLabel + '.');
+        if (target) target.setAttribute('aria-label', (valueLabel || yLabel) + ' versus ' + xLabel + '.');
         state.availability.textContent = availableCount + ' of ' + requestedCount + ' candidates in this plot selection have a value (' +
             state.overview.candidates.length + ' requested overall). The candidate tables retain the full comparison.';
         if (typeof window.DesignPlots?.update !== 'function') {

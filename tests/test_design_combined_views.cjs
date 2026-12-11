@@ -19,7 +19,7 @@ function overview(mode = 'matched', times = [3, 4, 5], reps = [1, 2, 3], active 
     return {
         environments: sides.map(side => ({key: side, label: side === 'in_vivo' ? 'In vivo' : 'In vitro'})),
         metrics: [{key: metric, label: 'In vivo recovery — mean integrated RMSE', short_label: 'Mean integrated RMSE',
-            quantity_label: 'In vivo response', denominator: 'studies'}],
+            axis_label: 'Mean IRMSE', quantity_label: 'In vivo response', denominator: 'studies'}],
         specifications: [{origin: 'systematic', sweep_id: 'systematic',
             time_options: Object.fromEntries(active.map(side => [side, sides.includes(mode) && side !== mode ? [6] : times])),
             replicate_options: Object.fromEntries(active.map(side => [side, sides.includes(mode) && side !== mode ? [2] : reps]))}],
@@ -219,4 +219,93 @@ test('replicate axes group by time count, long lists stay compact, and user text
     assert.equal(compact.availableCount, 100);
     assert.equal(compact.specification.data.length, 1);
     assert.equal(compact.specification.data[0].mode, 'markers');
+});
+
+test('performance count domains follow actual effort, preserve missing outcomes, and use integer ticks', () => {
+    const data = overview('matched', [4, 5, 6], [2, 3]);
+    data.candidates.push(named('manual', {allocation: {in_vivo: {number_of_times: 99, replicates: 99}}}));
+    // The named design retains actual effort of two additional times, four
+    // replicates, and twelve measurements; its requested labels never replace it.
+    const view = matrix(data);
+    for (const [axis, minimum, maximum] of [['additional', 2, 6], ['replicates', 2, 4], ['measurements', 8, 18]]) {
+        const result = performance(data, {environment: 'in_vivo', metric, axis, matrix: view});
+        const xaxis = result.specification.layout.xaxis, [lower, upper] = xaxis.range;
+        assert.ok(lower > 0 && lower < minimum && upper > maximum);
+        assert.equal(Number.isInteger(xaxis.dtick), true);
+        assert.ok(xaxis.dtick >= 1);
+        assert.notEqual(xaxis.rangemode, 'tozero');
+        assert.ok(result.specification.data.every(trace => trace.x.every(value => value >= minimum && value <= maximum)));
+    }
+    const otherMetric = 'missing.outcome';
+    data.metrics.push({...data.metrics[0], key: otherMetric});
+    for (const candidate of data.candidates) candidate.metrics[otherMetric] = {value: null, count: 0, total: 10};
+    const current = performance(data, {environment: 'in_vivo', metric, matrix: view});
+    const missing = performance(data, {environment: 'in_vivo', metric: otherMetric, matrix: view});
+    assert.deepEqual(missing.specification.data, []);
+    assert.ok(missing.specification.empty_message);
+    assert.deepEqual(missing.specification.layout.xaxis.range, current.specification.layout.xaxis.range);
+});
+
+test('performance domains recompute for the displayed slice, axis, environment, and all-candidate scope', () => {
+    const data = overview('independent', [3, 7], [1, 4]);
+    const view = matrix(data, {environment: 'in_vivo', companion: '7:4'});
+    const options = {environment: 'in_vitro', metric, matrix: view};
+    const sliced = performance(data, options).specification.layout.xaxis;
+    assert.ok(sliced.range[0] > 3 && sliced.range[0] < 7 && sliced.range[1] > 7);
+    const all = performance(data, {...options, scope: 'all'}).specification.layout.xaxis;
+    assert.ok(all.range[0] > 0 && all.range[0] < 3 && all.range[1] > 7);
+    const opposite = performance(data, {...options, environment: 'in_vivo'}).specification.layout.xaxis;
+    assert.deepEqual(opposite.range, all.range);
+    const replicates = performance(data, {...options, axis: 'replicates'}).specification.layout.xaxis;
+    assert.ok(replicates.range[0] < 4 && replicates.range[1] > 4 && replicates.range[0] > 1);
+    const measurements = performance(data, {...options, axis: 'measurements'}).specification.layout.xaxis;
+    assert.ok(measurements.range[0] < 28 && measurements.range[1] > 28 && measurements.range[0] > 7);
+});
+
+test('count domains handle single and zero allocations, large integer counts, and absent coordinates', () => {
+    const data = overview();
+    data.candidates = [named()];
+    let result = performance(data, {environment: 'in_vivo', metric});
+    assert.ok(result.specification.layout.xaxis.range[0] < 2 && result.specification.layout.xaxis.range[1] > 2);
+    result = performance(data, {environment: 'in_vitro', metric});
+    assert.deepEqual(result.specification.data[0].x, [0]);
+    assert.ok(result.specification.layout.xaxis.range[0] < 0 && result.specification.layout.xaxis.range[1] > 0);
+    assert.ok(result.specification.layout.xaxis.range[0] > -result.specification.layout.xaxis.dtick);
+    result = performance(data, {environment: 'in_vitro', metric, axis: 'replicates'});
+    assert.deepEqual(result.specification.data, []);
+    assert.equal(result.specification.layout.xaxis.range, undefined);
+    const large = overview('matched', [1, 1000], [1]);
+    result = performance(large, {environment: 'in_vivo', metric});
+    assert.ok(result.specification.layout.xaxis.range[0] > 0);
+    assert.ok(Number.isInteger(result.specification.layout.xaxis.dtick) && result.specification.layout.xaxis.dtick > 1);
+    for (const candidate of data.candidates) candidate.effort.in_vivo.additional = Infinity;
+    result = performance(data, {environment: 'in_vivo', metric});
+    assert.deepEqual(result.specification.data, []);
+    assert.equal(result.specification.layout.xaxis.range, undefined);
+    data.candidates = [];
+    result = performance(data, {environment: 'in_vivo', metric});
+    assert.equal(result.specification.layout.xaxis.range, undefined);
+});
+
+test('concise axis labels retain full outcome, units, and denominator in plot descriptions and hover', () => {
+    const data = overview();
+    const measure = data.metrics[0];
+    measure.axis_label = 'Concise <axis>';
+    measure.quantity_label = 'Analyzed response (mg/L)';
+    const result = performance(data, {environment: 'in_vivo', metric});
+    assert.equal(result.yLabel, measure.axis_label);
+    assert.equal(result.specification.layout.yaxis.title.text, 'Concise &lt;axis&gt;');
+    assert.ok(result.valueLabel.includes(measure.label));
+    assert.ok(result.valueLabel.includes(measure.quantity_label));
+    assert.equal(result.specification.layout.title.text, measure.label);
+    for (const trace of result.specification.data) {
+        assert.ok(trace.hovertemplate.includes(measure.label));
+        assert.ok(trace.hovertemplate.includes(measure.quantity_label));
+        assert.ok(trace.hovertemplate.includes(measure.denominator));
+        assert.ok(!trace.hovertemplate.includes('<axis>'));
+    }
+    delete measure.axis_label;
+    assert.equal(performance(data, {environment: 'in_vivo', metric}).yLabel, measure.short_label);
+    delete measure.short_label;
+    assert.equal(performance(data, {environment: 'in_vivo', metric}).yLabel, measure.label);
 });

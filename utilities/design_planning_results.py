@@ -12,7 +12,7 @@ from .design_endpoints import (
     build_endpoint_inspection, endpoint_definitions, reference_endpoint_summary,
 )
 from .design_plotly import make_figure
-from .design_performance_inspection import build_performance_inspection
+from .design_performance_inspection import build_performance_inspection, performance_count_axis
 from .design_recovery_inspection import build_recovery_inspection
 from .design_schedule_inspection import build_schedule_inspection
 from .design_result_details import build_result_details
@@ -96,7 +96,7 @@ def _recovery_endpoint_presentation(inspection):
     return schedules
 
 
-def _plot(series, *, band=None, observations=None):
+def _plot(series, *, band=None, observations=None, x_range=None, x_ticks=None):
     """Map finite coordinates to one shared SVG frame; retain gaps in lines."""
     finite = []
     for line in series:
@@ -112,6 +112,8 @@ def _plot(series, *, band=None, observations=None):
         return None
     xs, ys = np.asarray(finite).T
     xmin, xmax, ymin, ymax = float(xs.min()), float(xs.max()), float(ys.min()), float(ys.max())
+    if x_range is not None:
+        xmin, xmax = x_range
     if xmin == xmax:
         xmin, xmax = xmin - .5, xmax + .5
     if ymin == ymax:
@@ -146,7 +148,8 @@ def _plot(series, *, band=None, observations=None):
         'series': plotted, 'band': polygon,
         'observations': [point(x, y) for x, y in observations or []
                          if np.isfinite(x) and np.isfinite(y)],
-        'x_ticks': [(point(x, ymin)[0], _number(x)) for x in np.linspace(xmin, xmax, 5)],
+        'x_ticks': [(point(x, ymin)[0], _number(x))
+                    for x in (np.linspace(xmin, xmax, 5) if x_ticks is None else x_ticks)],
         'y_ticks': [(point(xmin, y)[1], _number(y)) for y in np.linspace(ymin, ymax, 5)],
     }
 
@@ -419,17 +422,32 @@ def present_planning_result(result, *, source_filename=None, source_summary=None
                           'values': [(value[0], value[index]) for value in values]})
     performance_x_label = ('New sampling times' if adaptive else
                            'Distinct planned times, including fixed times')
+    count_axis = performance_count_axis(
+        row['number_of_new_times'] if adaptive else row['number_of_times'] for row in rows)
+    tick_values = None
+    if 'range' in count_axis:
+        step = count_axis['dtick']
+        first, last = count_axis['range']
+        tick_values = [index * step for index in
+                       range(int(np.ceil(first / step)), int(np.floor(last / step)) + 1)]
     performance_figure = make_figure(
-        lines, title='Simulated recovery error versus number of sampling times',
-        x_label=performance_x_label, y_label='IRMSE', identifier='planning-performance-plot',
+        lines, title='Simulated curve recovery error',
+        x_label=performance_x_label, y_label='IRMSE (analyzed response units)',
+        identifier='planning-performance-plot',
     )
     if performance_figure is not None:
         performance_layout = performance_figure['layout']
-        performance_layout['xaxis'].update(tickmode='linear', tick0=0, dtick=1)
+        performance_layout['title'].update(
+            xref='container', xanchor='left', y=1, yref='container', yanchor='top',
+            pad={'t': 12, 'l': 12})
+        performance_layout['xaxis'].update(count_axis, automargin=True)
+        performance_layout['xaxis']['title']['standoff'] = 12
+        performance_layout['yaxis'].update(automargin=True)
+        performance_layout['yaxis']['title'].update(text='IRMSE', standoff=12)
         # Six metric entries can wrap to several rows on a narrow screen.
-        performance_layout['height'] = 460
-        performance_layout['margin']['b'] = 160
-        plot_height = 460 - performance_layout['margin']['t'] - 160
+        performance_layout['height'] = 480
+        performance_layout['margin'].update(t=80, b=160)
+        plot_height = 480 - 80 - 160
         performance_layout['legend'].update(y=-45 / plot_height, yanchor='top', font={'size': 11})
         for trace in performance_figure['data']:
             # Markers retain a visible result when only one study size is assessed.
@@ -610,7 +628,7 @@ def present_planning_result(result, *, source_filename=None, source_summary=None
         'performance_x_label': performance_x_label,
         'profile_summary': profile_summary or {}, 'rows': rows,
         'reference_plot': reference_plot, 'reference_figure': reference_figure,
-        'performance_plot': _plot(lines),
+        'performance_plot': _plot(lines, x_range=count_axis.get('range'), x_ticks=tick_values),
         'performance_figure': performance_figure,
         'warnings': list(dict.fromkeys(warnings)), 'endpoints': endpoints, 'ranks': ranks,
         'endpoint_recovery': _recovery_endpoint_presentation(endpoint_recovery),
