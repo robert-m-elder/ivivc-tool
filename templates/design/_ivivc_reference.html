@@ -1,0 +1,18 @@
+{% macro central_relation_values(reference, x_label, y_label, identifier) -%}
+{% if reference %}
+<p class="design-help" data-ivivc-central-reference-status>{{ reference.message }}</p>
+{% if reference.available %}
+<details data-ivivc-central-reference-values>
+    <summary>Central generating relation values</summary>
+    <div class="design-preview-table"><table>
+        <caption id="{{ identifier }}-central-reference-caption">Central generating relation; generating assumptions on the analyzed response scales</caption>
+        <thead><tr><th scope="col">{{ x_label }}</th><th scope="col">{{ y_label }}</th></tr></thead>
+        <tbody>{% for x in reference.x %}<tr>
+            <td>{{ '%.6g'|format(x) if x is not none else '—' }}</td>
+            {% set y = reference.y[loop.index0] %}<td>{{ '%.6g'|format(y) if y is not none else '—' }}</td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+</details>
+{% endif %}
+{% endif %}
+{%- endmacro %}
