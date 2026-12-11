@@ -21,6 +21,29 @@ and error colors; disabled controls keep their disabled appearance. Plot series
 and timeline-key colors remain tied to the displayed data and figure builders.
 See [Shared app theme](app_theme.md) for the theme definitions and branch rollout.
 
+Input framing is consistent across Study planning, Calibration sampling, and
+Combined study design. Pale blue panels identify in vitro inputs and pale green
+panels identify in vivo inputs. Paired calibration data and shared controls use
+a neutral treatment. Explicit headings and labels identify the same roles, so
+color is supplementary. An in vitro source used to construct an in vivo
+reference retains its in vitro input identity inside the reference controls.
+
+Recurring inner frames identify expected-behavior sources, retained data,
+measurement variability, preprocessing, assessment, and sampling controls.
+Source frames use a light lavender surface and future/supplied measurement
+variability uses a warm neutral surface. Other shared frames remain neutral.
+Error, warning, focus, and disabled-control treatments retain their existing
+meanings. Input colors do not identify candidates or change plotted series.
+
+These styles are scoped to `#design-inputs .design-input-box` in `design.css`.
+`data-input-environment` and `data-input-purpose` describe presentation only;
+existing task/source/visibility attributes still control submission and active
+fields. The `--design-input-*` tokens in the design stylesheet control these
+local surfaces and borders without changing the IVIVC app's shared theme.
+Nested frames reset their own color tokens, allowing paired data and opposite-
+environment source inputs to remain distinct. Frames fit narrow layouts and
+preserve native fieldsets, legends, labels, and validation associations.
+
 ## Run locally
 
 From the repository root, using the project's Python 3.12 environment with
@@ -95,9 +118,12 @@ The completed input summary identifies the analysis task and reference source
 or varied environment alongside the file interpretations and numerical settings
 used for that calculation. It remains tied to the submitted inputs when the
 current draft changes.
-Study-planning comparisons show this complete input record first, followed by
-interpretation/cautions and then the results. File names, worksheets, mappings,
-and retained-row information identify the source data together; a separate
+All three tasks begin with concise inputs and interpretation: a description of
+what was assessed, key source/model choices, and common calculation context.
+The complete input record follows immediately in a closed **Complete settings
+used** disclosure; warnings and planning timing exceptions stay visible. File
+names, worksheets, mappings, and retained-row information identify the source
+data together; a separate
 abbreviated filename introduction is omitted. Freshness remains in the existing
 comparison status displays.
 
@@ -908,33 +934,48 @@ detached nodes; only a current result receives the rendered output. Replacing a
 result disposes pending equation state and load listeners. Model identities and
 TeX fallbacks stay readable if the library or conversion is unavailable, and
 equation loading does not block successful calculation or plotting. This
-presentation support leaves result ordering, fitting policy, and simulation
-settings unchanged.
+equation-rendering support does not change fitting policy or simulation settings.
 
-Results follow this order: brief comparison context; systematic matrix and
-performance plot; compact **Screen candidates** table; selected sampling
-timelines and recovery/IVIVC plots; collapsed **Supporting information and
-calculation details**. The comparison context states the common study count
-once. Both overview views remain visible, and their shared outcome selector
-still updates the existing screening cells without recreating inspection
-controls.
+The shared `build_result_context(result, task, model_descriptions)` helper
+builds the opening context from retained settings and actual schedules. It
+identifies measured, IVIVC-derived, or time-scaled references without describing
+them as newly measured in vivo data. Retained observations stay distinct from
+simulated additions. Fixed-only and zero-addition comparisons do not claim that
+new measurements were generated; generation failures do not claim simulation
+was completed. Requested design counts remain separate from assessed counts,
+including planning sizes omitted by timing feasibility. The common simulation
+count uses the retained comparison results.
 
-Supporting information contains full submitted inputs and count combinations,
-interpretation, sources and retained observations, reference plots, the
-comprehensive **All outcomes** table, and selected sampling/recovery/IVIVC
-numerical details and diagnostics. All outcomes retains every candidate; the
-candidate-specific details follow the shared inspection selection even when
-the appendix is closed. Consequential calculation notes stay above the
-comparison, generation reasons and timing exceptions stay in screening rows,
-and selected plots retain incomplete fit/curve/interval/truth counts and
-conditional-interval notices. Routine complete counts are left in the tables.
+Combined results follow this order: **Inputs and interpretation**, a closed
+**Complete settings used** disclosure immediately below, systematic matrix and
+performance plot, compact **Screen candidates** table, selected sampling and
+recovery/IVIVC plots, then collapsed **Supporting information and calculation
+details**. The concise source/model choices use registry display names. The
+complete record retains model keys/equations, imported provenance, all settings,
+and candidate-count combinations. It appears once, above the comparison,
+independently of the inspection selection. Both overview plots remain visible.
 
-Comparison navigation puts the principal views first. Supporting destinations
-include the inputs used, sources, all outcomes, and selected numerical details.
-Section navigation and `data-design-result-link` anchors open every enclosing
-`details` before focusing and scrolling to their result target. Result links
-are scoped to the current result fragment and do not submit forms or alter
-inspection selections. Obsolete targets are ignored.
+Ordinary planning and calibration use the same opening summary/disclosure
+pattern while retaining their existing result sections afterward. Their longer
+interpretation text is in a separate **Interpretation details** disclosure.
+Planning's timing summary stays principal because unresolved rules, infeasible
+sizes, and limited searches may not also appear in generic warnings. Combined's
+longer interpretation stays in supporting information. All tasks keep
+consequential warnings outside closed disclosures.
+
+Combined supporting information retains technical interpretation, sources and
+retained observations, reference plots, the comprehensive **All outcomes**
+table, and selected sampling/recovery/IVIVC numerical details and diagnostics.
+All outcomes retains every candidate; candidate-specific details still follow
+the shared inspection selection. Incomplete fit/curve/interval/truth counts
+and conditional-interval notices remain beside selected plots.
+
+Comparison navigation begins with **Summary** and **Settings used**. The
+settings destination opens its native disclosure before focus/scroll; existing
+technical-interpretation targets open their enclosing details too. Section
+navigation and `data-design-result-link` anchors open every enclosing `details`
+before focusing a result target. Result links stay scoped to the current
+comparison and do not submit forms or alter inspection selections.
 
 The shared plot renderer listens directly for native `toggle` events on each
 enclosing `details` (these events do not bubble). Expanding either the appendix

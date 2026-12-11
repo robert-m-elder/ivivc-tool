@@ -1,12 +1,14 @@
 {% from 'design/_charts.html' import interactive_chart %}
 <div data-calibration-result>
     <script type="application/json" data-calibration-inspection>{{ calibration_inspection|tojson }}</script>
-    <section class="design-section" aria-labelledby="calibration-settings-heading">
-        <h3 id="calibration-settings-heading">Inputs used for this comparison</h3>
-        {% set detailed_settings = ['Source parameter draws per environment', 'Simulated calibration studies per candidate', 'Propagation draws per fitted IVIVC', 'Random seed', 'Fixed target response transformation'] %}
+    <section class="design-section" aria-labelledby="calibration-context-heading">
+        {% set context_prefix = 'calibration' %}
+        {% include 'design/_result_context.html' %}
+        <details data-design-complete-settings>
+            <summary id="calibration-settings-heading">Complete settings used</summary>
         <div class="design-preview-table"><table class="design-settings-table">
             <caption>Selected analysis settings</caption>
-            <tbody>{% for label, value in settings_rows if label not in detailed_settings %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+            <tbody>{% for label, value in settings_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
         </table></div>
         {% for imported in source_summaries + profile_summaries %}{% set summary = imported.get('summary', imported) %}
         <h4>{{ imported.get('label', 'Input data') }}</h4>
@@ -22,24 +24,19 @@
             <thead><tr><th scope="col">Environment</th><th scope="col">Rows</th><th scope="col">Times</th><th scope="col">Reported independent units</th><th scope="col">Precision</th></tr></thead>
             <tbody>{% for row in existing_rows %}<tr><th scope="row">{{ row.side }}</th><td>{{ row.rows }}</td><td>{{ row.times }}</td><td>{{ row.units }}</td><td>{{ row.precision }}</td></tr>{% endfor %}</tbody>
         </table></div>
-        <details><summary>Numerical simulation settings and target response scale</summary>
-            <div class="design-preview-table"><table class="design-settings-table">
-                <caption>Numerical simulation settings and any fixed target transformation</caption>
-                <tbody>{% for label, value in settings_rows if label in detailed_settings %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
-            </table></div>
-        </details>
         {% include 'design/_result_details.html' %}
-    </section>
-
-    <section class="design-section" aria-labelledby="calibration-result-heading">
-        <h3 id="calibration-result-heading">Interpretation and cautions</h3>
-        <p>Each candidate repeats calibration measurement generation, the selected preprocessing, and IVIVC fitting. Existing calibration rows stay fixed; only the proposed measurements are regenerated.</p>
+        </details>
         {% if warnings %}<aside class="design-notice" aria-labelledby="calibration-cautions-heading">
             <h4 id="calibration-cautions-heading">Cautions</h4>
             <ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
         </aside>{% endif %}
+        <details data-design-interpretation-details>
+            <summary>Interpretation details</summary>
+            <h4 id="calibration-result-heading" tabindex="-1">Interpretation and cautions</h4>
+        <p>Source preprocessing is applied once to set fixed analyzed response scales. Proposed measurements, when present, are simulated on those scales before the selected IVIVC is refitted. Existing calibration rows stay fixed.</p>
         <p class="design-help">These results compare the specified candidates under the assumed generating curves and measurement variability. They do not select the best IVIVC overall or establish transferability to a new material.</p>
         <p class="design-help">All candidates share source selections and measurement-error draws at common times; small differences can reflect Monte Carlo noise. Future SD/CV/profile inputs here describe calibration measurements. Downstream target intervals propagate the selected fitted and target-input uncertainty; they exclude scatter of additional future individual in vivo target measurements. Assumed-truth errors and coverage are model-based comparisons, not external validation or universal data-sufficiency thresholds.</p>
+        </details>
     </section>
 
     <section class="design-section" aria-labelledby="calibration-source-heading">

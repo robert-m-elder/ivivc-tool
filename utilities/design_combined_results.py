@@ -17,6 +17,7 @@ from .design_planning_results import _number, _plot, _timing_flag, _timing_prese
 from .design_plotly import make_figure
 from .design_recovery_inspection import _pointwise_summary
 from .design_result_details import build_result_details
+from .design_result_context import build_result_context
 
 
 _COLORS = ('#296a83', '#a75328', '#557a46', '#8458a4', '#a32f48', '#487f77')
@@ -497,7 +498,10 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
                                  ' × supplied response + ' + _number(transform['intercept'])))
     fit_rows, outputs = _ivivc_sections(result)
     labels = {SIDE_LABELS[side] for side in settings['active_sides']}
-    return dict(**build_result_details(result, 'combined'), settings_rows=setting_rows, schedules=schedules,
+    result_details = build_result_details(result, 'combined')
+    return dict(**result_details,
+                result_context=build_result_context(result, 'combined', result_details['model_descriptions']),
+                settings_rows=setting_rows, schedules=schedules,
                 has_comparison=bool(compared), schedule_sections=_schedule_sections(result),
                 schedule_timelines=build_combined_timelines(result, candidate_ids),
                 comparison_overview=build_combined_comparison(result),

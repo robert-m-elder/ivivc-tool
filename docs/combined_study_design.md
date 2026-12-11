@@ -126,6 +126,14 @@ requirements. Generation is a curve-recovery heuristic, not a guarantee of
 global optimality or improved IVIVC performance. See
 [generation and timing details](design_frontend.md#generated-schedules-and-environment-specific-timing).
 
+Input panels use the same visual cues as the other two tasks: pale blue for
+in vitro inputs, pale green for in vivo inputs, and a neutral frame for paired
+or shared data. Headings and labels retain each input's meaning. Source,
+measurement-variability, preprocessing, and sampling subboxes use consistent
+framing to make their boundaries easier to follow. An in vitro dataset used to
+construct an in vivo reference keeps its in vitro input color. These cues apply
+to input roles; result-plot colors continue to identify the selected designs.
+
 ## Read the results
 
 The input record includes a **Models used by role** table with readable names,
@@ -146,12 +154,25 @@ retained in the file-mapping descriptions. Inactive choices are omitted;
 missing historical counts or precision are not inferred. Active variability
 assumptions remain available even if no generated candidate can be assessed.
 
-Results begin with brief comparison context, then the matrix and performance
-plot, the compact screening table, and the selected schedules and recovery/IVIVC
-plots. Both overview views stay visible. Full inputs, interpretation, sources,
-reference plots, comprehensive tables, timing explanations, distributions, and
-diagnostics are in **Supporting information and calculation details**, which
-starts collapsed below the selected plots.
+Results begin with **Inputs and interpretation**: a short description of what
+was done, the main source/model choices, and the calculation context. The
+wording distinguishes assumed references, retained observations, and simulated
+measurements. It also identifies when requested designs could not be assessed.
+Brief interpretation remains visible alongside these choices.
+
+**Complete settings used** is immediately below and starts collapsed. Expand it
+to inspect all settings, model roles/equations, and candidate-count combinations.
+The input record is shared by the full comparison and is not filtered by design
+selection. **Summary** and **Settings used** in the navigation return to these
+sections; navigating to the settings opens the disclosure automatically.
+
+The matrix and performance plot follow, then the compact screening table and
+selected schedule and recovery/IVIVC plots. Both overview views stay visible.
+Longer interpretation, sources, reference plots, comprehensive tables, timing
+explanations, distributions, and diagnostics remain in **Supporting information
+and calculation details** below the selected plots. The full settings are not
+repeated there. Ordinary planning and Calibration sampling use the same concise
+summary and expandable-settings pattern at the top of their results.
 
 Use the section navigation or the numerical-details links beside each selected
 plot to open the relevant supporting section. Enclosing panels open

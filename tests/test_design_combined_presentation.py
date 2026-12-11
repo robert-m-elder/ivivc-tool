@@ -82,7 +82,11 @@ class CombinedResultsOrganization(unittest.TestCase):
         for attribute in ('data-combined-inspection-select', 'data-combined-inspection-chart',
                           'data-combined-inspection-timeline'):
             self.assertTrue(all(not tree.supporting(node) for node in tree.marked(attribute)))
-        for identifier in ('combined-summary-heading', 'combined-assumptions-heading', 'combined-sources-heading',
+        complete, = tree.marked('data-design-complete-settings')
+        self.assertNotIn('open', complete['attrs'])
+        self.assertFalse(tree.supporting(complete))
+        self.assertIn(complete, tree.by_id('combined-summary-heading')['ancestors'])
+        for identifier in ('combined-assumptions-heading', 'combined-sources-heading',
                            'combined-outcomes-heading', 'combined-sampling-details-heading',
                            'combined-recovery-details-heading', 'combined-ivivc-details-heading'):
             self.assertTrue(tree.supporting(tree.by_id(identifier)))

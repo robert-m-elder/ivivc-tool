@@ -6,7 +6,7 @@
 {% macro calibration_data(datasets) -%}
 <p class="design-help">Keep existing calibration observations fixed, or compare new calibration studies. Expected trajectories and future measurement variability are specified separately below.</p>
 {% for side, title, identifier in [('in_vitro', 'In vitro', 'existing-in-vitro-file'), ('in_vivo', 'In vivo', 'existing-in-vivo-file')] %}
-<fieldset class="design-comparison-options" data-calibration-side="{{ side }}">
+<fieldset class="design-comparison-options design-input-box" data-input-environment="{{ side }}" data-calibration-side="{{ side }}">
     <legend>{{ title }} calibration data</legend>
     <div class="design-field" data-calibration-mode="{{ side }}">
         <label for="cal_{{ side }}_mode">Proposed {{ title|lower }} study</label>
@@ -16,8 +16,8 @@
         </select>
         {{ field_error('cal_' ~ side ~ '_mode') }}
     </div>
-    <div data-calibration-existing="{{ side }}">
-        {{ data_upload(datasets[identifier]) }}
+    <div class="design-input-box" data-input-purpose="retained" data-calibration-existing="{{ side }}">
+        {{ data_upload(datasets[identifier], environment=side, purpose='retained') }}
         <p class="design-help">These measured rows remain unchanged in every simulated experiment. Additional measurements at an existing time are separate observations; they do not replace earlier rows or divide historical SEM again.</p>
     </div>
 </fieldset>
@@ -27,8 +27,10 @@
 {% macro calibration_references(planning_models, datasets) -%}
 {% call preprocessing_inputs('cal_', 'cal-normalization-help') %}Apply the selected preprocessing to both environments. Each environment uses fixed constants from its selected source or existing data to transform calibration values and SD/SEM; constants are not estimated again for each simulated study. Target prediction data use their own constants once. Initial-value normalization uses the first retained source row. Logarithmic axis scaling is unavailable here.{% endcall %}
 {% for side, title, source_id, profile_id in [('in_vitro', 'In vitro', 'cal-in-vitro-source-file', 'calibration-in-vitro-sd-profile-file'), ('in_vivo', 'In vivo', 'cal-in-vivo-source-file', 'calibration-in-vivo-sd-profile-file')] %}
-<fieldset class="design-comparison-options" data-calibration-side="{{ side }}">
+<fieldset class="design-comparison-options design-input-box" data-input-environment="{{ side }}" data-calibration-side="{{ side }}">
     <legend>{{ title }} expected behavior</legend>
+    <fieldset class="design-input-box" data-input-purpose="source">
+        <legend>Source of expected behavior</legend>
     <div class="design-field">
         <label for="cal_{{ side }}_source">Source of expected {{ title|lower }} behavior</label>
         <select id="cal_{{ side }}_source" name="cal_{{ side }}_source" aria-describedby="cal-{{ side }}-source-help">
@@ -40,7 +42,7 @@
         {{ field_error('cal_' ~ side ~ '_source') }}
     </div>
     <div data-calibration-source-file="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
-        {{ data_upload(datasets[source_id]) }}
+        {{ data_upload(datasets[source_id], environment=side, purpose='source') }}
         <p class="design-help">This source describes expected behavior. Its observations are not added to the proposed calibration dataset.</p>
     </div>
     <div data-calibration-source-controls="{{ side }}">
@@ -56,7 +58,7 @@
             <p class="design-help">Enable only when extending the fitted source beyond its observed times is a reasonable planning assumption.</p>
             {{ field_error('cal_' ~ side ~ '_allow_extrapolation') }}
         </div>
-        <details>
+        <details class="design-input-box" data-input-purpose="sampling">
             <summary>Opportunities for generated {{ title|lower }} schedules</summary>
             <div class="design-field-grid design-three-fields">
                 {{ number_field('cal_' ~ side ~ '_first_time', 'First opportunity', 0, 0, 'any') }}
@@ -66,9 +68,10 @@
             <p class="design-help">These opportunities are used only when a candidate requests generated times. Use compatible elapsed-time units and origin for the source, calibration, and prediction data.</p>
         </details>
     </div>
+    </fieldset>
     <div data-calibration-future="{{ side }}">
         {{ future_variability('cal_' ~ side ~ '_', datasets[profile_id], side) }}
-        <div class="design-field" data-calibration-historical="{{ side }}" hidden>
+        <div class="design-field design-input-box" data-input-purpose="retained" data-calibration-historical="{{ side }}" hidden>
             <label for="cal_{{ side }}_historical_error">Precision for existing {{ title|lower }} observations</label>
             <select id="cal_{{ side }}_historical_error" name="cal_{{ side }}_historical_error">
                 <option value="supplied" selected>Use supplied historical SD/SEM</option>
@@ -83,6 +86,8 @@
 {%- endmacro %}
 
 {% macro calibration_assessment(cal_options, datasets, prefix='cal', hooks='calibration', target_dataset='cal-target-file') -%}
+<fieldset class="design-input-box" data-input-environment="paired" data-input-purpose="assessment">
+    <legend>IVIVC assessment</legend>
 <div class="design-field-grid">
     <div class="design-field">
         <label for="{{ prefix }}_approach">IVIVC approach</label>
@@ -118,7 +123,7 @@
 <div data-{{ hooks }}-pair-fields>
     <div class="design-field-grid">
         {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-        <div class="design-field">
+        <div class="design-field design-input-box" data-input-environment="{{ side }}" data-input-purpose="assessment">
             <label for="{{ prefix }}_ivivc_{{ side }}_model">{{ title }} calibration model</label>
             <select id="{{ prefix }}_ivivc_{{ side }}_model" name="{{ prefix }}_ivivc_{{ side }}_model" aria-describedby="{{ prefix }}-pair-help">
                 {% for approach in cal_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
@@ -153,19 +158,20 @@
     {{ field_error(prefix ~ '_assess_target') }}
 </div>
 <div data-{{ hooks }}-target hidden>
-    {{ data_upload(datasets[target_dataset]) }}
+    {{ data_upload(datasets[target_dataset], environment='in_vitro', purpose='assessment') }}
     <p class="design-help">This target stays fixed across calibration simulations. Its measurements and their errors are assumed independent of calibration measurements. Approach 2 supports target-input SD/SEM; leave target uncertainty unspecified for Approach 1.</p>
 </div>
 <p class="design-help">Error and coverage outputs require corresponding assumed true reference trajectories within their supported range. Precision and calculation-success outputs remain informative when a truth-based quantity is unavailable. These comparisons assess the supplied assumptions; they do not establish scientific validity or select an overall best IVIVC.</p>
+</fieldset>
 {%- endmacro %}
 
 {% macro calibration_candidates() -%}
-<fieldset id="calibration-candidates" class="design-comparison-options" tabindex="-1" data-calibration-candidates>
+<fieldset id="calibration-candidates" class="design-comparison-options design-input-box" data-input-environment="paired" data-input-purpose="sampling" tabindex="-1" data-calibration-candidates>
     <legend>Named candidate designs</legend>
     <p class="design-help">Specify times directly or generate them for curve recovery. Generated schedules use a local information heuristic, then their IVIVC effects are assessed; the search does not optimize IVIVC performance. Compare at most six candidates per request.</p>
     {{ field_error('calibration-candidates') }}
     {% for index in range(6) %}{% set prefix = 'cal_candidate_' ~ index ~ '_' %}
-    <fieldset class="design-comparison-options" data-calibration-candidate="{{ index }}" data-calibration-active="{{ 'true' if index == 0 else 'false' }}"{% if index != 0 %} hidden{% endif %}>
+    <fieldset class="design-comparison-options design-input-box" data-input-environment="paired" data-input-purpose="sampling" data-calibration-candidate="{{ index }}" data-calibration-active="{{ 'true' if index == 0 else 'false' }}"{% if index != 0 %} hidden{% endif %}>
         <legend>Candidate {{ index + 1 }}</legend>
         <div class="design-field">
             <label for="{{ prefix }}name">Candidate name</label>
@@ -174,7 +180,7 @@
         </div>
         <div class="design-field-grid">
             {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-            <fieldset class="design-course-options" data-calibration-candidate-side="{{ side }}">
+            <fieldset class="design-course-options design-input-box" data-input-environment="{{ side }}" data-input-purpose="sampling" data-calibration-candidate-side="{{ side }}">
                 <legend>Additional {{ title|lower }} measurements</legend>
                 <div class="design-field">
                     <label for="{{ prefix }}{{ side }}_kind">Time selection</label>

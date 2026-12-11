@@ -107,8 +107,10 @@
                 <section id="design-errors" class="design-error-summary" role="alert" tabindex="-1" hidden></section>
 
                 <div data-design-task="study"{% if settings.task != 'study' %} hidden{% endif %}>
-                    <section class="design-section" aria-labelledby="study-data-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="data" aria-labelledby="study-data-heading">
                         <h3 id="study-data-heading" tabindex="-1">1 · Data</h3>
+                        <fieldset class="design-input-box" data-input-environment="in_vivo" data-input-purpose="source">
+                            <legend>Source of expected in vivo behavior</legend>
                         <div class="design-field">
                             <label for="reference_source">Source of expected in vivo behavior</label>
                             <select id="reference_source" name="reference_source" aria-describedby="reference-source-help">
@@ -135,21 +137,22 @@
                         <div data-reference-source="measured"{% if settings.reference_source != 'measured' %} hidden{% endif %}>
                             <div data-measured-prior data-separate-prior-label="Separate prior in vivo data">
                             <p class="design-help" data-separate-prior-help hidden>Supply prior in vivo data from a source distinct from this study's completed observations. Upload the completed observations separately below.</p>
-                            {{ data_upload(datasets['reference-file']) }}
+                            {{ data_upload(datasets['reference-file'], environment='in_vivo', purpose='source') }}
                             </div>
                         </div>
                         <div data-reference-source="ivivc"{% if settings.reference_source != 'ivivc' %} hidden{% endif %}>
-                            {{ data_upload(datasets['ivivc-calibration-file']) }}
-                            {{ data_upload(datasets['prediction-file']) }}
+                            {{ data_upload(datasets['ivivc-calibration-file'], environment='paired', purpose='source') }}
+                            {{ data_upload(datasets['prediction-file'], environment='in_vitro', purpose='source') }}
                         </div>
                         <div data-reference-source="scaling"{% if settings.reference_source != 'scaling' %} hidden{% endif %}>
-                            {{ data_upload(datasets['scaling-source-file']) }}
-                            {{ data_upload(datasets['time-scale-file']) }}
+                            {{ data_upload(datasets['scaling-source-file'], environment='in_vitro', purpose='source') }}
+                            {{ data_upload(datasets['time-scale-file'], environment='paired', purpose='source') }}
                         </div>
+                        </fieldset>
                         <div data-completed-dataset hidden>
-                            {{ data_upload(datasets['completed-target-file']) }}
+                            {{ data_upload(datasets['completed-target-file'], environment='in_vivo', purpose='retained') }}
                         </div>
-                        <div data-adaptive-controls hidden>
+                        <div class="design-input-box" data-input-environment="in_vivo" data-input-purpose="retained" data-adaptive-controls hidden>
                             <p class="design-help" data-completed-scale-help>Completed values and SD/SEM must use the analyzed reference response scale.</p>
                             <div class="design-field">
                                 <label for="completed_error_mode">Precision for completed observations</label>
@@ -163,22 +166,22 @@
                         </div>
                     </section>
 
-                    <section class="design-section" aria-labelledby="study-reference-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="source" aria-labelledby="study-reference-heading">
                         <h3 id="study-reference-heading" tabindex="-1">2 · Reference and preprocessing</h3>
                         {{ reference_inputs(planning_models, reference_options) }}
                     </section>
-                    <section class="design-section" aria-labelledby="study-measurements-heading">
+                    <section class="design-section design-input-box" data-input-environment="in_vivo" data-input-purpose="measurement" aria-labelledby="study-measurements-heading">
                         <h3 id="study-measurements-heading" tabindex="-1">3 · Future measurements</h3>
                         {{ measurement_inputs(datasets) }}
                     </section>
-                    <section class="design-section" aria-labelledby="study-sampling-heading">
+                    <section class="design-section design-input-box" data-input-environment="in_vivo" data-input-purpose="sampling" aria-labelledby="study-sampling-heading">
                         <h3 id="study-sampling-heading" tabindex="-1">4 · Sampling choices</h3>
                         {{ sampling_inputs() }}
                     </section>
                 </div>
 
                 <div data-design-task="calibration"{% if settings.task != 'calibration' %} hidden{% endif %}>
-                    <section class="design-section" aria-labelledby="calibration-data-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="data" aria-labelledby="calibration-data-heading">
                         <h3 id="calibration-data-heading" tabindex="-1">1 · Calibration data and what changes</h3>
                         <div class="design-field">
                             <label for="varied_environment">Compare proposed sampling in</label>
@@ -192,40 +195,40 @@
                         </div>
                         {{ calibration_data(datasets) }}
                     </section>
-                    <section class="design-section" aria-labelledby="calibration-reference-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="source" aria-labelledby="calibration-reference-heading">
                         <h3 id="calibration-reference-heading" tabindex="-1">2 · Expected behavior and future measurements</h3>
                         {{ calibration_references(planning_models, datasets) }}
                     </section>
-                    <section class="design-section" aria-labelledby="calibration-assessment-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="assessment" aria-labelledby="calibration-assessment-heading">
                         <h3 id="calibration-assessment-heading" tabindex="-1">3 · IVIVC assessment</h3>
                         {{ calibration_assessment(cal_options, datasets) }}
                     </section>
-                    <section class="design-section" aria-labelledby="calibration-candidates-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="sampling" aria-labelledby="calibration-candidates-heading">
                         <h3 id="calibration-candidates-heading" tabindex="-1">4 · Candidate calibration designs</h3>
                         {{ calibration_candidates() }}
                     </section>
                 </div>
 
                 <div data-design-task="combined"{% if settings.task != 'combined' %} hidden{% endif %}>
-                    <section class="design-section" aria-labelledby="combined-assessment-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="assessment" aria-labelledby="combined-assessment-heading">
                         <h3 id="combined-assessment-heading" tabindex="-1">1 · Assessments</h3>
                         {{ combined_assessments(planning_models, cal_options, datasets) }}
                     </section>
-                    <section class="design-section" aria-labelledby="combined-data-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="data" aria-labelledby="combined-data-heading">
                         <h3 id="combined-data-heading" tabindex="-1">2 · Data and expected behavior</h3>
                         {{ combined_data(planning_models, datasets, reference_options) }}
                     </section>
-                    <section class="design-section" aria-labelledby="combined-measurements-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="measurement" aria-labelledby="combined-measurements-heading">
                         <h3 id="combined-measurements-heading" tabindex="-1">3 · Future measurements</h3>
                         {{ combined_measurements(datasets) }}
                     </section>
-                    <section class="design-section" aria-labelledby="combined-candidates-heading">
+                    <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="sampling" aria-labelledby="combined-candidates-heading">
                         <h3 id="combined-candidates-heading" tabindex="-1">4 · Candidate designs</h3>
                         {{ combined_candidates(combined_candidate_limit|default(100)) }}
                     </section>
                 </div>
 
-                <section class="design-section" aria-labelledby="design-calculation-heading">
+                <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="assessment" aria-labelledby="design-calculation-heading">
                     <h3 id="design-calculation-heading" tabindex="-1">5 · Calculation settings</h3>
                     {% include 'design/_endpoint_inputs.html' %}
                     <details id="calculation-advanced" class="design-advanced design-sampling-options">

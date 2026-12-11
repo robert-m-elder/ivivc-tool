@@ -1,0 +1,11 @@
+<h3 id="{{ context_prefix }}-context-heading" tabindex="-1">Inputs and interpretation</h3>
+<div data-design-result-context>
+{% for paragraph in result_context.narrative %}<p>{{ paragraph }}</p>{% endfor %}
+{% if result_context.choices %}
+<dl class="design-result-context-choices">
+    {% for label, value in result_context.choices %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}
+</dl>
+{% endif %}
+{% for paragraph in result_context.interpretation %}<p class="design-help">{{ paragraph }}</p>{% endfor %}
+{% if result_context.calculation %}<p class="design-help">{{ result_context.calculation }}</p>{% endif %}
+</div>

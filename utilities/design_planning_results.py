@@ -16,6 +16,7 @@ from .design_performance_inspection import build_performance_inspection
 from .design_recovery_inspection import build_recovery_inspection
 from .design_schedule_inspection import build_schedule_inspection
 from .design_result_details import build_result_details
+from .design_result_context import build_result_context
 
 
 def _number(value):
@@ -590,8 +591,10 @@ def present_planning_result(result, *, source_filename=None, source_summary=None
                               'weight': _number(weight),
                               'updated_weight': _number(scale_current[index]) if scale_current is not None else None,
                               'source': identifiers[index] if identifiers is not None else '—'})
+    result_details = build_result_details(result, 'study')
     return {
-        **build_result_details(result, 'study'),
+        **result_details,
+        'result_context': build_result_context(result, 'study', result_details['model_descriptions']),
         'source_filename': source_filename, 'source_summary': source_summary or {},
         'source_summaries': source_summaries or [], 'source_kind': source_kind,
         'source_label': source_label, 'source_plots': source_plots,

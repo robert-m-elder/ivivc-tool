@@ -29,14 +29,14 @@
 {%- endmacro %}
 
 {% macro timing_inputs(prefix='timing_', identifier='timing-requirements', task='study', environment='') -%}
-<details id="{{ identifier }}" class="design-advanced design-sampling-options" tabindex="-1" data-timing-editor data-timing-prefix="{{ prefix }}" data-timing-task="{{ task }}"{% if environment %} data-timing-side="{{ environment }}"{% endif %}>
+<details id="{{ identifier }}" class="design-advanced design-sampling-options design-input-box" data-input-environment="{{ environment if environment else 'in_vivo' }}" data-input-purpose="sampling" tabindex="-1" data-timing-editor data-timing-prefix="{{ prefix }}" data-timing-task="{{ task }}"{% if environment %} data-timing-side="{{ environment }}"{% endif %}>
     <summary>Timing requirements <span class="design-option-summary" data-timing-summary{% if task == 'study' %} data-sampling-summary="timing"{% endif %}>0 requirements</span></summary>
     <div class="design-sampling-content">
     <p class="design-help">Optionally require sampling within a window, or choose the latest feasible time before a deadline. Add multiple requirements when needed. Windows include their upper bound and exclude their lower bound and baseline measurements.</p>
     <p class="design-help">Milestones use the reference response at the milestone baseline{% if task == 'study' %}, set under Advanced time inclusion/exclusion options{% else %} for this environment{% endif %} (default 0). A degraded fraction of 0.5 means T50; 0.9 means T90. A reference quantile of 0.25 means the 25th percentile. Fractions and quantiles must be strictly between 0 and 1. When retaining observations, these requirements currently apply to future-only sampling, rather than gap filling.</p>
     {{ error(identifier) }}
     {% for index in range(8) %}{% set row_prefix = prefix ~ index ~ '_' %}
-    <fieldset class="design-comparison-options" data-timing-row="{{ index }}" data-timing-active="false" hidden>
+    <fieldset class="design-comparison-options design-input-box" data-input-purpose="sampling" data-timing-row="{{ index }}" data-timing-active="false" hidden>
         <legend>Timing requirement {{ index + 1 }}</legend>
         <div class="design-field-grid">
             <div class="design-field">

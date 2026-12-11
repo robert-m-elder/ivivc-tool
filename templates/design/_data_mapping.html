@@ -35,7 +35,7 @@
     {% if dataset.kind in ('course', 'pair') %}
     {% for series in dataset.series %}
     {% set prefix = dataset_prefix ~ series.key ~ '__' %}
-    <fieldset class="design-course-options" data-course-options="{{ prefix }}">
+    <fieldset class="design-course-options design-input-box" data-input-purpose="data"{% if series.key in ('in_vitro', 'in_vivo') %} data-input-environment="{{ series.key }}"{% endif %} data-course-options="{{ prefix }}">
         <legend>{{ series.label }}</legend>
         <div class="design-field-grid design-import-course-grid">
             {{ column_select(prefix ~ 'time_column', 'Time column', columns[series.time_default] if series.time_default < columns|length else '') }}
@@ -46,7 +46,7 @@
             {{ error_for(prefix ~ 'response_units') }}
         </div>
         </div>
-        <fieldset class="design-uncertainty-options">
+        <fieldset class="design-uncertainty-options design-input-box" data-input-purpose="measurement">
         <legend>Measurement uncertainty</legend>
         <div class="design-field-grid design-import-precision-grid design-uncertainty-grid">
         <div class="design-field">

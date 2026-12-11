@@ -11,6 +11,19 @@
     --design-soft: var(--app-surface-muted);
     --design-control-height: 2.8rem;
     --design-error: var(--app-error);
+    /* Input semantics are separate from status colors and plot palettes. */
+    --design-input-vitro-surface: #f0f5fc;
+    --design-input-vitro-border: #496f99;
+    --design-input-vivo-surface: #f0f7f3;
+    --design-input-vivo-border: #47755f;
+    --design-input-paired-surface: #f5f4f7;
+    --design-input-paired-border: #7b7189;
+    --design-input-source-surface: #f6f2fa;
+    --design-input-source-border: #83718f;
+    --design-input-measurement-surface: #f8f4f1;
+    --design-input-measurement-border: #8b7a6d;
+    --design-input-neutral-surface: #f5f6f8;
+    --design-input-neutral-border: #7d8998;
     margin: 0;
     background: var(--design-background);
     color: var(--design-text);
@@ -270,10 +283,71 @@
 }
 
 .design-page .design-field { min-width: 0; margin-bottom: 1rem; }
+/* Environment frames enclose an input role; nested purpose frames identify
+   recurring work such as reference construction or measurement variability.
+   Reset each box's variables so a nested environment can override its parent. */
+.design-page #design-inputs .design-input-box {
+    --design-box-surface: var(--design-panel);
+    --design-box-border: var(--design-border);
+    min-width: 0;
+    margin: .8rem 0;
+    padding: .8rem;
+    border: 1px solid var(--design-box-border);
+    border-radius: var(--app-radius-small);
+    background: var(--design-box-surface);
+}
+.design-page #design-inputs .design-input-box[data-input-purpose="source"] {
+    --design-box-surface: var(--design-input-source-surface);
+    --design-box-border: var(--design-input-source-border);
+}
+.design-page #design-inputs .design-input-box[data-input-purpose="measurement"] {
+    --design-box-surface: var(--design-input-measurement-surface);
+    --design-box-border: var(--design-input-measurement-border);
+}
+.design-page #design-inputs .design-input-box:is([data-input-purpose="preprocessing"],
+        [data-input-purpose="sampling"], [data-input-purpose="assessment"]) {
+    --design-box-surface: var(--design-input-neutral-surface);
+    --design-box-border: var(--design-input-neutral-border);
+}
+.design-page #design-inputs .design-input-box[data-input-environment="in_vitro"] {
+    --design-box-surface: var(--design-input-vitro-surface);
+    --design-box-border: var(--design-input-vitro-border);
+    border-inline-start-width: 4px;
+}
+.design-page #design-inputs .design-input-box[data-input-environment="in_vivo"] {
+    --design-box-surface: var(--design-input-vivo-surface);
+    --design-box-border: var(--design-input-vivo-border);
+    border-inline-start-width: 4px;
+}
+.design-page #design-inputs .design-input-box[data-input-environment="paired"] {
+    --design-box-surface: var(--design-input-paired-surface);
+    --design-box-border: var(--design-input-paired-border);
+    border-inline-start-width: 4px;
+}
+.design-page #design-inputs .design-input-box > legend { padding-inline: .3rem; font-weight: 600; }
+.design-page #design-inputs .design-input-box > h4 { margin: 0 0 .65rem; }
+.design-page #design-inputs details.design-input-box > summary { font-weight: 600; cursor: pointer; }
+@media (max-width: 40rem) {
+    .design-page #design-inputs .design-input-box { padding: .65rem; }
+}
 .design-page .design-model-equations td { vertical-align: middle; }
 .design-page .design-model-equations code { white-space: normal; overflow-wrap: anywhere; }
 .design-page [data-design-model-equation] { display: block; overflow-x: auto; }
 .design-page [data-design-model-equation][hidden] { display: none; }
+.design-page .design-result-context-choices {
+    display: grid;
+    grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr);
+    gap: .35rem 1rem;
+    margin: .8rem 0;
+}
+.design-page .design-result-context-choices dt { font-weight: 600; }
+.design-page .design-result-context-choices dd { margin: 0; overflow-wrap: anywhere; }
+.design-page [data-design-complete-settings] > summary { cursor: pointer; font-weight: 600; }
+.design-page [data-design-complete-settings][open] > summary { margin-bottom: .8rem; }
+@media (max-width: 40rem) {
+    .design-page .design-result-context-choices { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+    .design-page .design-result-context-choices dd { margin-bottom: .5rem; }
+}
 .design-page .design-field:last-child { margin-bottom: 0; }
 .design-page .design-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .design-page label { display: block; margin-bottom: .3rem; font-weight: 600; overflow-wrap: anywhere; }

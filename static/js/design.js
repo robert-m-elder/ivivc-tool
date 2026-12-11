@@ -82,21 +82,22 @@
         const comparisonPrefixes = {study: 'planning', calibration: 'calibration', combined: 'combined'};
         const comparisonSections = {
             study: [
-                ['settings', 'Inputs'], ['result', 'Interpretation'], ['reference-result', 'Reference'],
+                ['context', 'Summary'], ['settings', 'Settings used'], ['result', 'Interpretation details'], ['reference-result', 'Reference'],
                 ['performance', 'Performance'], ['schedule-inspection', 'Schedules'],
                 ['recovery', 'Recovery'], ['endpoint', 'Endpoints'],
             ],
             calibration: [
-                ['settings', 'Inputs'], ['result', 'Interpretation'], ['source', 'Expected behavior'],
+                ['context', 'Summary'], ['settings', 'Settings used'], ['result', 'Interpretation details'], ['source', 'Expected behavior'],
                 ['design-results', 'Designs'], ['recovery', 'Recovery'], ['relationship', 'IVIVC'],
                 ['prediction', 'Targets'], ['failures', 'Details'],
             ],
             combined: [
+                ['context', 'Summary'], ['summary', 'Settings used'],
                 ['comparison', 'Comparison'], ['schedules', 'Schedules'], ['recovery', 'Recovery'], ['ivivc', 'IVIVC'],
-                ['supporting', 'Supporting information'], ['summary', 'Inputs used'],
+                ['supporting', 'Supporting information'],
                 ['sources', 'Sources'], ['outcomes', 'All outcomes'],
                 ['sampling-details', 'Sampling details'], ['recovery-details', 'Recovery details'],
-                ['ivivc-details', 'IVIVC details'], ['assumptions', 'Interpretation'],
+                ['ivivc-details', 'IVIVC details'], ['assumptions', 'Interpretation details'],
             ],
         };
         if (sectionLinks) Object.entries(comparisonSections).forEach(([kind, sections]) => {

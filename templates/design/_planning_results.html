@@ -1,8 +1,11 @@
 {% from 'design/_charts.html' import chart, interactive_chart %}
 <div data-planning-result>
     <script type="application/json" data-planning-inspection>{{ inspection | tojson }}</script>
-    <section class="design-section" aria-labelledby="planning-settings-heading">
-        <h3 id="planning-settings-heading">Inputs used for this calculation</h3>
+    <section class="design-section" aria-labelledby="planning-context-heading">
+        {% set context_prefix = 'planning' %}
+        {% include 'design/_result_context.html' %}
+        <details data-design-complete-settings>
+            <summary id="planning-settings-heading">Complete settings used</summary>
         {% for imported in source_summaries %}
         {% set summary = imported.get('summary', imported) %}
         <h4>{{ imported.get('label', 'Source input') }}</h4>
@@ -28,18 +31,19 @@
             <tbody>{% for label, value in settings_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
         </table></div>
         {% include 'design/_result_details.html' %}
-    </section>
-
-    <section class="design-section" aria-labelledby="planning-result-heading">
-        <h3 id="planning-result-heading">Interpretation and cautions</h3>
-        <p class="design-help">Suggested schedules use a local information criterion for the chosen fitted curve, followed by coordinate exchange. This search does not establish a globally optimal schedule. Simulated recovery depends on the reference, model, and future measurement assumptions.</p>
+        </details>
         {% if warnings %}<aside class="design-notice" aria-labelledby="planning-cautions-heading">
             <h4 id="planning-cautions-heading">Cautions</h4>
             <ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
         </aside>{% endif %}
+        {% include 'design/_timing_summary.html' %}
+        <details data-design-interpretation-details>
+            <summary>Interpretation details</summary>
+            <h4 id="planning-result-heading" tabindex="-1">Interpretation and cautions</h4>
+        <p class="design-help">Suggested schedules use a local information criterion for the chosen fitted curve, followed by coordinate exchange. This search does not establish a globally optimal schedule. Simulated recovery depends on the reference, model, and future measurement assumptions.</p>
         {% if ranks %}<p class="design-help">Local information rank for suggested schedules: {% for rank in ranks %}{{ rank.number_of_times }} times: {{ rank.rank }}/{{ rank.parameters }} parameters{% if not loop.last %}; {% endif %}{% endfor %}. Full rank alone does not establish adequate precision or scientific plausibility.</p>{% endif %}
         <p class="design-help">Historical observation uncertainty is used only where supported by the selected source analysis. Future individual SD/CV and replicate counts determine new measurement simulation and refitting, separately from the reference uncertainty. Response normalization constants are treated as fixed.</p>
-        {% include 'design/_timing_summary.html' %}
+        </details>
     </section>
 
     {% if adaptive %}

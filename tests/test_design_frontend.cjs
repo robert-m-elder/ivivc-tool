@@ -1944,6 +1944,7 @@ test('section navigation follows the active task and focuses headings without ca
 test('comparison navigation follows retained results, omits missing outputs, and supports the section picker', async () => {
     const page = fixture({planning: true, calibration: true});
     await page.successfulCalculation([
+        '<h3 id="planning-context-heading">Inputs and interpretation</h3>',
         '<h3 id="planning-settings-heading">Inputs</h3>',
         '<h3 id="planning-result-heading">Interpretation</h3>',
         '<h3 id="planning-performance-heading">Performance</h3>',
@@ -1951,7 +1952,7 @@ test('comparison navigation follows retained results, omits missing outputs, and
     ].join(''));
     const visible = () => page.sectionLinks.querySelectorAll('[data-design-section]').filter(button => !button.hidden);
     assert.deepEqual(visible().map(button => button.dataset.designSection), [
-        'planning-settings-heading', 'planning-result-heading', 'planning-performance-heading', 'planning-recovery-heading',
+        'planning-context-heading', 'planning-settings-heading', 'planning-result-heading', 'planning-performance-heading', 'planning-recovery-heading',
     ]);
     const requests = page.requests.length;
     await page.emit(visible().find(button => button.dataset.designSection === 'planning-performance-heading'), 'click');
@@ -2553,7 +2554,7 @@ test("combined comparison navigation follows retained results and edits never tr
     await page.successfulCalculation(html);
     const visible = () => page.sectionLinks.querySelectorAll("button").filter(button => !button.hidden);
     assert.deepEqual(visible().map(button => button.dataset.designSection),
-        ["combined-schedules-heading", "combined-recovery-heading", "combined-summary-heading"]);
+        ["combined-summary-heading", "combined-schedules-heading", "combined-recovery-heading"]);
     assert(!visible().some(button => button.dataset.designSection === "combined-ivivc-heading"));
     page.task.value = "study";
     await page.emit(page.task, "change");
@@ -3575,4 +3576,39 @@ test('optional equation startup cannot delay successful results or leave rejecte
     assert.equal(page.summary.hidden, true);
     assert.equal(page.content.innerHTML, '<section>Calculated model definitions and numerical results</section>');
     assert.equal(page.requests.length, 1);
+});
+
+test('every task can navigate from its concise summary into closed complete settings and interpretation', async () => {
+    for (const task of ['study', 'calibration', 'combined']) {
+        const page = fixture({planning: true, calibration: true, combined: true});
+        page.task.value = task; await page.emit(page.task, 'change');
+        await page.successfulCalculation();
+        page.content.replaceChildren();
+        const append = (parent, tag, id) => {
+            const node = page.document.createElement(tag);
+            if (id) node.setAttribute('id', id);
+            parent.append(node); return node;
+        };
+        const prefix = task === 'study' ? 'planning' : task;
+        const heading = append(page.content, 'h3', prefix + '-context-heading');
+        const settings = append(page.content, 'details');
+        const settingsHeading = append(settings, 'summary', task === 'combined' ? 'combined-summary-heading' : prefix + '-settings-heading');
+        const interpretation = append(page.content, 'details');
+        const interpretationHeading = append(interpretation, 'h4', task === 'combined' ? 'combined-assumptions-heading' : prefix + '-result-heading');
+        await page.emit(page.resultsButton, 'click');
+        const visible = page.sectionLinks.querySelectorAll('button').filter(button => !button.hidden);
+        assert.ok(visible.some(button => button.dataset.designSection === heading.id));
+        assert.ok(visible.some(button => button.dataset.designSection === settingsHeading.id));
+        const count = page.requests.length;
+        page.sectionSelect.value = settingsHeading.id; await page.emit(page.sectionSelect, 'change');
+        assert.equal(settings.open, true);
+        assert.equal(interpretation.open, false);
+        assert.equal(page.document.activeElement, settingsHeading);
+        settings.open = false;
+        page.sectionSelect.value = interpretationHeading.id; await page.emit(page.sectionSelect, 'change');
+        assert.equal(interpretation.open, true);
+        assert.equal(settings.open, false);
+        assert.equal(page.document.activeElement, interpretationHeading);
+        assert.equal(page.requests.length, count);
+    }
 });

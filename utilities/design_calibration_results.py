@@ -10,6 +10,7 @@ from .design_calibration_recovery import build_calibration_recovery
 from .design_calibration_outputs import build_calibration_outputs
 from .design_plotly import make_figure
 from .design_result_details import build_result_details
+from .design_result_context import build_result_context
 
 
 SIDES = ('in_vitro', 'in_vivo')
@@ -333,8 +334,10 @@ def present_calibration_result(result, *, source_summaries=None, profile_summari
         setting_rows.append(('Fixed target response transformation',
                              'Analyzed response = ' + _number(target_transform['slope']) +
                              ' × supplied response + ' + _number(target_transform['intercept'])))
+    result_details = build_result_details(result, 'calibration')
     return {
-        **build_result_details(result, 'calibration'),
+        **result_details,
+        'result_context': build_result_context(result, 'calibration', result_details['model_descriptions']),
         'calibration_inspection': inspection,
         'rows': rows, 'output_sections': output_sections, 'source_previews': _source_previews(result),
         'existing_rows': _existing_rows(result.analyzed_existing), 'generation_outcomes': generation,

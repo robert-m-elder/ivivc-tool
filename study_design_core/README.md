@@ -714,9 +714,11 @@ measurement count and one metric without summing environment costs or combining
 outcomes into a score. These presentation choices reuse the stored results;
 they do not refit, resimulate, or change the numerical summaries.
 
-The Combined result view puts the compact comparison and selected schedules
-and recovery/IVIVC plots first. Full inputs, sources, all-candidate tables, and
-selected numerical diagnostics are in the collapsed supporting area below.
+The three result views start with concise context and interpretation, followed
+by expandable complete settings. Combined then shows the compact comparison and
+selected schedule/recovery/IVIVC plots. Sources, technical interpretation,
+all-candidate tables, and selected numerical diagnostics remain in the collapsed
+supporting area below.
 Warnings and incomplete counts remain beside the principal views. Moving or
 expanding these sections does not change candidates, selection identity,
 metric denominators, numerical results, or simulation work.

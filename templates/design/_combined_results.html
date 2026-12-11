@@ -14,10 +14,13 @@
 
 <div data-combined-result>
     <section class="design-section" aria-labelledby="combined-context-heading">
-        <h3 id="combined-context-heading" tabindex="-1">Comparison context</h3>
-        <p>{{ comparison_overview.candidates|length }} designs requested; {{ comparison_overview.candidates|selectattr('simulated')|list|length }} assessed.{% if comparison_overview.studies_per_candidate is not none %} {{ comparison_overview.studies_per_candidate }} simulated studies per assessed design.{% endif %} Outcomes are separate assessments under the supplied assumptions, with no overall ranking. Historical observations stay fixed.</p>
-        {% if not has_comparison %}<p>No complete candidate schedule was available for simulation. Generation outcomes and known sampling times remain available for inspection.</p>{% endif %}
-        {% if warnings %}<details class="design-notice" open><summary>Calculation notes</summary><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></details>{% endif %}
+        {% set context_prefix = 'combined' %}
+        {% include 'design/_result_context.html' %}
+        <details data-design-complete-settings>
+            <summary id="combined-summary-heading">Complete settings used</summary>
+            {% include 'design/_combined_inputs_used.html' %}
+        </details>
+        {% if warnings %}<aside class="design-notice" aria-labelledby="combined-cautions-heading"><h4 id="combined-cautions-heading">Calculation notes</h4><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></aside>{% endif %}
     </section>
 
     {% include 'design/_combined_comparison.html' %}
@@ -70,9 +73,8 @@
 
     <details class="design-section" data-combined-supporting>
         <summary id="combined-supporting-heading">Supporting information and calculation details</summary>
-        <p class="design-help">Inputs, sources, and All outcomes retain the full comparison. Selected sampling, recovery, and IVIVC details follow the inspection checkboxes above.</p>
+        <p class="design-help">Complete settings are available above. Sources and All outcomes retain the full comparison. Selected sampling, recovery, and IVIVC details follow the inspection checkboxes above.</p>
         <p class="design-help" data-combined-inspection-empty hidden>Choose designs in Screen candidates to inspect their numerical values and diagnostics.</p>
-        {% include 'design/_combined_inputs_used.html' %}
         {% include 'design/_combined_interpretation.html' %}
         {% include 'design/_combined_sources.html' %}
         {% include 'design/_combined_all_outcomes.html' %}

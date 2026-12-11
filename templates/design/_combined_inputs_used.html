@@ -1,10 +1,6 @@
-    <section class="design-section" aria-labelledby="combined-summary-heading">
-        <h3 id="combined-summary-heading" tabindex="-1">Inputs used for this comparison</h3>
         <div class="design-preview-table"><table class="design-settings-table">
             <caption>Submitted assumptions and numerical settings</caption>
             <tbody>{% for label, value in settings_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
         </table></div>
         {% include 'design/_result_details.html' %}
         {% include 'design/_combined_candidate_specifications.html' %}
-
-    </section>

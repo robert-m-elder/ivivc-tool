@@ -17,7 +17,7 @@
 {%- endmacro %}
 
 {% macro reference_source_controls(planning_models, reference_options, prefix='', hooks='reference', ivivc_hooks='ivivc', analysis_model_label='study analysis model') -%}
-    <div data-{{ hooks }}-options="ivivc" hidden>
+    <div class="design-input-box" data-input-environment="paired" data-input-purpose="source" data-{{ hooks }}-options="ivivc" hidden>
         <h4>IVIVC reference</h4>
         <div class="design-field-grid">
             <div class="design-field">
@@ -58,7 +58,7 @@
         <div data-{{ ivivc_hooks }}-pair-fields>
             <div class="design-field-grid">
                 {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-                <div class="design-field">
+                <div class="design-field design-input-box" data-input-environment="{{ side }}" data-input-purpose="source">
                     <label for="{{ prefix }}ivivc_{{ side }}_model">{{ title }} calibration model</label>
                     <select id="{{ prefix }}ivivc_{{ side }}_model" name="{{ prefix }}ivivc_{{ side }}_model" aria-describedby="{{ prefix }}ivivc-pair-help">
                         {% for approach in reference_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
@@ -71,7 +71,7 @@
         </div>
         <p class="design-help">Approach 2 assumes the target in vitro measurements are independent of the calibration measurements. Approach 1 retains its mapping-fit uncertainty scope. Approach 3 supplies a deterministic reference and does not estimate fitted parameter uncertainty. Future in vivo variability is specified separately below. Use compatible time units and response definitions across datasets.</p>
     </div>
-    <div data-{{ hooks }}-options="scaling" hidden>
+    <div class="design-input-box" data-input-environment="in_vitro" data-input-purpose="source" data-{{ hooks }}-options="scaling" hidden>
         <h4>Empirical time scaling</h4>
         <div class="design-field">
             <label for="{{ prefix }}scaling_model">In vitro source model</label>
@@ -92,7 +92,7 @@
 
 {% macro reference_inputs(planning_models, reference_options) -%}
 <div data-planning-controls>
-    <div class="design-field">
+    <div class="design-field design-input-box" data-input-environment="in_vivo" data-input-purpose="assessment">
         <label for="model_name">Study analysis model</label>
         <select id="model_name" name="model_name" aria-describedby="model-name-help">
             {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
@@ -113,7 +113,7 @@
 {%- endmacro %}
 
 {% macro sampling_inputs() -%}
-<div data-planning-controls>
+<div class="design-input-box" data-input-environment="in_vivo" data-input-purpose="sampling" data-planning-controls>
     <h4>Feasible sampling opportunities</h4>
     <div class="design-field-grid" data-adaptive-controls hidden>
         <div class="design-field">
@@ -139,7 +139,7 @@
         {{ number_field('max_times', 'Most distinct study times', 6, 1, '1', 'Compare every study size from the fewest through the most.') }}
     </div>
     <p class="design-help">Suggested times are selected for expected curve recovery using a local I-optimal heuristic. They are candidates for assessment rather than a guarantee of a globally optimal schedule.</p>
-    <details id="sampling-alternatives" class="design-advanced design-sampling-options">
+    <details id="sampling-alternatives" class="design-advanced design-sampling-options design-input-box" data-input-purpose="sampling">
         <summary>Alternative comparison schedules <span class="design-option-summary" data-sampling-summary="alternatives">Evenly spaced: on · Manual schedules: 0</span></summary>
         <div class="design-sampling-content">
         <div class="design-field">
@@ -155,7 +155,7 @@
         </div>
     </details>
     {{ timing_inputs() }}
-    <details id="sampling-time-options" class="design-advanced design-sampling-options">
+    <details id="sampling-time-options" class="design-advanced design-sampling-options design-input-box" data-input-purpose="sampling">
         <summary>Advanced time inclusion/exclusion options <span class="design-option-summary" data-sampling-summary="advanced">Fixed times: 0 · Milestone baseline: 0 · Excluded times: none</span></summary>
         <div class="design-sampling-content">
             <div class="design-field">

@@ -1,4 +1,6 @@
 {% macro preprocessing_inputs(prefix='', help_id='normalization-help') -%}
+<fieldset class="design-input-box" data-input-environment="paired" data-input-purpose="preprocessing">
+    <legend>Response preprocessing</legend>
 <div class="design-field-grid design-preprocessing-grid">
     <div class="design-field">
         <label for="{{ prefix }}normalization">Response normalization</label>
@@ -15,4 +17,5 @@
     </div>
 </div>
 <p id="{{ help_id }}" class="design-help">{{ caller() }}</p>
+</fieldset>
 {%- endmacro %}
