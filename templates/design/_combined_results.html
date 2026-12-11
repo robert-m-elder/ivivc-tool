@@ -1,4 +1,5 @@
 {% from 'design/_charts.html' import interactive_chart %}
+{% from 'design/_ivivc_reference.html' import central_relation_values %}
 {% macro failures(record) %}
 {% if record.stages %}
 <p class="design-help">{% for stage in record.stages %}{{ stage.stage }}: {{ stage.count }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>
@@ -57,9 +58,13 @@
         <p class="design-help" data-combined-inspection-empty hidden>Choose a design to inspect its IVIVC outcomes.</p>
         {% if not has_comparison %}<p>No candidate was simulated.</p>{% endif %}
         {{ availability_notices(ivivc_fit_rows) }}
-        {% if output_sections %}<p class="design-help">Pointwise median estimates across available simulated studies; availability can differ by coordinate. Fitted intervals are summarized separately in the numerical details.</p>{% endif %}
+        {% if output_sections %}<p class="design-help">Lines show pointwise medians and shading shows the central 95% range across available simulated-study estimates. Isolated or scalar values use markers and range bars. A range needs at least two usable estimates at that coordinate. These ranges describe study-to-study variation, separately from fitted intervals, and are not simultaneous bands. Click a design's legend entry to hide or show its median and range together.</p>{% endif %}
         {% for output in output_sections %}
         <h4>{{ output.title }}</h4>
+        {% if output.key == 'relationship' %}
+        <p class="design-help">The dashed central generating relation, where available, comes from the central generating trajectories. It is a generating assumption, separate from the median of simulated truths or recovered estimates.</p>
+        {{ central_relation_values(output.central_reference, output.x_label, output.y_label, output.identifier) }}
+        {% endif %}
         <div data-combined-inspection-chart="{{ output.identifier }}">
             {{ interactive_chart(output.figure, output.plot, output.title, output.x_label, output.y_label, output.identifier) }}
             <p class="design-help" data-combined-inspection-chart-status role="status" aria-live="polite"></p>

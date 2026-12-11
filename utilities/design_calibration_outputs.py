@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from .design_recovery_inspection import _pointwise_summary, _values
+from .design_ivivc_reference import central_generating_relation
 
 
 def _labels(quantity, output, method):
@@ -166,6 +167,9 @@ def build_calibration_outputs(result):
                 'connect_points': _ordered(coordinate), 'available': True, 'help': message,
             }}, 'candidates': [],
         }
+        if output == 'relationship':
+            metadata['views']['native']['central_reference'] = central_generating_relation(
+                getattr(result, 'references', {}), method, coordinate)
         simulated_items = list(result.comparison.results.items())
         retained = [_retained(item, output, quantity, coordinate) for _, item in simulated_items]
         response_axis, fixed, safe_response = 'y', None, False

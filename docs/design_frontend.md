@@ -1190,9 +1190,29 @@ scatter. It is distinct from variation across simulated studies.
 Optional IVIVC relationship and target sections retain the calibration assessor's
 point availability, interval availability, truth, error, and coverage conventions.
 Their plots show pointwise medians across available estimates; counts can differ
-by coordinate. Failed calculations remain in the requested-study denominators.
+by coordinate. Shading shows the pointwise 2.5th–97.5th percentiles from the same
+available estimates, with range bars for scalar or isolated coordinates. One
+usable estimate supplies a median only; two are required for a range. Candidate
+medians and ranges share selection colors and one legend group. These ranges
+describe variation across simulated studies, separately from each fit's
+intervals or simultaneous whole-curve coverage. Failed calculations remain in
+the requested-study denominators. The numerical details retain the plotted
+median, range, and usable-estimate count for both IVIVC approaches.
 An unavailable assessment does not discard a usable result in another assessment
 or environment. Missing truth remains unavailable rather than zero error.
+
+The relationship plot also shows a dashed **Central generating relation** when
+the selected references support it. It uses their explicit central trajectories
+on the analyzed response scales, independently of candidate selection. It is
+not the median of sampled truths or fitted estimates. Response ratios evaluate
+the two central curves at the same in vitro time. Time mapping matches the
+central in vitro response to its unique supported in vivo time; inverse-response
+mapping uses the central in vivo curve alone. Missing references, unsupported
+coordinates, zero ratio denominators, and ambiguous inversions remain unavailable.
+Finite reference grids do not define the zero-to-infinity integrals for a central
+time-constant ratio; that view explains why no central relation is shown. No
+source or IVIVC is refitted to construct the overlay. Central values and reasons
+for unavailable values remain in native HTML beside the plot.
 
 The source section records uploaded-file provenance, retained observations,
 generating fits, and fixed response transformations. Calculation details retain
@@ -1375,8 +1395,13 @@ again. Their leading curves show pointwise median estimates and empirical
 estimate needs one value; a range needs two. Per-design usable counts retain
 the number of requested experiments as their denominator, and missing values
 remain gaps. Gray assumed-truth guides are shown only where retained truth
-exists, with availability counts, and describe generating assumptions rather
-than external validation.
+exists in target-prediction and study-1 views, with availability counts, and
+describe generating assumptions rather than external validation. The
+relationship summary instead uses the dashed **Central generating relation**
+described above. It is evaluated from the central references, not from the
+median of sampled truth values. Clearing the selection leaves that generating
+context while removing candidate estimates and ranges. Its numerical values
+and an explicit explanation when unavailable are rendered without JavaScript.
 
 Relationships keep the selected method's native quantity and coordinate:
 response ratio versus in vitro time, in vivo versus in vitro time, time versus
@@ -1400,6 +1425,10 @@ selection and view changes and open when plotting is unavailable. The former
 interval-width-only plots are replaced by these direct output views. Width,
 RMSE, coverage, availability, and detailed statuses for all designs remain in
 the collapsed **Precision, error, and availability for all designs** section.
+Those server-rendered pointwise tables also retain the plotted median, central
+95% range, and usable-estimate count for both approaches, including when plotting
+or scripting is unavailable. These ranges use point estimates across studies;
+they do not pool the lower and upper fitted bounds from individual studies.
 Results retain explicit proposed times/counts, fixed-data and source provenance,
 normalization constants, generating-model assumptions, and whether schedules
 were specified or generated. The comparison reports fit success, point and

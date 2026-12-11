@@ -1,6 +1,7 @@
 """Present independent combined outcomes without refitting or resimulating."""
 
 from collections import Counter
+from html import escape
 
 import numpy as np
 
@@ -13,6 +14,7 @@ from .design_calibration_results import (
 from .design_candidate_results import _times_text
 from .design_combined_comparison import build_combined_comparison
 from .design_combined_timeline import build_combined_timelines
+from .design_ivivc_reference import central_generating_relation
 from .design_planning_results import _number, _plot, _timing_flag, _timing_presentation
 from .design_plotly import make_figure
 from .design_recovery_inspection import _pointwise_summary
@@ -47,16 +49,6 @@ def _availability_notices(counts, total, denominator):
     """Keep exceptions beside plots; full denominators stay in appendix tables."""
     return [f'{label}: {count} / {total} {denominator}'
             for label, count in counts if count < total]
-
-
-def _median_by_point(values):
-    values = np.asarray(values, dtype=float)
-    available = np.isfinite(values)
-    result = np.full(values.shape[1], np.nan)
-    columns = available.any(axis=0)
-    if columns.any():
-        result[columns] = np.nanmedian(np.where(available, values, np.nan)[:, columns], axis=0)
-    return result
 
 
 def _chart(series, title, x_label, y_label, identifier):
@@ -167,6 +159,54 @@ def _recovery_sections(result):
     return sections
 
 
+def _ivivc_ranges(coordinate, summary, name, candidate_id, color, total, connected, x_label):
+    """Draw empirical ranges without joining gaps or isolated coordinates."""
+    usable = [np.isfinite(x) and lower is not None and upper is not None
+              for x, lower, upper in zip(coordinate, summary['lower'], summary['upper'])]
+    segments, segment = [], []
+    for position, available in enumerate(usable):
+        if available:
+            segment.append(position)
+        elif segment:
+            segments.append(segment)
+            segment = []
+    if segment:
+        segments.append(segment)
+    bands, isolated = [], []
+    rgb = ','.join(str(int(color[position:position + 2], 16)) for position in (1, 3, 5))
+    for positions in segments:
+        if not connected or len(positions) < 2:
+            isolated.extend(positions)
+            continue
+        figure = make_figure([], band=[(coordinate[position], summary['lower'][position], summary['upper'][position])
+                                       for position in positions],
+                             title='', x_label=x_label, y_label='Estimate', identifier='',
+                             band_label=name + ' — across-study central 95% range')
+        for bound_index, trace in enumerate(figure['data']):
+            trace.update(showlegend=False, fillcolor='rgba(' + rgb + ',0.13)',
+                         meta=dict(role='candidate', candidate_id=candidate_id,
+                                   component='range_lower' if bound_index % 2 == 0 else 'range_upper',
+                                   n_trials=total))
+            if bound_index % 2:
+                trace['customdata'] = [[summary['lower'][position], summary['upper'][position],
+                                        summary['available_counts'][position], total] for position in positions]
+                trace['hovertemplate'] = (escape(x_label) + ': %{x:.6g}<br>'
+                                         'Across-study 2.5th–97.5th percentiles: '
+                                         '%{customdata[0]:.6g} to %{customdata[1]:.6g}<br>'
+                                         'Usable estimates: %{customdata[2]}/%{customdata[3]}'
+                                         '<extra>%{fullData.name}</extra>')
+            bands.append(trace)
+    error_y = None
+    if isolated:
+        plus, minus = [None] * len(coordinate), [None] * len(coordinate)
+        for position in isolated:
+            plus[position] = summary['upper'][position] - summary['median'][position]
+            minus[position] = summary['median'][position] - summary['lower'][position]
+        error_y = dict(type='data', symmetric=False, array=plus, arrayminus=minus,
+                       visible=True, color=color, thickness=1.5)
+    return bands, error_y
+
+
 def _ivivc_sections(result):
     if not result.settings['assess_ivivc'] or result.comparison is None:
         return [], []
@@ -186,11 +226,14 @@ def _ivivc_sections(result):
     ):
         if not requested:
             continue
-        rows, series = [], []
+        rows, series, bands, errors = [], [], [], {}
+        relationship_coordinate = None
         for index, (name, candidate) in enumerate(result.comparison.results.items()):
             summary = result.comparison.summaries[name]['ivivc'].get(key)
             if summary is None:
                 continue
+            if relationship_coordinate is None:
+                relationship_coordinate = np.asarray(summary['coordinate'], dtype=float)
             rows.append(dict(_output_result(name, key, summary, candidate.ivivc, result.settings['method']),
                              candidate_id=candidate_ids[name]))
             row = rows[-1]
@@ -204,18 +247,74 @@ def _ivivc_sections(result):
             points = np.full((candidate.n_simulations, len(summary['coordinate'])), np.nan)
             for trial, assessment in enumerate(candidate.ivivc.assessments):
                 output = getattr(assessment, key)
-                if output is not None:
+                if (output is not None and output.quantity == summary['quantity'] and
+                        np.array_equal(output.coordinate, summary['coordinate'], equal_nan=True)):
                     points[trial] = np.where(output.point_available, output.estimate, np.nan)
+            empirical = _pointwise_summary(points, np.ones(candidate.n_simulations, dtype=bool))
+            for position, point in enumerate(row['points']):
+                point.update(estimate_median=_number(empirical['median'][position]),
+                             estimate_lower=_number(empirical['lower'][position]),
+                             estimate_upper=_number(empirical['upper'][position]),
+                             estimate_range=('—' if empirical['lower'][position] is None else
+                                             _number(empirical['lower'][position]) + '–' +
+                                             _number(empirical['upper'][position])),
+                             estimate_count=empirical['available_counts'][position])
             if np.isfinite(points).any():
-                series.append(dict(label=name, **_candidate_style(index),
-                                   meta=dict(candidate_id=candidate_ids[name], role='candidate'),
-                                   join=len(summary['coordinate']) > 1,
-                                   values=list(zip(summary['coordinate'], _median_by_point(points)))))
+                coordinate = np.asarray(summary['coordinate'], dtype=float)
+                differences = np.diff(coordinate)
+                connected = bool(len(coordinate) > 1 and np.isfinite(coordinate).all() and
+                                 (np.all(differences > 0) or np.all(differences < 0)))
+                style = _candidate_style(index)
+                candidate_bands, error_y = _ivivc_ranges(
+                    coordinate, empirical, name, candidate_ids[name], style['color'],
+                    candidate.n_simulations, connected, row['coordinate_label'])
+                bands.extend(candidate_bands)
+                errors[candidate_ids[name]] = error_y
+                series.append(dict(label=name, **style,
+                                   meta=dict(candidate_id=candidate_ids[name], role='candidate',
+                                             component='median', n_trials=candidate.n_simulations,
+                                             available_counts=empirical['available_counts']),
+                                   join=connected,
+                                   values=list(zip(coordinate, np.asarray(empirical['median'], dtype=float)))))
         if rows:
             item = dict(key=key, title=title, candidates=rows,
-                        quantity_label=rows[0]['quantity_label'], coordinate_label=rows[0]['coordinate_label'])
+                        quantity_label=rows[0]['quantity_label'], coordinate_label=rows[0]['coordinate_label'],
+                        range_interpretation=('Pointwise central 95% ranges across available simulated-study estimates; '
+                                              'not fitted intervals or simultaneous whole-curve coverage. '
+                                              'At least two finite estimates are required at each coordinate.'))
+            if key == 'relationship':
+                central = central_generating_relation(
+                    result.references, result.settings['method'], relationship_coordinate)
+                item['central_reference'] = central
+                if central['available']:
+                    coordinate = np.asarray(central['x'], dtype=float)
+                    differences = np.diff(coordinate)
+                    connected = bool(len(coordinate) > 1 and np.isfinite(coordinate).all() and
+                                     (np.all(differences > 0) or np.all(differences < 0)))
+                    series.insert(0, dict(
+                        label='Central generating relation', color='#20313d', dash='6 4',
+                        join=connected, meta=dict(role='reference', component='central_relation'),
+                        values=list(zip(coordinate, np.asarray(central['y'], dtype=float)))))
             item.update(_chart(series, title + ': median estimates', rows[0]['coordinate_label'],
                                rows[0]['quantity_label'], 'combined-' + key))
+            if item['figure'] is not None:
+                data = item['figure']['data']
+                data[:0] = bands
+                for trace_index, trace in enumerate(data):
+                    trace['uid'] = 'combined-' + key + '-' + str(trace_index)
+                    trace['legendgroup'] = trace['meta'].get('candidate_id', 'reference')
+                    trace['showlegend'] = trace['meta'].get('component') not in ('range_lower', 'range_upper')
+                    if trace['meta'].get('component') == 'median':
+                        trace['mode'] = 'lines+markers' if trace['mode'] == 'lines' else 'markers'
+                        trace['customdata'] = [[count, trace['meta']['n_trials']]
+                                               for count in trace['meta']['available_counts']]
+                        trace['hovertemplate'] = (escape(item['coordinate_label']) + ': %{x:.6g}<br>' +
+                                                 'Median estimate: %{y:.6g}<br>Usable estimates: '
+                                                 '%{customdata[0]}/%{customdata[1]}'
+                                                 '<extra>%{fullData.name}</extra>')
+                        error_y = errors.get(trace['meta']['candidate_id'])
+                        if error_y is not None:
+                            trace['error_y'] = error_y
             outputs.append(item)
     return fit_rows, outputs
 

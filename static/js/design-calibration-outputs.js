@@ -149,9 +149,28 @@
             meta: {kind: 'truth'}}));
     }
 
+    function centralReferenceTraces(panel, meta) {
+        const reference = meta.central_reference;
+        // A finite reference time grid alone does not define a time constant.
+        // Keep the scalar categorical view free of invented reference points.
+        if (!reference || reference.available === false || meta.scalar || panel.output.scalar) return [];
+        const x = array(reference.x).map((coordinate, index) =>
+            finite(coordinate) && finite(reference.y?.[index]) ? coordinate : null);
+        const y = x.map((coordinate, index) => coordinate !== null ? reference.y[index] : null);
+        if (!y.some(finite)) return [];
+        return [{type: 'scatter', mode: y.filter(finite).length > 1 && meta.connect_points !== false ? 'lines+markers' : 'markers',
+            x, y, uid: panel.key + '-' + panel.viewKey + '-central-reference',
+            name: legendName('Central generating relation'), showlegend: true,
+            legendgroup: 'central-generating-reference', line: {color: '#62717c', width: 2, dash: 'dash'},
+            marker: {color: '#62717c', size: 6}, connectgaps: false,
+            hovertemplate: escape(meta.x_label) + ': %{x}<br>' + escape(meta.y_label) + ': %{y:.7g}<extra>%{fullData.name}</extra>',
+            meta: {kind: 'central_reference'}}];
+    }
+
     function figure(state, panel, example) {
         const meta = panel.output.views[panel.viewKey];
-        const data = truthTraces(state, panel, example, meta);
+        const central = !example && panel.key === 'relationship';
+        const data = central ? centralReferenceTraces(panel, meta) : truthTraces(state, panel, example, meta);
         selected(state, panel).forEach((candidate, index) => data.push(...candidateTraces(state, panel, candidate, index, example, meta)));
         const key = ['calibration-output', panel.key, panel.viewKey, example ? 'example' : 'summary',
             ...state.selection.selectedIds.map(id => id + '-' + (state.selection.colors[id] || '').replace('#', ''))].join('-');
@@ -168,7 +187,8 @@
             hovermode: 'closest', uirevision: key}};
         const recovered = data.some(trace => trace.meta?.kind === 'center');
         if (!recovered) specification.empty_message = state.selection.selectedIds.length ?
-            'No selected estimates are available; assumed truth is shown only where supplied. Read the availability counts.' : 'Choose a design in the candidate table.';
+            'No selected estimates are available; ' + (central ? 'the central generating relation' : 'assumed truth') +
+                ' is shown only where supplied. Read the availability counts.' : 'Choose a design in the candidate table.';
         if (!data.length) specification.layout.annotations = [{xref: 'paper', yref: 'paper', x: .5, y: .5,
             text: escape(specification.empty_message), showarrow: false}];
         return specification;
@@ -236,7 +256,9 @@
         const special = meta.connect_points === false ? ' Repeated or nonmonotonic coordinates are shown as points with pointwise ranges, without a connecting band.' : '';
         const unavailable = panel.viewKey !== 'response' && panel.output.views.response?.available === false ?
             ' ' + (panel.output.views.response.help || 'A response-versus-time view is unavailable for these retained coordinates.') : '';
-        if (panel.help) panel.help.textContent = (meta.help || panel.output.message || '') + special + unavailable;
+        const central = panel.key === 'relationship' && meta.central_reference?.message ?
+            ' ' + meta.central_reference.message : '';
+        if (panel.help) panel.help.textContent = (meta.help || panel.output.message || '') + special + unavailable + central;
         for (const [selector, label] of [['[data-calibration-output-x-heading]', meta.x_label], ['[data-calibration-output-y-heading]', meta.y_label],
             ['[data-calibration-output-example-x-heading]', meta.x_label], ['[data-calibration-output-example-y-heading]', meta.y_label]]) {
             const heading = panel.element.querySelector(selector); if (heading) heading.textContent = label;

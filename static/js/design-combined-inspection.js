@@ -32,12 +32,15 @@
             // Semantic candidate IDs can contain punctuation unsafe in Plotly CSS selectors.
             const uid = 'combined-inspection-' + index;
             const id = trace.meta?.candidate_id;
-            if (trace.meta?.role === 'reference' && chosen.selectedIds.length) data.push({...trace, uid});
+            if (trace.meta?.role === 'reference' &&
+                    (chosen.selectedIds.length || trace.meta?.component === 'central_relation')) data.push({...trace, uid});
             else if (trace.meta?.role === 'candidate' && state.selected.has(id)) {
                 const color = chosen.colors[id];
                 const rgb = [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16)).join(',');
                 data.push({...trace, uid, legendgroup: id,
                     ...(trace.fill ? {fillcolor: 'rgba(' + rgb + ',0.13)'} : {}),
+                    ...(trace.error_y ? {error_y: {...trace.error_y, color}} : {}),
+                    ...(trace.error_x ? {error_x: {...trace.error_x, color}} : {}),
                     line: {...trace.line, color}, marker: {...trace.marker, color}});
             }
         }

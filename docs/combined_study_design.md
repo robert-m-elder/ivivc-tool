@@ -257,6 +257,26 @@ only the median is shown; with none, neither a recovered line nor shading is
 shown. This pointwise across-study range is separate from the fitted mean-curve
 interval-width statistic and is not a simultaneous band.
 
+In **IVIVC assessment**, candidate medians and pointwise central 95% ranges use
+the available estimates at each evaluation coordinate. Counts can differ across
+coordinates. A range needs two estimates; a single estimate has a median only.
+Scalar or isolated values use markers and range bars. A design's legend entry
+controls its median and range together. The numerical details retain those
+medians, ranges, and usable-estimate counts even if plotting is unavailable.
+These across-study ranges describe study-to-study variation, separately from
+the uncertainty interval within an individual fitted IVIVC.
+
+The relationship plot's dashed **Central generating relation** comes from the
+central generating reference trajectories on the analyzed response scales. It
+is a generating assumption, separate from the median of simulated truths or
+recovered estimates, and remains visible when the selection is cleared. Ratio
+and time-mapping relations need both generating references; inverse-response
+mapping needs the in vivo reference. Unsupported coordinates, zero ratio
+denominators, and ambiguous inverse times remain gaps. A central time-constant
+ratio is unavailable because finite trajectories do not determine its
+zero-to-infinity integrals. The plot explains unavailable central relations and
+provides their available numerical values without requiring interactive plotting.
+
 Inspection shows the selected candidates' actual schedules, timing information,
 recovery summaries and distributions, and applicable IVIVC outputs and
 diagnostics in the following **Selected sampling schedules**, **Independent curve

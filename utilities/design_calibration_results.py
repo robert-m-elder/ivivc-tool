@@ -290,6 +290,18 @@ def present_calibration_result(result, *, source_summaries=None, profile_summari
             item = summary.get(output)
             if item is not None:
                 formatted = _output_result(label, output, item, simulated, method)
+                visual = inspection['outputs'].get(output, {})
+                plotted = next((candidate['views']['native']
+                                for candidate in visual.get('candidates', [])
+                                if candidate['id'] == identifiers[label]), None)
+                if plotted is not None:
+                    for index, point in enumerate(formatted['points']):
+                        point.update(
+                            estimate_median=_number(plotted['y'][index]),
+                            estimate_lower=_number(plotted['lower'][index]),
+                            estimate_upper=_number(plotted['upper'][index]),
+                            estimate_range=f"{_number(plotted['lower'][index])}–{_number(plotted['upper'][index])}",
+                            estimate_count=plotted['counts'][index])
                 sections[output].append(formatted)
                 row['outputs'][output] = formatted
         rows.append(row)

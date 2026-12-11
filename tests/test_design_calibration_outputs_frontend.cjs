@@ -20,9 +20,12 @@ function payload() {
     const candidates = () => [0, 1].map(index => ({id: 'calibration-design-' + index,
         name: index ? 'Second' : '<b>First</b>', n_simulations: 4, n_fit_successful: 3,
         views: {native: value(), response: value()}}));
+    const relationship = meta('Response ratio');
+    relationship.central_reference = {available: true, x: [0, 1, 2], y: [1, .5, .1],
+        message: 'Computed from the central generating references.'};
     return {schema_version: 1, outputs: {
         relationship: {title: 'IVIVC relationship', quantity: 'value_ratio', scalar: false,
-            views: {native: meta('Response ratio')}, candidates: candidates()},
+            views: {native: relationship}, candidates: candidates()},
         prediction: {title: 'Target predictions', quantity: 'in_vivo_response', scalar: false,
             views: {native: meta('Prediction output'), response: meta('Response versus in vivo time')}, candidates: candidates()},
     }};
@@ -126,6 +129,67 @@ test('relationship and target overlays preserve source data and group each curve
     assert.equal(JSON.stringify(data), before);
 });
 
+test('the central relationship is independent of selected study estimates and their sampled truth medians', () => {
+    const data = payload(), before = JSON.stringify(data), f = fixture({data});
+    const expected = data.outputs.relationship.views.native.central_reference;
+    const reference = () => f.latest('relationship').data.filter(trace => trace.meta.kind === 'central_reference');
+    assert.equal(reference().length, 1);
+    assert.deepEqual(plain(reference()[0].x), expected.x);
+    assert.deepEqual(plain(reference()[0].y), expected.y);
+    assert.notDeepEqual(expected.y, data.outputs.relationship.candidates[0].views.native.truth.y);
+    assert.equal(reference()[0].line.dash, 'dash');
+    assert.equal(f.latest('relationship').data.some(trace => trace.meta.kind === 'truth'), false);
+    f.select(['calibration-design-0', 'calibration-design-1'],
+        {'calibration-design-0': '#24535c', 'calibration-design-1': '#7550a2'});
+    for (const candidate of data.outputs.relationship.candidates) {
+        const group = f.latest('relationship').data.filter(trace => trace.meta.candidate_id === candidate.id);
+        assert.equal(new Set(group.map(trace => trace.legendgroup)).size, 1);
+        assert.equal(group.filter(trace => trace.showlegend).length, 1);
+        assert.ok(group.some(trace => trace.meta.kind === 'range_upper'));
+    }
+    assert.equal(reference().length, 1);
+    f.select([], {});
+    assert.equal(f.latest('relationship').data.length, 1);
+    assert.equal(reference().length, 1);
+    assert.match(f.latest('relationship').empty_message, /Choose a design/);
+    f.toggle('relationship');
+    assert.equal(f.panels.relationship.body.children.length, 0);
+    assert.equal(JSON.stringify(data), before);
+});
+
+test('central relationship gaps and unavailable references never borrow sampled truth or fitted values', () => {
+    const data = payload(), reference = data.outputs.relationship.views.native.central_reference;
+    Object.assign(reference, {x: [0, 1, 2, 3, 4], y: [0, Infinity, 3, null, 4]});
+    const f = fixture({data}), trace = f.latest('relationship').data.find(item => item.meta.kind === 'central_reference');
+    assert.deepEqual(plain(trace.x), [0, null, 2, null, 4]);
+    assert.deepEqual(plain(trace.y), [0, null, 3, null, 4]);
+    assert.equal(trace.connectgaps, false);
+    assert.equal(trace.error_y, undefined);
+    assert.equal(trace.fill, undefined);
+    for (const unavailable of [false, true]) {
+        const missing = payload(), metadata = missing.outputs.relationship.views.native;
+        if (unavailable) Object.assign(metadata.central_reference, {available: false, message: 'The generating reference is unavailable.'});
+        else delete metadata.central_reference;
+        const absent = fixture({data: missing});
+        assert.equal(absent.latest('relationship').data.some(item => ['central_reference', 'truth'].includes(item.meta.kind)), false);
+        assert.ok(absent.latest('relationship').data.some(item => item.meta.kind === 'center'));
+        if (unavailable) assert.ok(absent.panels.relationship.help.textContent.includes(metadata.central_reference.message));
+    }
+});
+
+test('study one uses its own assumed truth while prediction summary truth keeps its existing meaning', () => {
+    const data = payload(), f = fixture({data});
+    f.toggle('relationship', true);
+    const example = f.latest('relationship', true);
+    assert.equal(example.data.some(trace => trace.meta.kind === 'central_reference'), false);
+    assert.deepEqual(plain(example.data.find(trace => trace.meta.kind === 'truth').y),
+        data.outputs.relationship.candidates[0].views.native.example.truth.y);
+    const prediction = f.latest('prediction');
+    assert.equal(prediction.data.some(trace => trace.meta.kind === 'central_reference'), false);
+    assert.deepEqual(plain(prediction.data.find(trace => trace.meta.kind === 'truth').y),
+        data.outputs.prediction.candidates[0].views.response.truth.y);
+});
+
 test('time-method response ranges are horizontal and nonmonotonic target levels stay unjoined', () => {
     const data = payload(), output = data.outputs.prediction;
     Object.assign(output.views.response, {range_axis: 'x', x_label: 'Predicted in vivo time', y_label: 'Target response'});
@@ -156,7 +220,8 @@ test('constant-ratio relationships use one categorical design point and interval
     assert.equal(spec.layout.xaxis.type, 'category');
     assert.equal(centers.length, 2);
     assert.ok(centers.every(trace => trace.mode === 'markers' && trace.error_y));
-    assert.equal(spec.data.filter(trace => trace.meta.kind === 'truth').length, 1);
+    assert.equal(spec.data.filter(trace => trace.meta.kind === 'truth').length, 0);
+    assert.equal(spec.data.filter(trace => trace.meta.kind === 'central_reference').length, 0);
 });
 
 test('study 1 failures stay failed and original fitted intervals may exclude their estimates', () => {

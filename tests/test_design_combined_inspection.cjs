@@ -185,6 +185,41 @@ const candidateIds = figure => [...new Set(figure.data.filter(trace => trace.met
 const schedules = figure => figure.data.filter(trace => trace.meta?.kind === 'schedule');
 const scheduleIds = figure => schedules(figure).map(trace => trace.meta.schedule_id);
 
+test('IVIVC medians and ranges share selection colors while the central relation remains independent', async () => {
+    const ivivc = figure('recovery');
+    const reference = ivivc.data.find(trace => trace.meta.role === 'reference');
+    reference.meta.component = 'central_relation';
+    const median = ivivc.data.find(trace => trace.meta.component === 'median' && trace.meta.candidate_id === 'design-0');
+    median.error_y = {array: [.1, null, .2], arrayminus: [.1, null, .2], color: '#abcdef'};
+    const original = JSON.stringify(ivivc), f = fixture(payload(), {figures: {ivivc}});
+    await settle();
+    const check = () => {
+        const spec = f.latest('ivivc');
+        for (const trace of spec.data.filter(trace => trace.meta.role === 'candidate')) {
+            const color = f.selection().colors[trace.meta.candidate_id];
+            assert.equal(trace.legendgroup, trace.meta.candidate_id);
+            assert.equal(trace.line.color, color);
+            if (trace.error_y) assert.equal(trace.error_y.color, color);
+            if (trace.fill) {
+                const rgb = [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16)).join(',');
+                assert.ok(trace.fillcolor.includes(rgb));
+            }
+        }
+        assert.equal(spec.data.filter(trace => trace.meta.component === 'central_relation').length, 1);
+        assert.equal(spec.layout.legend.groupclick, 'togglegroup');
+    };
+    check();
+    f.change('design-1', true); await settle(); check();
+    f.change('design-0', false); await settle(); check();
+    assert.deepEqual(candidateIds(f.latest('ivivc')), ['design-1']);
+    f.click(f.clear); await settle(); check();
+    assert.deepEqual(candidateIds(f.latest('ivivc')), []);
+    assert.equal(f.latest('recovery').data.length, 0);
+    f.change('design-0', true); await settle(); check();
+    assert.equal(JSON.stringify(ivivc), original);
+    assert.equal(f.charts.ivivc.encoded.textContent, original);
+});
+
 test('direct inspection checkboxes preserve native values and leave the complete comparison unchanged', async () => {
     const data = payload(), before = JSON.stringify(data), f = fixture(data);
     const original = Object.fromEntries(Object.entries(f.charts).map(([key, chart]) => [key, chart.encoded.textContent]));
