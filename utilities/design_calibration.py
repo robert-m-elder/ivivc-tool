@@ -353,7 +353,9 @@ def _prepare_calibration_environment(form, settings, candidates, side, *, existi
             n_samples=settings['reference_draws'], random_state=_seed(settings['random_seed'], 20 + side_index))
     except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
         raise PlanningInputError(f'Generating reference could not be fitted: {error}', prefix + 'model') from error
-    details.update(model=model, reference_time_range=(lower, upper), source_parameter_draws=reference.n_draws)
+    details.update(model=model, reference_time_range=(lower, upper), source_parameter_draws=reference.n_draws,
+                   allow_extrapolation=_checked(form, prefix + 'allow_extrapolation'),
+                   extrapolation_used=outside)
     if outside:
         warnings.append(f'{side}: the explicitly allowed source-model extrapolation is conditional on that model and does not establish unobserved behavior.')
     if np.linalg.matrix_rank(fitted.covariance) < fitted.n_parameters:
@@ -390,6 +392,9 @@ def _build_calibration_candidates(form, settings, candidates, *, existing_in_vit
         references[side] = environment.reference
         analyzed[side] = environment.analyzed_existing
         details[side] = environment.details
+        # Keep the effective variability assumption even when every generated
+        # schedule is unavailable and there is no design from which to read it.
+        details[side]['future_model'] = environment.future_model
         warnings.extend(environment.warnings)
         if environment.fit is not None:
             fits[side] = environment.fit
@@ -520,6 +525,19 @@ def _assessment_options(settings, *, prediction=None, warnings):
         target, target_transform = _prepare(prediction, settings)
         assessment['prediction'] = target
         settings['target_normalization'] = target_transform
+        supplied = prediction.observation_uncertainty
+        analyzed = target.observation_uncertainty
+        settings['target_input'] = dict(
+            rows=len(target.time), time_range=(float(np.min(target.time)), float(np.max(target.time))),
+            response_kind='Unspecified' if analyzed is None else analyzed.response_kind,
+            precision=('Unspecified' if analyzed is None else 'SEM' if analyzed.response_kind == 'mean' else 'SD'),
+            supplied_sigma_range=(None if supplied is None else
+                                  (float(np.min(supplied.sigma)), float(np.max(supplied.sigma)))),
+            analyzed_sigma_range=(None if analyzed is None else
+                                  (float(np.min(analyzed.sigma)), float(np.max(analyzed.sigma)))),
+            independent_count_range=(None if analyzed is None or analyzed.replicate_counts is None else
+                                     (int(np.min(analyzed.replicate_counts)), int(np.max(analyzed.replicate_counts)))),
+        )
         if target.observation_uncertainty is not None:
             warnings.append('Target-input precision is propagated, but reported uncertain target responses are not assumed to be latent generating truth. Target errors and coverage may therefore be unavailable even when reference curves exist.')
         if any(record['name'] == 'initial_value' and not record.get('applied', True)

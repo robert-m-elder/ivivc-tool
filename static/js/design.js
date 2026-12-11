@@ -962,12 +962,15 @@
             if (typeof window === 'undefined') return;
             // Comparison displays subscribe before the schedule controller
             // emits its initial selection, retaining the same result colors.
-            for (const api of [window.DesignPerformanceInspection,
+            for (const api of [window.DesignModelEquations, window.DesignPerformanceInspection,
                     window.DesignRecoveryInspection, window.DesignScheduleInspection,
                     window.DesignCalibrationOutputs, window.DesignCalibrationRecovery,
                     window.DesignCombinedComparison, window.DesignCombinedInspection]) {
                 try {
-                    if (api && typeof api[action] === 'function') api[action](container);
+                    if (api && typeof api[action] === 'function') {
+                        const rendering = api[action](container);
+                        if (rendering && typeof rendering.catch === 'function') rendering.catch(() => {});
+                    }
                 } catch (error) { /* Display controls cannot invalidate a successful calculation. */ }
             }
         }

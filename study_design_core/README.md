@@ -723,6 +723,13 @@ metric denominators, numerical results, or simulation work.
 
 ### Recovery outputs and evaluation domain
 
+The three frontend tasks record model families by role using the registry's
+readable name, internal key, and equation. Source/reference-building models are
+separate from schedule-generation/recovery and assessed IVIVC models. Additional
+active-setting records reuse prepared metadata, including future variability
+when generation fails and independent target precision before and after fixed
+preprocessing. These presentation records do not alter fitting or simulation.
+
 `candidate.recovery[environment]` retains fitted models, fitted curves, optional
 reference truth, and stage-specific errors. It distinguishes fit, curve, and
 interval availability. An unavailable covariance interval does not discard a

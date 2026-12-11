@@ -4,6 +4,7 @@
             <caption>Submitted assumptions and numerical settings</caption>
             <tbody>{% for label, value in settings_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
         </table></div>
+        {% include 'design/_result_details.html' %}
         {% include 'design/_combined_candidate_specifications.html' %}
 
     </section>

@@ -270,6 +270,10 @@
 }
 
 .design-page .design-field { min-width: 0; margin-bottom: 1rem; }
+.design-page .design-model-equations td { vertical-align: middle; }
+.design-page .design-model-equations code { white-space: normal; overflow-wrap: anywhere; }
+.design-page [data-design-model-equation] { display: block; overflow-x: auto; }
+.design-page [data-design-model-equation][hidden] { display: none; }
 .design-page .design-field:last-child { margin-bottom: 0; }
 .design-page .design-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .design-page label { display: block; margin-bottom: .3rem; font-weight: 600; overflow-wrap: anywhere; }

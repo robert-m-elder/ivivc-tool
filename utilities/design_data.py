@@ -298,10 +298,10 @@ def interpret_time_course(frame, options, label='Imported time course') -> Impor
     }
     if uncertainty is not None:
         summary['mapping']['Supplied CV (fraction)' if mode.endswith('_cv') else 'Supplied SD/SEM'] = (options['error_column']
-            if options.get('error_source') == 'column' else 'constant value')
+            if options.get('error_source') == 'column' else f'constant value = {float(supplied_error)}')
         if uncertainty.replicate_counts is not None:
             summary['mapping']['Independent count'] = (options['count_column']
-                if options.get('count_source') == 'column' else 'constant count')
+                if options.get('count_source') == 'column' else f'constant count = {int(counts)}')
     return ImportedData(course, summary, rows, columns, omitted)
 
 

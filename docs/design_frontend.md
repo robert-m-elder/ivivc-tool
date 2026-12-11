@@ -881,6 +881,36 @@ establish a runtime guarantee or scientific validation of a study or IVIVC.
 
 ### Reading combined results
 
+All three tasks add shared model-role descriptions and complementary active
+settings to their existing input records. `build_result_details(result, task)`
+in `utilities/design_result_details.py` reads the validated settings and retained
+source metadata without fitting, simulating, or changing numerical summaries.
+It uses registry display names and equations, retains internal keys, and keeps
+source, generation/recovery, reference-building IVIVC, and assessed IVIVC roles
+separate. Ordered Approach 2 pairs remain ordered by environment. Approach 3
+reference construction has no fabricated parametric model or equation.
+
+The shared `_result_details.html` partial renders model families and grouped
+active settings. Existing file/worksheet/column provenance and full candidate
+allocation tables remain available. Additional settings cover source modes,
+transformations, reference updates, historical precision, future variability,
+sampling/timing controls, requested IVIVC coordinates, and target-input precision.
+Measured-source metadata records extrapolation permission and actual use.
+Future variability is retained before generation so an all-failed request still
+records its assumptions. Independent target metadata distinguishes supplied
+from transformed SD/SEM, including unknown counts. Original uncertainty/count
+constants remain in import mappings rather than being reconstructed from SEM.
+
+The local `DesignModelEquations` helper loads before optional asynchronous
+MathJax 3. Automatic document scanning is disabled. Initializing a result waits
+for library startup when necessary and converts marked TeX expressions on
+detached nodes; only a current result receives the rendered output. Replacing a
+result disposes pending equation state and load listeners. Model identities and
+TeX fallbacks stay readable if the library or conversion is unavailable, and
+equation loading does not block successful calculation or plotting. This
+presentation support leaves result ordering, fitting policy, and simulation
+settings unchanged.
+
 Results follow this order: brief comparison context; systematic matrix and
 performance plot; compact **Screen candidates** table; selected sampling
 timelines and recovery/IVIVC plots; collapsed **Supporting information and

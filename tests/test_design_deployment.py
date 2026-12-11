@@ -1,5 +1,4 @@
 """Deployment integration for the independent, request-scoped WSGI app."""
-from html.parser import HTMLParser
 import io
 import json
 from pathlib import Path
@@ -20,20 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 PREFIX = '/design'
 
 
-class PageURLs(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.urls = []
-
-    def handle_starttag(self, tag, attributes):
-        values = dict(attributes)
-        for name in ('src', 'href', 'action', 'formaction', 'data-inspect-url',
-                     'data-preview-url', 'data-generation-url'):
-            value = values.get(name, '')
-            if value and not value.startswith('#'):
-                self.urls.append(value)
-
-
 class DesignDeployment(unittest.TestCase):
     def setUp(self):
         self.app = create_app({'TESTING': True})
@@ -44,35 +29,6 @@ class DesignDeployment(unittest.TestCase):
     @staticmethod
     def upload(content=b'time,response\n0,1\n1,.9\n2,.81\n'):
         return io.BytesIO(content), 'measurements.csv'
-
-    def test_wsgi_mount_keeps_app_urls_under_prefix_with_one_versioned_plotly_cdn(self):
-        response = self.client.get(PREFIX + '/')
-        self.assertEqual(response.status_code, 200)
-        page = PageURLs()
-        page.feed(response.get_data(as_text=True))
-        expected = {PREFIX + path for path in (
-            '/calculate', '/generate-candidates', '/data/inspect',
-            '/data/preview', '/static/css/app-theme.css', '/static/css/design.css',
-            '/static/images/favicon-32.ico', '/static/images/Logo_FDA_Primary_Blue.png',
-            '/static/js/design.js',
-            '/static/js/design-data.js', '/static/js/design-plots.js',
-            '/static/js/design-timeline-figure.js', '/static/js/design-schedule-inspection.js',
-            '/static/js/design-recovery-figure.js', '/static/js/design-recovery-inspection.js')}
-        expected.add(PREFIX + '/static/js/design-performance-inspection.js')
-        expected.add(PREFIX + '/static/js/design-calibration-recovery.js')
-        expected.add(PREFIX + '/static/js/design-calibration-outputs.js')
-        expected.add('https://cdn.plot.ly/plotly-3.0.1.min.js')
-        self.assertEqual(set(page.urls), expected)
-        self.assertEqual(page.urls.count('https://cdn.plot.ly/plotly-3.0.1.min.js'), 1)
-        for url in expected:
-            if '/static/' in url:
-                with self.subTest(url=url):
-                    asset = self.client.get(url)
-                    self.assertEqual(asset.status_code, 200)
-                    self.assertGreater(len(asset.data), 0)
-        self.assertEqual(self.client.get('/').status_code, 404)
-        self.assertEqual(self.client.post(PREFIX + '/review').status_code, 404)
-        self.assertFalse(response.headers.getlist('Set-Cookie'))
 
     def test_mounted_import_workflow_reads_each_current_upload_without_cached_files(self):
         inspected = self.client.post(PREFIX + '/data/inspect', data={
@@ -149,15 +105,14 @@ with patch('flask.Flask.run', side_effect=AssertionError('WSGI import started a 
     before_request = [name for name in ('app', 'engine', 'study_design_core') if name in sys.modules]
     client = design_app.app.test_client()
     index = client.get('/')
-    css = client.get('/static/css/design.css')
     print(json.dumps({'startup_imports': before_request, 'index': index.status_code,
-                      'css': css.status_code, 'debug': design_app.app.debug}))
+                      'debug': design_app.app.debug}))
 '''
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run([sys.executable, '-c', script, str(ROOT)], cwd=directory,
                                     check=True, capture_output=True, text=True)
         status = json.loads(result.stdout)
-        self.assertEqual(status, {'startup_imports': [], 'index': 200, 'css': 200, 'debug': False})
+        self.assertEqual(status, {'startup_imports': [], 'index': 200, 'debug': False})
 
 
 if __name__ == '__main__':

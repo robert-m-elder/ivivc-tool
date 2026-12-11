@@ -130,6 +130,17 @@ class TimeCourseInterpretationTests(unittest.TestCase):
             count_source='constant', count_value='1'))
         np.testing.assert_allclose(result.value.observation_uncertainty.sigma, [.07, .07])
 
+    def test_import_record_preserves_entered_uncertainty_and_count_constants(self):
+        result = interpret_time_course(self.frame, time_options(
+            uncertainty='mean_cv', error_source='constant', error_value='.125',
+            count_source='constant', count_value='16'))
+        self.assertEqual(result.summary['mapping']['Supplied CV (fraction)'], 'constant value = 0.125')
+        self.assertEqual(result.summary['mapping']['Independent count'], 'constant count = 16')
+        # The recorded CV is the supplied fraction; it is not reconstructed
+        # from the response-dependent SD or divided by the count again.
+        np.testing.assert_allclose(result.value.observation_uncertainty.sigma,
+                                   np.abs(result.value.value) * .125 / 4)
+
     def test_unspecified_precision_stays_unspecified(self):
         result = interpret_time_course(self.frame, time_options())
         self.assertIsNone(result.value.observation_uncertainty)

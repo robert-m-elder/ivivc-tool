@@ -28,6 +28,7 @@
                 <tbody>{% for label, value in settings_rows if label in detailed_settings %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
             </table></div>
         </details>
+        {% include 'design/_result_details.html' %}
     </section>
 
     <section class="design-section" aria-labelledby="calibration-result-heading">

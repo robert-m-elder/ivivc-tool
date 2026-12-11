@@ -11,7 +11,7 @@ const combinedInputsSource = fs.readFileSync(path.join(__dirname, "../static/js/
 
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
-function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs,
+function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations,
                   mountPrefix = ""} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
@@ -616,7 +616,7 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         window: {DesignPlots: plots, DesignScheduleInspection: inspection, DesignRecoveryInspection: recovery,
                  DesignPerformanceInspection: performance,
                  DesignCalibrationRecovery: calibrationRecovery,
-                 DesignCalibrationOutputs: calibrationOutputs},
+                 DesignCalibrationOutputs: calibrationOutputs, DesignModelEquations: equations},
         FormData: SubmittedFormData,
         CustomEvent: class {
             constructor(type, options = {}) { this.type = type; Object.assign(this, options); }
@@ -3548,4 +3548,31 @@ test('supporting navigation and numerical fallback links open their own collapse
     assert.equal((await page.emit(link, 'click')).defaultPrevented, false);
     link.setAttribute('href', '#task');
     assert.equal((await page.emit(link, 'click')).defaultPrevented, false, 'Result links cannot target the input form.');
+});
+
+test('optional equation startup cannot delay successful results or leave rejected rendering unhandled', async () => {
+    const calls = [];
+    let reject;
+    const page = fixture({planning: true,
+        equations: {
+            dispose(container) {calls.push(['equations-dispose', container]);},
+            initialize(container) {
+                calls.push(['equations-initialize', container]);
+                return new Promise((resolve, failure) => {reject = failure;});
+            },
+        },
+        plots: Object.fromEntries(['purge', 'initialize', 'resize'].map(action =>
+            [action, container => {calls.push(['plots-' + action, container]);}])),
+    });
+    await page.successfulCalculation('<section>Calculated model definitions and numerical results</section>');
+    assert.equal(page.form.getAttribute('aria-busy'), 'false');
+    assert.equal(page.summary.hidden, true);
+    assert.deepEqual(calls.slice(0, 4).map(([action]) => action),
+        ['equations-dispose', 'plots-purge', 'equations-initialize', 'plots-initialize']);
+    assert.ok(calls.slice(0, 4).every(([, container]) => container === page.content));
+    reject(new Error('Optional equation rendering failed'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(page.summary.hidden, true);
+    assert.equal(page.content.innerHTML, '<section>Calculated model definitions and numerical results</section>');
+    assert.equal(page.requests.length, 1);
 });

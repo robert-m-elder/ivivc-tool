@@ -128,6 +128,24 @@ global optimality or improved IVIVC performance. See
 
 ## Read the results
 
+The input record includes a **Models used by role** table with readable names,
+internal keys, and model-family equations. Source models, schedule-generation
+and independent recovery models, and assessed IVIVC models have separate roles
+for each environment. If an IVIVC generates the assumed in vivo reference, its
+models are identified separately from the IVIVC assessed using simulated studies.
+The equations show symbolic model families; fitted parameter estimates remain
+in the corresponding detailed results. Equations remain available in TeX
+notation when formatted rendering is unavailable.
+
+Additional active settings record each environment's source and study mode,
+fixed response transformation, reference updating, future SD/CV/profile and CV
+floor, sampling controls, timing definitions, and requested IVIVC coordinates.
+Independent target precision is recorded on both the supplied and analyzed
+response scales. Imported constant uncertainty and replicate-count values are
+retained in the file-mapping descriptions. Inactive choices are omitted;
+missing historical counts or precision are not inferred. Active variability
+assumptions remain available even if no generated candidate can be assessed.
+
 Results begin with brief comparison context, then the matrix and performance
 plot, the compact screening table, and the selected schedules and recovery/IVIVC
 plots. Both overview views stay visible. Full inputs, interpretation, sources,
