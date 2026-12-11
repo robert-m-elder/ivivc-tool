@@ -1,5 +1,7 @@
 """Two exponential components whose coefficients sum to one."""
-from .double_exponential import model_function as _double_exponential, fit_kwargs
+from .double_exponential import (
+    model_function as _double_exponential, fit_kwargs, _initial_guess_candidates,
+)
 
 display_name = 'Double Exponential (Normalized)'
 approaches = ['approach2']
@@ -14,3 +16,7 @@ description = (
 
 def model_function(x, w, b, d):
     return _double_exponential(x, w, b, 1.0 - w, d)
+
+
+def initial_guess(x, y):
+    return _initial_guess_candidates(x, y, normalized=True)

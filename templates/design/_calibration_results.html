@@ -1,4 +1,5 @@
 {% from 'design/_charts.html' import interactive_chart %}
+{% from 'design/_exact_times.html' import exact_times %}
 <div data-calibration-result>
     <script type="application/json" data-calibration-inspection>{{ calibration_inspection|tojson }}</script>
     <section class="design-section" aria-labelledby="calibration-context-heading">
@@ -71,6 +72,7 @@
             </tr>{% endfor %}</tbody>
         </table></div>
         <p class="design-help">New units equal proposed times × independent replicates in each environment. Sampling again at an existing time adds independent observations; it does not replace the old rows or reduce their SEM. A zero-addition candidate can retain the same fitted relationship while its error remains nonzero.</p>
+        <p class="design-help">Use Inspect to select designs, then open <a href="#calibration-exact-times-heading" data-design-result-link>Exact times and explanations</a> for their retained observations, proposed measurements, and schedule origins in each environment.</p>
         <details><summary>Future calibration variability used for each candidate</summary>
             <div class="design-preview-table"><table><thead><tr><th scope="col">Candidate</th><th scope="col">In vitro</th><th scope="col">In vivo</th></tr></thead>
             <tbody>{% for row in rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.sides.in_vitro.observation }}</td><td>{{ row.sides.in_vivo.observation }}</td></tr>{% endfor %}</tbody></table></div>
@@ -86,6 +88,10 @@
     </section>
 
     {% include 'design/_calibration_recovery.html' %}
+    <section class="design-section" aria-labelledby="calibration-schedule-details-heading">
+        <h3 id="calibration-schedule-details-heading">Selected sampling times</h3>
+        {{ exact_times(schedule_explanations, 'calibration', 'calibration') }}
+    </section>
 
     {% for output in output_sections %}
     <section class="design-section" aria-labelledby="calibration-{{ output.key }}-heading" data-calibration-output="{{ output.key }}">

@@ -1,5 +1,6 @@
 {% from 'design/_charts.html' import interactive_chart %}
 {% from 'design/_ivivc_reference.html' import central_relation_values %}
+{% from 'design/_exact_times.html' import exact_times %}
 {% macro failures(record) %}
 {% if record.stages %}
 <p class="design-help">{% for stage in record.stages %}{{ stage.stage }}: {{ stage.count }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>
@@ -30,6 +31,7 @@
         <h3 id="combined-schedules-heading" tabindex="-1">Selected sampling schedules</h3>
         <p class="design-help" data-combined-inspection-empty hidden>Choose a design to inspect its schedules.</p>
         {% include 'design/_combined_timelines.html' %}
+        {{ exact_times(schedule_timelines, 'combined', 'combined') }}
         <p class="design-help"><a href="#combined-sampling-details-heading" data-design-result-link>Selected sampling counts, timing requirements, and observation diagnostics</a></p>
     </section>
 

@@ -24,7 +24,7 @@
         <p class="design-help">Colors identify the selected schedules. Hover for all roles at a time. A latest-before selection uses a diamond even when also user-fixed. The milestone baseline is a guide even when it is not sampled; it shares a line with latest completion when those times coincide. Shaded windows and deadline guides use the resolved requirements; unresolved bounds are not moved to the study end.</p>
     </div>
     <details class="design-schedule-details" data-schedule-details>
-        <summary>Exact times and explanations</summary>
+        <summary id="planning-exact-times-heading">Exact times and explanations</summary>
         {% if inspection.schedule_data.requirements %}<p class="design-help">Timing checks use the <a href="#planning-timing-details">shared requirement definitions and resolved bounds</a>. For comparison schedules, deadline eligibility does not verify latestness or distinct point assignment across deadlines.</p>{% endif %}
         {% for schedule in inspection.schedule_data.schedules %}
         <section class="design-schedule-detail" data-schedule-detail="{{ schedule.id }}" aria-labelledby="{{ schedule.id }}-detail-heading">

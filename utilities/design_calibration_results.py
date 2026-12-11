@@ -8,6 +8,7 @@ import numpy as np
 from .design_planning_results import _number, _percent, _plot, _reference_band
 from .design_calibration_recovery import build_calibration_recovery
 from .design_calibration_outputs import build_calibration_outputs
+from .design_calibration_schedules import build_calibration_schedules
 from .design_plotly import make_figure
 from .design_result_details import build_result_details
 from .design_result_context import build_result_context
@@ -351,6 +352,7 @@ def present_calibration_result(result, *, source_summaries=None, profile_summari
         **result_details,
         'result_context': build_result_context(result, 'calibration', result_details['model_descriptions']),
         'calibration_inspection': inspection,
+        'schedule_explanations': build_calibration_schedules(result),
         'rows': rows, 'output_sections': output_sections, 'source_previews': _source_previews(result),
         'existing_rows': _existing_rows(result.analyzed_existing), 'generation_outcomes': generation,
         'warnings': list(result.warnings), 'is_approach1': approach == 'approach1',

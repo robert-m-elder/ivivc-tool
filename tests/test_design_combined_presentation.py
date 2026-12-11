@@ -103,8 +103,7 @@ class CombinedResultsOrganization(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         for link in tree.marked('data-design-result-link'):
             target = tree.by_id(link['attrs']['href'][1:])
-            self.assertTrue(tree.supporting(target))
-            self.assertEqual(target['attrs']['tabindex'], '-1')
+            self.assertTrue(target['tag'] == 'summary' or target['attrs'].get('tabindex') == '-1')
 
     def test_figures_keep_native_values_and_detail_rows_keep_candidate_identity(self):
         context, tree = self.render()

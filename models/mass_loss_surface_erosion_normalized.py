@@ -48,9 +48,10 @@ def initial_guess(x, y):
     x = x[mask]
     x_min = float(np.nanmin(x))
     x_max = float(np.nanmax(x))
-    span = max(x_max - x_min, np.finfo(float).eps)
+    # Keep the initial cutoff after the observations, including late-only data.
+    time_scale = max(x_max, x_max - x_min, np.finfo(float).eps)
 
-    k = 0.8 / span
+    k = 0.8 / time_scale
     n = 1.0
     return np.array([k, n], dtype=float)
 

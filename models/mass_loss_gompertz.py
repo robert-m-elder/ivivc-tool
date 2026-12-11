@@ -40,13 +40,13 @@ def model_function(x, y0, A, rmax, lag):
     return y0 - loss
 
 
-def initial_guess(x, y):
-    """Return a data-driven starting point for the Gompertz mass-loss model."""
+def _initial_candidates(x, y, normalized=False):
+    """Estimate both response directions without fixing the amplitude sign."""
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     mask = np.isfinite(x) & np.isfinite(y)
     if not np.any(mask):
-        return np.array([100.0, 10.0, 1.0, 1.0], dtype=float)
+        return np.array([[0.1, 1.0]] if normalized else [[100.0, 10.0, 1.0, 1.0]])
 
     x = x[mask]
     y = y[mask]
@@ -54,34 +54,57 @@ def initial_guess(x, y):
     x = x[order]
     y = y[order]
 
-    x_min = float(np.nanmin(x))
-    x_max = float(np.nanmax(x))
-    span = max(x_max - x_min, np.finfo(float).eps)
+    span = float(np.ptp(x)) or 1.0
+    amplitude = 1.0 if normalized else max(float(np.ptp(y)), np.finfo(float).eps)
+    dx = np.diff(x)
+    usable = dx > 0
+    slopes = np.diff(y)[usable] / dx[usable]
+    falling = -slopes[slopes < 0]
+    rate = float(np.max(falling)) if len(falling) else amplitude / span
+    baseline = 1.0 if normalized else float(y[0])
+    changed = np.flatnonzero(baseline - y >= 0.05 * amplitude)
+    lag = float(x[changed[0]]) if len(changed) else float(x[0] + 0.25 * span)
+    candidates = [[rate, lag] if normalized else [baseline, amplitude, rate, lag]]
 
-    y0 = float(y[0])
-    y_min = float(np.nanmin(y))
-    y_end = float(y[-1])
-    response_span = max(abs(float(np.nanmax(y) - y_min)), np.finfo(float).eps)
-    ultimate_loss = max(response_span, y0 - y_end, np.finfo(float).eps)
+    if len(slopes) and np.max(np.abs(slopes)) > 0:
+        peak = int(np.argmax(np.abs(slopes)))
+        rate = -float(slopes[peak])
+        inflection = float(((x[:-1] + x[1:]) / 2)[usable][peak])
+        for sign in ((1.0,) if normalized else (1.0, -1.0)):
+            change = sign * amplitude
+            lag = inflection - change / (np.e * rate)
+            baseline = float(np.max(y) if sign > 0 else np.min(y))
+            candidates.append([rate, lag] if normalized else [baseline, change, rate, lag])
 
-    if len(x) > 1:
-        dx = np.diff(x)
-        dy = np.diff(y)
-        valid_dx = np.abs(dx) > np.finfo(float).eps
-        slopes = np.full_like(dy, np.nan, dtype=float)
-        slopes[valid_dx] = dy[valid_dx] / dx[valid_dx]
-        decreasing_rates = -slopes[np.isfinite(slopes)]
-        positive_rates = decreasing_rates[decreasing_rates > 0]
-        max_rate = float(np.nanmax(positive_rates)) if len(positive_rates) else ultimate_loss / span
-    else:
-        max_rate = ultimate_loss / span
+    # The log-log transform is linear in time for known asymptotes. Try a few
+    # nearby asymptotes for the free model; normalized asymptotes are exact.
+    extensions = ((0.0, 0.0),) if normalized else (
+        (0.0, 0.0), (0.0, 0.25), (0.1, 0.0), (0.1, 0.25))
+    for sign in ((1.0,) if normalized else (1.0, -1.0)):
+        for padding, extension in extensions:
+            baseline = 1.0 if normalized else float(
+                np.max(y) + padding * amplitude if sign > 0 else np.min(y) - padding * amplitude)
+            change = sign * amplitude * (1 + 2 * padding + extension)
+            loss = (baseline - y) / change
+            valid = (loss > 0) & (loss < 1)
+            times = x[valid]
+            if len(times) < 2 or np.ptp(times) == 0:
+                continue
+            values = np.log(-np.log(loss[valid]))
+            centered = times - np.mean(times)
+            slope = float(np.dot(centered, values - np.mean(values)) / np.dot(centered, centered))
+            if slope != 0:
+                intercept = float(np.mean(values) - slope * np.mean(times))
+                rate, lag = -slope * change / np.e, (1 - intercept) / slope
+                candidates.append([rate, lag] if normalized else [baseline, change, rate, lag])
 
-    cumulative_loss = y0 - y
-    threshold = 0.05 * ultimate_loss
-    above_threshold = np.where(cumulative_loss >= threshold)[0]
-    lag = float(x[above_threshold[0]]) if len(above_threshold) else x_min + 0.25 * span
+    rows = np.asarray(candidates, dtype=float)
+    return rows[np.all(np.isfinite(rows), axis=1)]
 
-    return np.array([y0, ultimate_loss, max(max_rate, np.finfo(float).eps), lag], dtype=float)
+
+def initial_guess(x, y):
+    """Return data-driven starts for rising or falling Gompertz profiles."""
+    return _initial_candidates(x, y)
 
 
 model_function.supports_tau = False

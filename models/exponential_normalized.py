@@ -1,5 +1,5 @@
 """Exponential response with its amplitude fixed at one."""
-from .exponential import model_function as _exponential
+from .exponential import model_function as _exponential, _initial_guess_candidates
 
 display_name = 'Exponential (Normalized)'
 approaches = ['approach2']
@@ -14,3 +14,7 @@ description = (
 
 def model_function(x, b):
     return _exponential(x, 1.0, b)
+
+
+def initial_guess(x, y):
+    return _initial_guess_candidates(x, y, normalized=True)

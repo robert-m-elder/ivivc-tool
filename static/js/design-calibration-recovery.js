@@ -246,6 +246,12 @@
         });
         state.selectionStatus.textContent = rows.length + ' of 3 designs selected.' +
             (rows.length === 3 ? ' Deselect a design to choose another.' : '');
+        state.root.querySelectorAll('[data-calibration-schedule-detail]').forEach(element => {
+            element.hidden = !state.selected.has(element.dataset.calibrationScheduleDetail);
+        });
+        state.root.querySelectorAll('[data-calibration-schedule-empty]').forEach(element => {
+            element.hidden = rows.length > 0;
+        });
         if (!state.inspection.supported) {
             state.root.dispatchEvent(new CustomEvent('design-calibration-selection-changed', {detail: picked, bubbles: true}));
             return;

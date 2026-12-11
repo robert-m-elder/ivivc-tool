@@ -4,43 +4,8 @@ from __future__ import annotations
 import numpy as np
 
 from .design_calibration_results import SIDE_LABELS
-
-
-def _retained_points(course):
-    if course is None:
-        return []
-    points = []
-    precision = course.observation_uncertainty
-    for time in np.unique(course.time):
-        rows = course.time == time
-        count = int(np.count_nonzero(rows))
-        units = None
-        if precision is not None:
-            if precision.response_kind == 'individual':
-                units = count
-            elif precision.replicate_counts is not None:
-                units = sum(int(value) for value in precision.replicate_counts[rows])
-        points.append(dict(time=float(time), completed=True, roles=['completed'],
-                           completed_rows=count, completed_units=units, new_replicates=0,
-                           user_fixed=False, latest_before=[]))
-    return points
-
-
-def _new_points(times, replicates, outcome):
-    required = np.asarray(outcome.get('required_times', ()), dtype=float)
-    anchors = outcome.get('anchors', ())
-    points = []
-    for value in times:
-        time = float(value)
-        fixed = bool(np.any(np.isclose(required, time, rtol=0., atol=1e-12)))
-        latest = [str(anchor['label']) for anchor in anchors
-                  if anchor.get('status') == 'selected' and anchor.get('selected_time') is not None
-                  and np.isclose(anchor['selected_time'], time, rtol=0., atol=1e-12)]
-        points.append(dict(time=time, completed=False, roles=['new'],
-                           completed_rows=0, completed_units=None,
-                           new_replicates=None if replicates is None else int(replicates),
-                           user_fixed=fixed, latest_before=latest))
-    return points
+from .design_schedule_explanations import build_schedule_points
+from .design_schedule_inspection import _requirements, _schedule_requirements
 
 
 def build_combined_timelines(result, candidate_ids):
@@ -56,7 +21,7 @@ def build_combined_timelines(result, candidate_ids):
     timelines = []
     for side in result.settings['active_sides']:
         old = result.analyzed_existing.get(side)
-        retained = _retained_points(old)
+        retained = build_schedule_points(old, (), None)['completed_points']
         fixed = result.settings['modes'][side] == 'fixed'
         schedules = []
         for name, identifier in candidate_ids.items():
@@ -70,11 +35,36 @@ def build_combined_timelines(result, candidate_ids):
                 replicates = None if model is None else model.replicates_per_time
             elif available and not fixed:
                 times, replicates = outcome.get('times', ()), outcome.get('replicates')
+            kind = 'retained_only' if fixed else str(outcome.get('kind', 'unknown'))
+            spec = result.settings.get('sampling', {}).get(side, {})
+            # Inactive manual controls do not assign baseline or timing roles.
+            # Mandatory times and anchors come only from the retained outcome.
+            constrained = kind == 'generated' or spec.get('manual_constraints_enabled', False)
+            baseline = spec.get('baseline_time') if constrained else None
+            details = outcome.get('timing_details') or {}
+            resolved = details.get('resolved')
+            timing_baselines = ([] if resolved is None else
+                                [float(time) for time in resolved.context.baseline_times])
+            evaluation = outcome.get('requirement_evaluation')
+            anchors = outcome.get('anchors', ())
+            points = build_schedule_points(
+                old, times, replicates, kind=kind,
+                required_times=outcome.get('required_times', ()), anchors=anchors,
+                evaluation=evaluation, baseline_time=baseline,
+                timing_baseline_times=timing_baselines)
+            timing_requirements = _schedule_requirements(
+                () if evaluation is None else evaluation.requirements,
+                _requirements(details), anchors)
             schedules.append(dict(
                 id=str(identifier), name=str(name), available=available, simulated=name in compared,
                 status='available' if available else str(outcome.get('status', 'unavailable')),
                 message=str(outcome.get('message', '')),
-                points=_new_points(times, replicates, outcome)))
+                kind=kind, completed_points=points['completed_points'], points=points['points'],
+                baseline_time=None if baseline is None else float(baseline),
+                timing_baseline_times=timing_baselines,
+                timing_status=(details.get('status') if evaluation is None else str(evaluation.status)),
+                timing_message=(details.get('message', '') if evaluation is None else str(evaluation.message)),
+                timing_requirements=timing_requirements))
         data = dict(schedules=schedules, completed_points=retained, requirements=[],
                     latest_completed_time=None if old is None else float(np.max(old.time)),
                     # Generated and unconstrained manual candidates can obey

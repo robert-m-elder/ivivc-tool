@@ -83,17 +83,17 @@
         const comparisonSections = {
             study: [
                 ['context', 'Summary'], ['settings', 'Settings used'], ['result', 'Interpretation details'], ['reference-result', 'Reference'],
-                ['performance', 'Performance'], ['schedule-inspection', 'Schedules'],
+                ['performance', 'Performance'], ['schedule-inspection', 'Schedules'], ['exact-times', 'Exact times'],
                 ['recovery', 'Recovery'], ['endpoint', 'Endpoints'],
             ],
             calibration: [
                 ['context', 'Summary'], ['settings', 'Settings used'], ['result', 'Interpretation details'], ['source', 'Expected behavior'],
-                ['design-results', 'Designs'], ['recovery', 'Recovery'], ['relationship', 'IVIVC'],
+                ['design-results', 'Designs'], ['exact-times', 'Exact times'], ['recovery', 'Recovery'], ['relationship', 'IVIVC'],
                 ['prediction', 'Targets'], ['failures', 'Details'],
             ],
             combined: [
                 ['context', 'Summary'], ['summary', 'Settings used'],
-                ['comparison', 'Comparison'], ['schedules', 'Schedules'], ['recovery', 'Recovery'], ['ivivc', 'IVIVC'],
+                ['comparison', 'Comparison'], ['schedules', 'Schedules'], ['exact-times', 'Exact times'], ['recovery', 'Recovery'], ['ivivc', 'IVIVC'],
                 ['supporting', 'Supporting information'],
                 ['sources', 'Sources'], ['outcomes', 'All outcomes'],
                 ['sampling-details', 'Sampling details'], ['recovery-details', 'Recovery details'],

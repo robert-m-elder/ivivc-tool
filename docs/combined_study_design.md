@@ -168,8 +168,9 @@ sections; navigating to the settings opens the disclosure automatically.
 
 The matrix and performance plot follow, then the compact screening table and
 selected schedule and recovery/IVIVC plots. Both overview views stay visible.
-Longer interpretation, sources, reference plots, comprehensive tables, timing
-explanations, distributions, and diagnostics remain in **Supporting information
+The collapsed **Exact times and explanations** disclosure sits with the selected
+sampling timelines. Longer interpretation, sources, reference plots,
+comprehensive tables, full timing definitions, search diagnostics, and distributions remain in **Supporting information
 and calculation details** below the selected plots. The full settings are not
 repeated there. Ordinary planning and Calibration sampling use the same concise
 summary and expandable-settings pattern at the top of their results.
@@ -296,6 +297,25 @@ measurements. When new measurements repeat a retained time, the two markers
 are separated vertically without changing their time coordinates. Hover shows
 the proposed replication and the historical row and independent-unit counts
 where supplied. An unreported historical replicate count remains unknown.
+
+Open **Exact times and explanations** beneath the timelines for the selected
+designs' sampled times in each environment. It starts collapsed and uses the
+same selection and colors. Retained observations and newly proposed measurements
+have separate rows, even when their times coincide. The table preserves the
+sampled coordinates and reported counts without rounding them to the short
+summary labels. Reference-source observations do not appear as retained study
+measurements unless they were supplied in that role.
+
+The explanations identify manually specified times, mandatory new times,
+retained latest-before selections, sampled baselines, and actual window or
+deadline contributions where available. A time's contribution to a window
+does not establish that the individual time was mandatory. Deadline eligibility
+does not certify latestness. Other generated times are identified as part of
+the schedule chosen by the local curve-recovery information heuristic; the
+tool does not retain a separate marginal benefit or optimality proof for each
+point. Unavailable schedules do not acquire times from requested counts. These
+tables remain usable without interactive plotting; without browser scripting,
+all requested designs' retained details remain available.
 
 A selected design keeps its timeline row when its proposed schedule is
 unavailable. Known retained observations and any available schedule in the

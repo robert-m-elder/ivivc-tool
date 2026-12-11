@@ -56,10 +56,11 @@ def initial_guess(x, y):
 
     x_min = float(np.nanmin(x))
     x_max = float(np.nanmax(x))
-    span = max(x_max - x_min, np.finfo(float).eps)
+    # The cutoff is 1/k on the absolute time axis, not on the observed span.
+    time_scale = max(x_max, x_max - x_min, np.finfo(float).eps)
 
     y0 = float(y[0])
-    k = 0.8 / span
+    k = 0.8 / time_scale
     n = 1.0
     A = float(y[-1])
 

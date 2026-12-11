@@ -329,6 +329,26 @@ The same model form is used for the measured source fit and study refits.
 This is an assessment under the selected assumptions, not independent
 evidence that a model or schedule is correct.
 
+Exponential and stretched-exponential models, including normalized variants,
+provide data-derived starting guesses through the existing model interface.
+Stretched-exponential initialization considers a few fixed shape values,
+including the ordinary exponential case. Log-response estimates are used only
+to choose starting parameters; final fitting still uses the original response
+scale, all supplied finite observations, and the existing uncertainty weights.
+The models continue to allow growth as well as decay. This initialization does
+not change model equations, fit bounds, grid-search settings, or the shared
+fitting routines, and it does not guarantee a global nonlinear optimum.
+
+Double-exponential models start with distinct rates estimated from observed
+trends and data-derived component coefficients. Finite-time power models use
+absolute elapsed times to keep late-only observations away from a flat starting
+tail. Exponential + Logistic models try response-derived and early/middle/late
+transition times; Modified Gompertz models use signed slope and log-log
+estimates. These starts support rising profiles wherever the existing equations
+permit them, including unrestricted double-exponential coefficients. Both the
+free and normalized variants use the existing fitting interface; final fits
+retain the original responses, uncertainty weights, equations, and bounds.
+
 All schedules share trajectory selections and simulated measurement-error draws.
 Reference-curve uncertainty and future measurement variability remain separate.
 Replicate counts reduce the variability of simulated time-point means, and the
@@ -1122,7 +1142,30 @@ availability explanation without a fabricated point. Clearing the inspection
 selection clears timeline markers too. Numerical fallback tables preserve the
 retained coordinates and the selected designs' proposed times and replication.
 
-The timeline payload stores common retained observations once per environment.
+**Exact times and explanations** sits beneath the timelines and starts collapsed,
+as in ordinary planning. It follows the same five-design inspection selection
+and colors. Each candidate/environment lists retained observations and proposed
+measurements separately, preserving the numerical time coordinates, original
+row counts, reported independent units, and new replicate counts. Repeating a
+retained time adds measurements without another distinct-time count. Source-only
+rows and reference-grid coordinates do not become sampled points.
+
+Point explanations use the retained outcome's kind, mandatory new times,
+certified latest-before anchors, and evaluated qualifying times. Baselines
+annotate sampled points without creating observations. Inactive manual controls
+do not impose timing roles. Window contribution is distinct from mandatory
+selection, and deadline eligibility alone does not establish latestness. The
+remaining generated points belong to the locally generated information-based
+schedule; no per-point marginal information gain or separate optimality claim
+is inferred. The full timing definitions and search diagnostics remain in the
+supporting schedule details. Native HTML exposes every requested schedule when
+scripting is unavailable; plotting failures do not hide the new disclosure.
+The **Exact times** navigation entry in each task opens its native disclosure;
+the links beside the calibration design table and Combined timelines do the same.
+
+The timeline marker data stores common retained observations once per environment.
+Exact-time records also carry candidate-specific historical explanations so that
+different active timing rules do not alter the shared timeline history.
 The existing timeline figure helper builds only the selected rows and accepts
 environment labels and a selection limit; ordinary planning keeps its existing
 three-schedule defaults. Timeline updates share the Combined inspection
@@ -1354,6 +1397,17 @@ calibration noise does not add scatter for individual downstream in vivo target
 measurements to the target prediction intervals.
 
 ### Reading calibration results
+
+**Selected sampling times** provides a collapsed **Exact times and explanations**
+disclosure for both approaches. It follows the existing three-design Inspect
+selection, independently of reconstructed-curve availability or fit success.
+Each environment retains its own time coordinates and its actual retained and
+proposed measurements. Manual and generated origins come from the saved schedule
+records. Existing `fixed_times` in calibration generation denote history rather
+than mandatory new measurements. Historical counts are not replaced with planned
+replicate counts, and unknown independent units remain unreported. A link beside
+the candidate table opens the disclosure. Selection preserves its open/closed
+state; without scripting all schedules remain accessible in native HTML.
 
 For Approach 2, **Recovered calibration curves** leads the graphical results.
 Select up to three candidates in the design table. The default environment is

@@ -1,0 +1,57 @@
+{% macro timing_value(value) -%}{{ '%.8g'|format(value) if value is not none else '—' }}{%- endmacro %}
+
+{% macro exact_times(environments, prefix, task) -%}
+{% if environments %}
+<details class="design-schedule-details" data-design-exact-times="{{ task }}"{% if task == 'calibration' %} data-calibration-schedule-details{% endif %}>
+    <summary id="{{ prefix }}-exact-times-heading">Exact times and explanations</summary>
+    <p class="design-help">These tables follow the Inspect selection. Retained observations and proposed measurements are listed separately, including when they share a time. Explanations use the retained schedule records; they do not rerun generation or fitting.</p>
+    <p class="design-help"{% if task == 'calibration' %} data-calibration-schedule-empty{% else %} data-combined-inspection-empty{% endif %} hidden>Choose a design in the comparison table to inspect its exact sampling times.</p>
+    {% for environment in environments %}
+    {% set data = environment.inspection.schedule_data if environment.inspection is defined else environment %}
+    <h4>{{ environment.label }} sampling times</h4>
+    {% for schedule in data.schedules %}
+    <section class="design-schedule-detail" data-exact-schedule="{{ schedule.id }}" data-exact-environment="{{ environment.side }}"{% if task == 'calibration' %} data-calibration-schedule-detail="{{ schedule.id }}"{% else %} data-combined-inspection-candidate="{{ schedule.id }}"{% endif %} aria-labelledby="{{ prefix }}-{{ environment.side }}-{{ schedule.id }}-times-heading">
+        <h5 id="{{ prefix }}-{{ environment.side }}-{{ schedule.id }}-times-heading"><span class="design-schedule-swatch"{% if task == 'calibration' %} data-calibration-swatch="{{ schedule.id }}"{% else %} data-combined-inspection-swatch="{{ schedule.id }}"{% endif %} aria-hidden="true" hidden></span>{{ schedule.name }}</h5>
+        {% if not schedule.available %}<p class="design-help">The proposed schedule is unavailable. Known retained observations remain listed; requested counts do not supply missing sampling times.</p>{% endif %}
+        {% if not schedule.simulated %}<p class="design-help">This candidate was not simulated. Available sampling times remain available for inspection.</p>{% endif %}
+        {% if schedule.message %}<p class="design-help">{{ schedule.message }}</p>{% endif %}
+        {% if schedule.timing_requirements %}
+        <div class="design-preview-table"><table>
+            <caption>Retained timing checks for {{ schedule.name }} · {{ environment.label }}</caption>
+            <thead><tr><th scope="col">Requirement</th><th scope="col">Result</th><th scope="col">Status</th></tr></thead>
+            <tbody>{% for requirement in schedule.timing_requirements %}<tr>
+                <th scope="row">{{ requirement.label }}</th>
+                <td>{% if requirement.latest_selected %}Selected time: {{ timing_value(requirement.selected_time) }}; deadline: {{ timing_value(requirement.deadline) }}; time before deadline: {{ timing_value(requirement.deadline_slack) }}.
+                    {% elif requirement.status not in ('satisfied', 'not_past_deadline', 'unsatisfied') %}Not assessed.
+                    {% elif requirement.kind == 'window' %}{{ requirement.achieved_count }} / {{ requirement.minimum_count }} required {{ 'new' if requirement.count_scope == 'new' else 'retained or new' }} distinct times.
+                    {% else %}Eligible times: {% for time in requirement.qualifying_times %}{{ timing_value(time) }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}; deadline: {{ timing_value(requirement.deadline) }}.
+                    {% endif %}</td>
+                <td>{% if requirement.latest_selected %}Latest-before selection retained
+                    {% elif requirement.kind == 'latest_before' and requirement.status in ('satisfied', 'not_past_deadline') %}Deadline met; latestness not assessed
+                    {% elif requirement.status == 'satisfied' %}Met
+                    {% elif requirement.status == 'unsatisfied' %}Not met
+                    {% else %}{{ requirement.status|replace('_', ' ')|capitalize }}{% if requirement.message %}: {{ requirement.message }}{% endif %}{% endif %}</td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+        {% elif schedule.timing_message|default('') %}<p class="design-help">{{ schedule.timing_message }}</p>{% endif %}
+        {% set retained = schedule.completed_points if schedule.completed_points is defined else data.completed_points %}
+        {% set points = (retained + schedule.points)|sort(attribute='time') %}
+        {% if points %}
+        <div class="design-preview-table"><table data-exact-time-values>
+            <caption>Sampling times and retained explanations for {{ schedule.name }} · {{ environment.label }}</caption>
+            <thead><tr><th scope="col">{{ environment.label }} time</th><th scope="col">Measurements</th><th scope="col">Roles and timing contributions</th></tr></thead>
+            <tbody>{% for point in points %}<tr data-exact-time-role="{{ 'retained' if point.completed else 'proposed' }}">
+                <th scope="row">{{ point.time }}</th>
+                <td>{% if point.completed %}Retained; {{ point.completed_rows }} original {{ 'row' if point.completed_rows == 1 else 'rows' }}; {% if point.completed_units is none %}independent units not reported{% else %}{{ point.completed_units }} independent {{ 'unit' if point.completed_units == 1 else 'units' }}{% endif %}
+                    {% else %}Proposed; {% if point.new_replicates is none %}replicate count unavailable{% else %}{{ point.new_replicates }} independent {{ 'replicate' if point.new_replicates == 1 else 'replicates' }}{% endif %}{% endif %}</td>
+                <td><ul>{% for explanation in point.explanations %}<li>{{ explanation }}</li>{% endfor %}</ul></td>
+            </tr>{% endfor %}</tbody>
+        </table></div>
+        {% elif schedule.available %}<p class="design-help">No retained observations or proposed measurements in this environment.</p>{% endif %}
+    </section>
+    {% endfor %}
+    {% endfor %}
+    <p class="design-help">A time can have several roles. Window contribution does not mean that an individual time was mandatory, and deadline eligibility alone does not establish latestness. A repeated time adds measurements without another distinct-time count. The information heuristic selects a complete schedule; no separate optimality score or marginal benefit for each point is retained. Planned replicate counts apply only to new measurements.</p>
+</details>
+{% endif %}
+{%- endmacro %}

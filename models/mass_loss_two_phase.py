@@ -45,13 +45,15 @@ def model_function(x, y0, B, kb, D, t50, s):
     return y0 - early_loss - delayed_loss
 
 
-def initial_guess(x, y):
-    """Return a data-driven starting point for the mass-loss model."""
+def _initial_guess_candidates(x, y, *, normalized=False):
+    """Seed early through late transitions, allowing either response direction."""
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     mask = np.isfinite(x) & np.isfinite(y)
     if not np.any(mask):
-        return np.array([100.0, 0.0, 1.0, 1.0, 1.0, 1.0])
+        if normalized:
+            return np.array([[0.1, 1.0, 0.9, 1.0, 1.0]], dtype=float)
+        return np.array([[100.0, 0.0, 1.0, 1.0, 1.0, 1.0]], dtype=float)
 
     x = x[mask]
     y = y[mask]
@@ -59,25 +61,44 @@ def initial_guess(x, y):
     x = x[order]
     y = y[order]
 
-    x_min = float(np.nanmin(x))
-    x_max = float(np.nanmax(x))
-    span = max(x_max - x_min, np.finfo(float).eps)
+    x_min = float(x[0])
+    span = float(np.ptp(x)) or 1.0
 
-    y0 = float(y[0])
+    y0 = 1.0 if normalized else float(y[0])
     y_end = float(y[-1])
-    response_span = max(abs(float(np.nanmax(y) - np.nanmin(y))), np.finfo(float).eps)
+    response_span = float(np.ptp(y))
 
-    n_early = max(2, int(np.ceil(len(y) / 3))) if len(y) >= 2 else 1
-    early_level = float(np.nanmedian(y[:n_early]))
-    burst_loss = max(0.0, y0 - early_level)
-    total_loss = max(response_span, y0 - y_end)
-    delayed_loss = max(response_span * 0.25, total_loss - burst_loss)
+    n_early = max(2, int(np.ceil(len(y) / 3)))
+    early_level = float(np.median(y[:n_early]))
+    burst_loss = y0 - early_level
+    total_loss = y0 - y_end
+    delayed_loss = total_loss - burst_loss
+    direction = delayed_loss or total_loss or 1.0
+    delayed_loss = np.copysign(max(abs(delayed_loss), response_span * 0.25), direction)
 
-    burst_rate = 1.0 / max(span * 0.1, np.finfo(float).eps)
-    midpoint = x_min + 0.75 * span
-    transition_width = max(span * 0.1, np.finfo(float).eps)
+    burst_rate = 10.0 / span
+    transition_width = span * 0.1
+    half_response = (float(y[0]) + y_end) / 2.0
+    observed_midpoint = float(x[np.argmin(np.abs(y - half_response))])
+    midpoints = np.unique([
+        observed_midpoint,
+        x_min + 0.25 * span,
+        x_min + 0.5 * span,
+        x_min + 0.75 * span,
+    ])
 
-    return np.array([y0, burst_loss, burst_rate, delayed_loss, midpoint, transition_width], dtype=float)
+    candidates = []
+    for midpoint in midpoints:
+        candidate = [burst_loss, burst_rate, delayed_loss, midpoint, transition_width]
+        if not normalized:
+            candidate.insert(0, y0)
+        candidates.append(candidate)
+    return np.asarray(candidates, dtype=float)
+
+
+def initial_guess(x, y):
+    """Return a few data-driven starting points for the two-phase model."""
+    return _initial_guess_candidates(x, y)
 
 
 model_function.supports_tau = False

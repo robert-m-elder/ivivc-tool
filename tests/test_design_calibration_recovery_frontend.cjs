@@ -67,6 +67,13 @@ function fixture({data = payload(), missingRenderer = false} = {}) {
         swatches.push(add('data-calibration-swatch', root, 'span', candidate.id));
         available.push(add('data-calibration-availability', panel, 'p', candidate.id));
     });
+    const scheduleDetails = add('data-calibration-schedule-details', root, 'details');
+    const scheduleEmpty = add('data-calibration-schedule-empty', scheduleDetails, 'p'); scheduleEmpty.hidden = true;
+    const scheduleRows = data.candidates.flatMap(candidate => ['in_vitro', 'in_vivo'].map(side => {
+        const row = add('data-calibration-schedule-detail', scheduleDetails, 'section', candidate.id);
+        row.textContent = JSON.stringify({side, retained: [2], proposed: [2, 4.123456789002]});
+        return row;
+    }));
     const environment = add('data-calibration-environment', panel, 'select');
     const selectionStatus = add('data-calibration-selection-status', panel, 'p');
     const status = add('data-calibration-recovery-status', panel, 'p');
@@ -95,7 +102,7 @@ function fixture({data = payload(), missingRenderer = false} = {}) {
     const api = window.DesignCalibrationRecovery;
     api.initialize(holder);
     return {holder, root, environment, controls, swatches, available, plot, values, valuesBody, example, exampleStatus, examplePlot,
-        exampleBody, status, selectionStatus, calls, api,
+        exampleBody, status, selectionStatus, calls, api, scheduleDetails, scheduleEmpty, scheduleRows,
         change(control, value) { if (typeof value === 'boolean') control.checked = value; else control.value = value; root.dispatchEvent({type: 'change', target: control}); },
         toggle(control) { control.open = true; control.dispatchEvent({type: 'toggle'}); }};
 }
@@ -125,6 +132,42 @@ test('selection is capped at three and colors remain stable across environment c
     assert.deepEqual(plain(f.api.getSelection(f.root)), original);
     assert.match(f.selectionStatus.textContent, /3 of 3/);
     assert.equal(f.swatches[1].style.values['--schedule-color'], original.colors['calibration-design-1']);
+});
+
+test('exact-time disclosures follow direct selection for both approaches without changing their state or coordinates', async () => {
+    for (const supported of [true, false]) for (const missingRenderer of [false, true]) {
+        const data = payload();
+        data.supported = supported;
+        data.approach_id = supported ? 'approach2' : 'approach1';
+        const before = JSON.stringify(data);
+        const f = fixture({data, missingRenderer});
+        const originalRows = f.scheduleRows.map(row => row.textContent);
+        const shown = () => f.scheduleRows.filter(row => !row.hidden)
+            .map(row => row.dataset.calibrationScheduleDetail);
+        await settle();
+        assert.deepEqual(shown(), ['calibration-design-0', 'calibration-design-0']);
+        assert.equal(f.scheduleEmpty.hidden, true);
+        assert.equal(f.scheduleDetails.open, false);
+        f.scheduleDetails.open = true;
+        f.change(f.controls[1], true);
+        const retainedColor = f.api.getSelection(f.root).colors['calibration-design-1'];
+        if (supported) f.change(f.environment, 'in_vitro');
+        f.change(f.controls[0], false);
+        assert.deepEqual(shown(), ['calibration-design-1', 'calibration-design-1']);
+        assert.equal(f.api.getSelection(f.root).colors['calibration-design-1'], retainedColor);
+        assert.equal(f.scheduleDetails.open, true);
+        f.change(f.controls[1], false);
+        assert.deepEqual(shown(), []);
+        assert.equal(f.scheduleEmpty.hidden, false);
+        assert.equal(f.scheduleDetails.open, true);
+        f.scheduleDetails.open = false;
+        f.change(f.controls[0], true);
+        assert.deepEqual(shown(), ['calibration-design-0', 'calibration-design-0']);
+        assert.equal(f.scheduleEmpty.hidden, true);
+        assert.equal(f.scheduleDetails.open, false);
+        assert.deepEqual(f.scheduleRows.map(row => row.textContent), originalRows);
+        assert.equal(JSON.stringify(data), before);
+    }
 });
 
 test('fixed calibration curve and existing example observations appear once', () => {
