@@ -11,7 +11,7 @@
     <p class="design-help">Choose curve recovery in either or both environments, with optional IVIVC assessment. Each selected assessment uses the same simulated observations. Recovery, relationship, and target results are reported separately, without an overall ranking.</p>
     {{ field_error('combined-assessments') }}
     {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-    <fieldset class="design-input-box" data-input-environment="{{ side }}" data-input-purpose="assessment">
+    <fieldset class="design-input-box design-environment-group" data-input-environment="{{ side }}" data-input-purpose="assessment">
         <legend>{{ title }} curve recovery</legend>
     <div class="design-field">
         <label class="design-checkbox-label" for="combined_recover_{{ side }}"><input id="combined_recover_{{ side }}" name="combined_recover_{{ side }}" type="checkbox" value="on"{% if side == 'in_vivo' %} checked{% endif %}> Assess {{ title|lower }} curve recovery</label>
@@ -41,10 +41,10 @@
 {% macro combined_data(planning_models, datasets, reference_options) -%}
 {% call preprocessing_inputs('combined_', 'combined-normalization-help') %}Apply preprocessing once to measured sources using fixed constants, and transform their retained responses and SD/SEM with those same constants. IVIVC calibration, generating targets, scaling sources, and independent assessment targets use their own constants once. Retained in vivo observations for an IVIVC or scaled reference must already use its analyzed response scale; they are not normalized again. Initial-value normalization uses the first source row. Future SD must use the analyzed response scale.{% endcall %}
 {% for side, title, role in [('in_vitro', 'In vitro', 'in-vitro'), ('in_vivo', 'In vivo', 'in-vivo')] %}
-<fieldset class="design-comparison-options design-input-box" data-input-environment="{{ side }}" data-combined-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
-    <legend>{{ title }} data and expected behavior</legend>
+<fieldset class="design-comparison-options design-input-box design-environment-group" data-input-environment="{{ side }}" data-combined-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+    <legend>{{ title }}</legend>
     <div class="design-field">
-        <label for="combined_{{ side }}_mode">{{ title }} study</label>
+        <label for="combined_{{ side }}_mode">Study</label>
         <select id="combined_{{ side }}_mode" name="combined_{{ side }}_mode">
             <option value="prospective" selected>New study</option>
             <option value="additions">Add measurements to retained observations</option>
@@ -57,10 +57,9 @@
         <p class="design-help">These observations remain unchanged in every candidate study. New measurements at an existing time add independent observations; they do not replace earlier rows or divide historical SEM again.</p>
         <p class="design-help" data-combined-retained-scale="{{ side }}">Enter retained responses and SD/SEM on their original scale. The selected preprocessing uses the same fixed constants for the measured source and retained observations.</p>
     </div>
-    <fieldset class="design-input-box" data-input-purpose="source">
-        <legend>Source of expected behavior</legend>
+    <div class="design-input-box" data-input-purpose="source">
     <div class="design-field">
-        <label for="combined_{{ side }}_source">Source of expected {{ title|lower }} behavior</label>
+        <label for="combined_{{ side }}_source">Expected behavior from</label>
         <select id="combined_{{ side }}_source" name="combined_{{ side }}_source" aria-describedby="combined-{{ side }}-source-help">
             <option value="file" selected>Fit a separate measured source dataset</option>
             {% if side == 'in_vivo' %}
@@ -74,19 +73,19 @@
         {{ field_error('combined_' ~ side ~ '_source') }}
     </div>
     <div data-combined-source-file="{{ side }}">
-        {{ data_upload(datasets['combined-' ~ role ~ '-source-file'], environment=side, purpose='source') }}
+        {{ data_upload(datasets['combined-' ~ role ~ '-source-file'], environment=side, purpose='source', display_label='Measured source data') }}
         <p class="design-help">This dataset describes expected behavior. Its rows are not counted as retained or proposed study observations.</p>
     </div>
     <div data-combined-source-controls="{{ side }}">
         <div class="design-field">
-            <label for="combined_{{ side }}_model">{{ title }} expected-behavior model</label>
+            <label for="combined_{{ side }}_model">Source model</label>
             <select id="combined_{{ side }}_model" name="combined_{{ side }}_model">
                 {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
             </select>
             {{ field_error('combined_' ~ side ~ '_model') }}
         </div>
         <div class="design-field">
-            <label class="design-checkbox-label" for="combined_{{ side }}_allow_extrapolation"><input id="combined_{{ side }}_allow_extrapolation" name="combined_{{ side }}_allow_extrapolation" type="checkbox" value="on"> Allow fitted {{ title|lower }} source extrapolation</label>
+            <label class="design-checkbox-label" for="combined_{{ side }}_allow_extrapolation"><input id="combined_{{ side }}_allow_extrapolation" name="combined_{{ side }}_allow_extrapolation" type="checkbox" value="on"> Allow fitted source extrapolation</label>
             <p class="design-help">Enable only when extending the fitted source beyond its observed times is a reasonable planning assumption.</p>
             {{ field_error('combined_' ~ side ~ '_allow_extrapolation') }}
         </div>
@@ -120,7 +119,7 @@
         <p class="design-help">Updating reweights the separate reference's complete trajectories once using retained observations and their precision. The prior must use data independent of those observations. Fitting the retained observations directly does not perform this additional update.</p>
         {{ field_error('combined_' ~ side ~ '_reference_update') }}
     </div>
-    </fieldset>
+    </div>
 </fieldset>
 {% endfor %}
 {%- endmacro %}
@@ -137,7 +136,7 @@
     <p class="design-help">Updating a separate reference requires supplied SD/SEM or this explicit fallback. Supplied SD/SEM takes precedence. The fallback treats each unqualified retained row as one independent observation, with SD evaluated once at its observed response and time. Planned replicate counts apply only to new measurements.</p>
     {{ field_error('combined_' ~ side ~ '_historical_error') }}
 </div>
-<div class="design-input-box" data-input-environment="{{ side }}" data-combined-future="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+<div data-input-environment="{{ side }}" data-combined-future="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
     <p class="design-help" data-combined-fallback-only="{{ side }}" hidden>This variability model supplies missing retained precision for the reference update. It does not allocate new measurements or replicates.</p>
     {{ future_variability('combined_' ~ side ~ '_', datasets['combined-' ~ role ~ '-sd-profile-file'], side, hooks='combined') }}
 </div>
@@ -178,7 +177,7 @@
             </div>
         </div>
         {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-        <fieldset class="design-course-options design-combined-allocation design-input-box" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sweep-side="{{ side }}" hidden>
+        <fieldset class="design-course-options design-combined-allocation design-input-box design-environment-group" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sweep-side="{{ side }}" hidden>
             <legend data-combined-sweep-side-label="{{ side }}">{{ title }} count choices</legend>
             <div class="design-field-grid">
                 <div class="design-field">
@@ -220,7 +219,7 @@
                 <button type="button" class="design-combined-remove" data-remove-combined-candidate="{{ index }}" disabled>Remove design</button>
             </div>
             {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-            <fieldset class="design-course-options design-combined-allocation design-input-box" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-candidate-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+            <fieldset class="design-course-options design-combined-allocation design-input-box design-environment-group" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-candidate-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
                 <legend>Additional {{ title|lower }} measurements</legend>
                 <div class="design-field-grid design-combined-candidate-grid">
                     <div class="design-field">
@@ -280,7 +279,7 @@
 </fieldset>
 {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
 {% set prefix = 'combined_' ~ side ~ '_' %}
-<fieldset class="design-comparison-options design-input-box" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sampling-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+<fieldset class="design-comparison-options design-input-box design-environment-group" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sampling-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
     <legend>{{ title }} sampling opportunities and timing</legend>
     <div class="design-field">
         <label class="design-checkbox-label" for="{{ prefix }}constraints"><input id="{{ prefix }}constraints" name="{{ prefix }}constraints" type="checkbox" value="on"> Apply sampling constraints to manually specified schedules</label>
@@ -288,42 +287,46 @@
         <p class="design-help">Generated schedules always use these rules. Select this option to constrain manually specified measurement times and inspect their timing requirements.</p>
     </div>
     <div data-combined-sampling-controls="{{ side }}" hidden>
-        <div class="design-field" data-combined-retained-sampling="{{ side }}" hidden>
-            <label for="{{ prefix }}first_time_mode">Start proposed sampling opportunities</label>
-            <select id="{{ prefix }}first_time_mode" name="{{ prefix }}first_time_mode">
-                <option value="specified" selected>Specify a time</option>
-                <option value="latest_completed">Latest retained time</option>
-            </select>
-            {{ field_error(prefix ~ 'first_time_mode') }}
+        <div class="design-field-grid design-sampling-policy-grid">
+            <div class="design-field" data-combined-retained-sampling="{{ side }}" hidden>
+                <label for="{{ prefix }}first_time_mode">Start proposed sampling opportunities</label>
+                <select id="{{ prefix }}first_time_mode" name="{{ prefix }}first_time_mode">
+                    <option value="specified" selected>Specify a time</option>
+                    <option value="latest_completed">Latest retained time</option>
+                </select>
+                {{ field_error(prefix ~ 'first_time_mode') }}
+            </div>
+            <div class="design-field" data-combined-retained-sampling="{{ side }}" hidden>
+                <label for="{{ prefix }}future_policy">Where new measurements may be proposed</label>
+                <select id="{{ prefix }}future_policy" name="{{ prefix }}future_policy">
+                    <option value="future_only" selected>After the latest retained time only</option>
+                    <option value="gap_fill">Allow earlier elapsed times to fill gaps</option>
+                </select>
+                <p class="design-help">Gap filling may require a new experimental cohort. Timing requirements with retained observations currently require future-only sampling.</p>
+                {{ field_error(prefix ~ 'future_policy') }}
+            </div>
         </div>
         <div class="design-field-grid design-opportunity-grid">
-            <div data-combined-first-specified="{{ side }}">{{ number_field(prefix ~ 'first_time', 'First opportunity', 0, 0, 'any') }}</div>
+            <div class="design-field-slot" data-combined-first-specified="{{ side }}">{{ number_field(prefix ~ 'first_time', 'First opportunity', 0, 0, 'any') }}</div>
             {{ number_field(prefix ~ 'last_time', 'Last opportunity bound', 52, 0, 'any') }}
             {{ number_field(prefix ~ 'time_step', 'Step between opportunities', 2, 0, 'any') }}
         </div>
         <p class="design-help">Use the elapsed-time units and origin for this environment. The grid starts at the first opportunity and stops at its last point at or before the last bound, with at most 500 opportunities. Retained times stay fixed and are excluded from generated additions.</p>
-        <div class="design-field">
-            <label for="{{ prefix }}fixed_times">Required proposed times</label>
-            <input id="{{ prefix }}fixed_times" name="{{ prefix }}fixed_times" type="text" value="" aria-describedby="{{ prefix }}fixed_times-help">
-            <p id="{{ prefix }}fixed_times-help" class="design-help">Optional comma-separated times that generated and explicitly constrained manual candidates must include, such as a new baseline. Required new times count toward the requested number of additional distinct times. Retained times are already included automatically.</p>
-            {{ field_error(prefix ~ 'fixed_times') }}
+        <div class="design-field-grid">
+            <div class="design-field">
+                <label for="{{ prefix }}fixed_times">Required proposed times</label>
+                <input id="{{ prefix }}fixed_times" name="{{ prefix }}fixed_times" type="text" value="" aria-describedby="{{ prefix }}fixed_times-help">
+                <p id="{{ prefix }}fixed_times-help" class="design-help">Optional comma-separated times that generated and explicitly constrained manual candidates must include, such as a new baseline. Required new times count toward the requested number of additional distinct times. Retained times are already included automatically.</p>
+                {{ field_error(prefix ~ 'fixed_times') }}
+            </div>
+            <div class="design-field">
+                <label for="{{ prefix }}excluded_times">Unavailable proposed times</label>
+                <input id="{{ prefix }}excluded_times" name="{{ prefix }}excluded_times" type="text" value="">
+                <p class="design-help">Optional comma-separated times excluded from new sampling. These exclusions do not remove retained observations.</p>
+                {{ field_error(prefix ~ 'excluded_times') }}
+            </div>
         </div>
         {{ number_field(prefix ~ 'baseline_time', 'Milestone baseline time', 0, 0, 'any', 'Defines the response decrease for milestone bounds. This setting does not add a measurement; include a required baseline above if needed. An observation with the fixed timing-baseline role is excluded from window coverage counts.') }}
-        <div class="design-field">
-            <label for="{{ prefix }}excluded_times">Unavailable proposed times</label>
-            <input id="{{ prefix }}excluded_times" name="{{ prefix }}excluded_times" type="text" value="">
-            <p class="design-help">Optional comma-separated times excluded from new sampling. These exclusions do not remove retained observations.</p>
-            {{ field_error(prefix ~ 'excluded_times') }}
-        </div>
-        <div class="design-field" data-combined-retained-sampling="{{ side }}" hidden>
-            <label for="{{ prefix }}future_policy">Where new measurements may be proposed</label>
-            <select id="{{ prefix }}future_policy" name="{{ prefix }}future_policy">
-                <option value="future_only" selected>After the latest retained time only</option>
-                <option value="gap_fill">Allow earlier elapsed times to fill gaps</option>
-            </select>
-            <p class="design-help">Gap filling may require a new experimental cohort. Timing requirements with retained observations currently require future-only sampling.</p>
-            {{ field_error(prefix ~ 'future_policy') }}
-        </div>
         {{ timing_inputs(prefix ~ 'timing_', 'combined-' ~ side ~ '-timing-requirements', 'combined', side) }}
     </div>
 </fieldset>

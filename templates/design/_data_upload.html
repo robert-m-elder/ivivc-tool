@@ -1,6 +1,6 @@
-{% macro data_upload(dataset, environment=none, purpose=none) -%}
+{% macro data_upload(dataset, environment=none, purpose=none, display_label=none) -%}
 <fieldset class="design-dataset design-input-box"{% if environment %} data-input-environment="{{ environment }}"{% endif %}{% if purpose %} data-input-purpose="{{ purpose }}"{% endif %} data-design-dataset="{{ dataset.id }}" data-dataset-kind="{{ dataset.kind }}" data-inspect-url="{{ url_for('inspect_data') }}" data-preview-url="{{ url_for('preview_data') }}">
-    <legend>{{ dataset.label }}</legend>
+    <legend>{{ display_label if display_label is not none else dataset.label }}</legend>
     <details data-import-panel open>
     <summary><span data-import-dataset-summary>Select a file</span></summary>
     <div class="design-dataset-content">

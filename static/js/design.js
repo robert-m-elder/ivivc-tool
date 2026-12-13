@@ -1016,9 +1016,7 @@
                 timing: count + ' requirement' + (count === 1 ? '' : 's'),
                 advanced: 'Fixed times: ' + short(value('fixed_times') || 'none') +
                     ' · Milestone baseline: ' + short(value('baseline_time') || 'not specified') +
-                    ' · Excluded times: ' + short(value('excluded_times') || 'none') +
-                    (completed && completed.checked ? ' · New times: ' +
-                        (value('future_policy') === 'gap_fill' ? 'gap filling allowed' : 'future only') : ''),
+                    ' · Excluded times: ' + short(value('excluded_times') || 'none'),
             };
             root.querySelectorAll('[data-sampling-summary]').forEach(summary => {
                 summary.textContent = summaries[summary.dataset.samplingSummary] || '';

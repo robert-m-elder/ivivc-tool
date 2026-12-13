@@ -200,6 +200,7 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         planningGroup = element("div", {"data-planning-controls": ""}, studyGroup);
         const samplingAdaptive = element("div", {"data-adaptive-controls": "", hidden: ""}, planningGroup);
         firstMode = element("select", {id: "first_time_mode", name: "first_time_mode", value: "specified"}, samplingAdaptive);
+        futurePolicy = element("select", {id: "future_policy", name: "future_policy", value: "future_only"}, samplingAdaptive);
         const specified = element("div", {"data-first-specified": ""}, planningGroup);
         firstTime = element("input", {id: "first_time", name: "first_time", value: "0"}, specified);
         alternativesDetails = element("details", {id: "sampling-alternatives"}, planningGroup);
@@ -220,8 +221,6 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         baselineTime = element("input", {id: "baseline_time", name: "baseline_time", value: "0"}, advancedTimeDetails);
         excludedTimes = element("input", {id: "excluded_times", name: "excluded_times", value: ""}, advancedTimeDetails);
         element("p", {id: "fixed_times-error", "data-error-for": "fixed_times", hidden: ""}, advancedTimeDetails);
-        const policyAdaptive = element("div", {"data-adaptive-controls": "", hidden: ""}, advancedTimeDetails);
-        futurePolicy = element("select", {id: "future_policy", name: "future_policy", value: "future_only"}, policyAdaptive);
         ivivcGroup = element("div", {"data-reference-options": "ivivc"}, planningGroup);
         ivivcApproach = element("select", {id: "ivivc_approach", name: "ivivc_approach", value: "approach2"}, ivivcGroup);
         const modelGroup = element("div", {"data-ivivc-model-fields": ""}, ivivcGroup);
@@ -2214,11 +2213,12 @@ test('sampling summaries follow edited settings and timing rows without changing
     assert.equal(page.baselineTime.value, '2');
     assert.equal(page.excludedTimes.value, '6, 10');
     assert.equal(page.manualSchedules.value, 'Early: 0, 4, 8\n\nLate: 0, 12, 20');
+    const inclusionSummary = page.advancedSummary.textContent;
     page.completed.checked = true;
     await page.emit(page.completed, 'change');
     page.futurePolicy.value = 'gap_fill';
     await page.emit(page.futurePolicy, 'change');
-    assert.match(page.advancedSummary.textContent, /New times: gap filling allowed/);
+    assert.equal(page.advancedSummary.textContent, inclusionSummary);
     assert.equal(page.requests.length, 0);
 });
 

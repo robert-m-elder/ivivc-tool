@@ -22,27 +22,37 @@ and timeline-key colors remain tied to the displayed data and figure builders.
 See [Shared app theme](app_theme.md) for the theme definitions and branch rollout.
 
 Input framing is consistent across Study planning, Calibration sampling, and
-Combined study design. Pale blue panels identify in vitro inputs and pale green
-panels identify in vivo inputs. Paired calibration data and shared controls use
-a neutral treatment. Explicit headings and labels identify the same roles, so
-color is supplementary. An in vitro source used to construct an in vivo
-reference retains its in vitro input identity inside the reference controls.
+Combined study design. Inputs use white surfaces. Main environment groups have
+a blue left border for in vitro or a green left border for in vivo; shared
+controls remain neutral. Inner groups use spacing and labels instead of more
+outlines or purpose-specific fills. Nested environment groups do not add a
+second accent. Explicit labels identify opposite-environment source data inside
+a reference group, so color remains supplementary.
 
-Recurring inner frames identify expected-behavior sources, retained data,
-measurement variability, preprocessing, assessment, and sampling controls.
-Source frames use a light lavender surface and future/supplied measurement
-variability uses a warm neutral surface. Other shared frames remain neutral.
-Error, warning, focus, and disabled-control treatments retain their existing
-meanings. Input colors do not identify candidates or change plotted series.
+Within an environment, the source selector is labeled **Expected behavior
+from**, a separate measured-source upload is **Measured source data**, and its
+model selector is **Source model**. Fully descriptive dataset names remain in
+mapping, errors, and output records. Future-measurement controls retain one
+labeled group; wrappers needed for visibility have no separate visual frame.
 
-These styles are scoped to `#design-inputs .design-input-box` in `design.css`.
-`data-input-environment` and `data-input-purpose` describe presentation only;
-existing task/source/visibility attributes still control submission and active
-fields. The `--design-input-*` tokens in the design stylesheet control these
-local surfaces and borders without changing the IVIVC app's shared theme.
-Nested frames reset their own color tokens, allowing paired data and opposite-
-environment source inputs to remain distinct. Frames fit narrow layouts and
-preserve native fieldsets, legends, labels, and validation associations.
+These styles are scoped to `#design-inputs` in `design.css`. The
+`design-environment-group` class explicitly marks main groups;
+`data-input-environment` selects their accent, while `data-input-purpose`
+remains descriptive metadata. Existing task/source/visibility attributes still
+control submission and active fields. Native fieldsets, legends, labels, and
+validation associations remain available. Error, warning, focus, disabled,
+result-panel, and plot-color treatments keep their existing meanings.
+
+Sampling controls share responsive rows across all three tasks: first
+opportunity, last opportunity bound, and step use the same adaptive grid.
+Required/fixed times and unavailable times appear side by side where space
+permits. With retained observations, the opportunity-start selector and the
+policy for new measurements share a row; study planning shows both together
+above the opportunity grid. These controls stack on narrow screens. Conditional
+first-time fields retain their visibility wrappers and align with neighboring
+fields. The milestone baseline remains separate from the time lists and near
+the unchanged timing-requirements disclosure. This setting defines a reference
+response; it does not itself request a measurement.
 
 ## Run locally
 

@@ -109,10 +109,10 @@
                 <div data-design-task="study"{% if settings.task != 'study' %} hidden{% endif %}>
                     <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="data" aria-labelledby="study-data-heading">
                         <h3 id="study-data-heading" tabindex="-1">1 · Data</h3>
-                        <fieldset class="design-input-box" data-input-environment="in_vivo" data-input-purpose="source">
-                            <legend>Source of expected in vivo behavior</legend>
+                        <fieldset class="design-input-box design-environment-group" data-input-environment="in_vivo" data-input-purpose="source">
+                            <legend>In vivo</legend>
                         <div class="design-field">
-                            <label for="reference_source">Source of expected in vivo behavior</label>
+                            <label for="reference_source">Expected behavior from</label>
                             <select id="reference_source" name="reference_source" aria-describedby="reference-source-help">
                                 <option value="measured"{% if settings.reference_source == 'measured' %} selected{% endif %}>Measured in vivo data</option>
                                 <option value="ivivc"{% if settings.reference_source == 'ivivc' %} selected{% endif %}>IVIVC prediction</option>
@@ -137,7 +137,7 @@
                         <div data-reference-source="measured"{% if settings.reference_source != 'measured' %} hidden{% endif %}>
                             <div data-measured-prior data-separate-prior-label="Separate prior in vivo data">
                             <p class="design-help" data-separate-prior-help hidden>Supply prior in vivo data from a source distinct from this study's completed observations. Upload the completed observations separately below.</p>
-                            {{ data_upload(datasets['reference-file'], environment='in_vivo', purpose='source') }}
+                            {{ data_upload(datasets['reference-file'], environment='in_vivo', purpose='source', display_label='Measured source data') }}
                             </div>
                         </div>
                         <div data-reference-source="ivivc"{% if settings.reference_source != 'ivivc' %} hidden{% endif %}>
