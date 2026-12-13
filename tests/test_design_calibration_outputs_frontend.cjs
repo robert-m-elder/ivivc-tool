@@ -282,6 +282,6 @@ test('output controller and shared renderer recover after empty and failed views
     assert.equal(f.calls.warnings.length, 1);
     f.change('prediction', 'response'); f.change('prediction', 'native'); await settle();
     assert.equal(f.panels.prediction.plot.querySelector('[data-design-plot-target]').hidden, false);
-    assert.match(f.panels.prediction.plot.querySelector('[data-design-plot-status]').textContent, /Interactive plot ready/);
+    assert.equal(f.panels.prediction.plot.querySelector('[data-design-plot-fallback]').hidden, true);
     assert.ok(f.calls.renders.every(call => call.method === 'newPlot'));
 });

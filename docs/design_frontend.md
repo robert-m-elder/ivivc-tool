@@ -54,6 +54,14 @@ fields. The milestone baseline remains separate from the time lists and near
 the unchanged timing-requirements disclosure. This setting defines a reference
 response; it does not itself request a measurement.
 
+Subsection headings and table captions use darker, semibold text, with captions
+at the normal body size. Captions remain native table captions, including the
+empirical time-scale ratio and weight table; no duplicate headings are added.
+Explanatory notes retain their smaller, muted treatment. Successfully rendered
+plots clear their status message and its empty spacing. The existing live
+status region still reports loading, empty results, and unavailable interactive
+plots, with numerical and static fallbacks retained.
+
 ## Run locally
 
 From the repository root, using the project's Python 3.12 environment with

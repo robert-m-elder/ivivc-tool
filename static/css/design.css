@@ -66,6 +66,10 @@
 .design-page h1 { margin: 0; font-size: 1.45rem; }
 .design-page h2 { margin: 1.35rem 0 .65rem; font-size: 1.25rem; color: var(--app-heading); }
 .design-page h3 { margin: 0 0 1rem; font-size: 1.1rem; color: var(--app-heading-accent); }
+.design-page h4,
+.design-page h5 { color: var(--design-text); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.design-page h4 { margin: 1rem 0 .5rem; font-size: 1rem; }
+.design-page h5 { margin: .8rem 0 .4rem; font-size: .95rem; }
 .design-page p { margin: .5rem 0; }
 .design-page main { padding-bottom: 2rem; }
 .design-page .design-muted,
@@ -444,7 +448,16 @@
 .design-page .design-sampling-policy-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
 
 .design-page .design-settings-table { width: 100%; border-collapse: collapse; }
-.design-page .design-settings-table caption { text-align: left; margin-bottom: .5rem; color: var(--design-muted); }
+.design-page .design-settings-table caption,
+.design-page .design-preview-table caption {
+    text-align: left;
+    margin-bottom: .5rem;
+    color: var(--design-text);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
 .design-page .design-settings-table th,
 .design-page .design-settings-table td { text-align: left; vertical-align: top; overflow-wrap: anywhere; padding: .65rem .5rem; border-bottom: 1px solid var(--design-border); }
 .design-page .design-settings-table th { width: 46%; }
@@ -710,7 +723,6 @@
 .design-page .design-preview-series h5 { font-size: .95rem; margin: .5rem 0; }
 .design-page .design-preview-table { overflow-x: auto; }
 .design-page .design-preview-table table { width: 100%; border-collapse: collapse; font-size: .875rem; }
-.design-page .design-preview-table caption { text-align: left; margin-bottom: .5rem; color: var(--design-muted); }
 .design-page .design-preview-table th,
 .design-page .design-preview-table td { text-align: left; vertical-align: top; padding: .55rem; border-bottom: 1px solid var(--design-border); }
 .design-page .design-preview-table td { font-variant-numeric: tabular-nums; }
@@ -809,6 +821,7 @@
 .design-page textarea[aria-invalid="true"] { border-color: var(--design-error); }
 .design-page [data-planning-controls] > h4 { margin-top: .25rem; }
 .design-page [data-design-plot-target] { width: 100%; min-width: 0; height: 380px; }
+.design-page [data-design-plot-status]:empty { margin: 0; }
 .design-page [data-design-plot-target][hidden] { display: none; }
 .design-page #planning-performance-plot-interactive,
 .design-page #combined-effort-interactive { height: auto; min-height: 480px; }

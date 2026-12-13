@@ -106,7 +106,7 @@ function fixture({payload = data(), missingRenderer = false, failEndpoint = fals
             }
             target.hidden = false;
             fallback.hidden = true;
-            status.textContent = spec.empty_message || 'Interactive plot ready.';
+            status.textContent = spec.empty_message || '';
             return Promise.resolve({ok: true, empty: !spec.data.length});
         },
         purge(wrapper) { calls.purges.push(wrapper); },
@@ -187,7 +187,7 @@ test('all noncrossing or invalid outcomes remain explicit when no finite median 
     assert.match(f.calls.updates.at(-1).spec.layout.annotations[0].text, /No finite values/);
     f.change(f.measure, 'irmse');
     assert.equal(f.target.hidden, false);
-    assert.match(f.status.textContent, /Interactive plot ready/);
+    assert.equal(f.fallback.hidden, true);
     assert.ok(f.calls.updates.at(-1).spec.data.length > 0);
 });
 
@@ -256,7 +256,7 @@ test('numerical controls survive plotting failure and returning to IRMSE recover
     failed.change(failed.measure, 'irmse');
     await settle();
     assert.equal(failed.target.hidden, false);
-    assert.match(failed.status.textContent, /Interactive plot ready/);
+    assert.equal(failed.fallback.hidden, true);
     assert.ok(failed.calls.renders.every(call => call.method === 'newPlot'));
 });
 
@@ -282,7 +282,7 @@ test('performance controller and shared renderer switch through finite, empty, a
     await settle();
     assert.equal(f.target.hidden, false);
     assert.equal(f.cells[0][0].textContent, '4');
-    assert.match(f.status.textContent, /Interactive plot ready/);
+    assert.equal(f.fallback.hidden, true);
     assert.match(f.calls.renders.at(-1).layout.title.text, /Curve error/);
     assert.ok(f.calls.renders.every(call => call.method === 'newPlot'));
     assert.equal(f.calls.warnings.length, 0);

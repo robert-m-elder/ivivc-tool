@@ -83,7 +83,7 @@ test('initialization renders finite numerical data once and uses shared interact
     assert.equal(config.toImageButtonOptions.format, 'svg');
     assert.equal(f.target.hidden, false);
     assert.equal(f.fallback.hidden, true);
-    assert.match(f.status.textContent, /Interactive plot ready/);
+    assert.equal(f.status.textContent, '');
 });
 
 test('a failed CDN load preserves static output and does not reject the result request', async () => {
@@ -187,7 +187,7 @@ test('missing optional containers and rejected resizes leave the successful char
     await Promise.resolve();
     assert.equal(f.target.hidden, false);
     assert.equal(f.fallback.hidden, true);
-    assert.match(f.status.textContent, /Interactive plot ready/);
+    assert.equal(f.calls.react.length, 1);
     f.api.purge(null);
     f.api.resize(null);
 });
@@ -196,6 +196,28 @@ function updatedSpec(label) {
     return {data: [{x: [0, 1], y: [1, 2], name: label}],
         layout: {title: {text: label}, uirevision: 'selection-view'}};
 }
+
+test('plot status reports pending and empty views, then clears when estimates return', async () => {
+    let release;
+    const f = fixture({react: () => new Promise(resolve => { release = resolve; })});
+    const empty = {...updatedSpec('Empty'), data: [], empty_message: 'No estimates are available.'};
+    const pending = f.api.update(f.wrapper, empty);
+    await Promise.resolve();
+    assert.ok(f.status.textContent.trim());
+    assert.equal(f.fallback.hidden, false);
+    release();
+    assert.deepEqual(plain(await pending), {ok: true, empty: true});
+    assert.equal(f.status.textContent, empty.empty_message);
+
+    const recovered = f.api.update(f.wrapper, updatedSpec('Available'));
+    await Promise.resolve();
+    assert.ok(f.status.textContent.trim());
+    release();
+    assert.deepEqual(plain(await recovered), {ok: true, empty: false});
+    assert.equal(f.target.hidden, false);
+    assert.equal(f.fallback.hidden, true);
+    assert.equal(f.status.textContent, '');
+});
 
 test('a supplied update can initialize a figure and later updates preserve shared configuration', async () => {
     const f = fixture();
@@ -275,7 +297,7 @@ test('a rejected update resolves without losing the fallback and a later update 
     fail = false;
     await f.api.update(f.wrapper, updatedSpec('Recovered'));
     assert.equal(f.calls.react.length, 3);
-    assert.match(f.status.textContent, /Interactive plot ready/);
+    assert.equal(f.target.hidden, false);
     assert.equal(f.fallback.hidden, true);
 });
 

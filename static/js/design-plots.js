@@ -119,8 +119,7 @@
                         state.rendered = true;
                         state.outcome = {ok: true, empty: Boolean(figure.empty_message)};
                         if (state.fallback) state.fallback.hidden = true;
-                        if (state.status) state.status.textContent = figure.empty_message ||
-                            'Interactive plot ready. Hover for values; use the plot toolbar to zoom, reset, or download an SVG.';
+                        if (state.status) state.status.textContent = figure.empty_message || '';
                         resizeFigure(state);
                     } catch (error) {
                         clear(state);
