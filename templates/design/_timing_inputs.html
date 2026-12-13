@@ -29,7 +29,7 @@
 {%- endmacro %}
 
 {% macro timing_inputs(prefix='timing_', identifier='timing-requirements', task='study', environment='') -%}
-<details id="{{ identifier }}" class="design-advanced design-sampling-options design-input-box" data-input-environment="{{ environment if environment else 'in_vivo' }}" data-input-purpose="sampling" tabindex="-1" data-timing-editor data-timing-prefix="{{ prefix }}" data-timing-task="{{ task }}"{% if environment %} data-timing-side="{{ environment }}"{% endif %}>
+<details id="{{ identifier }}" class="design-advanced design-sampling-options design-input-box design-input-subframe" data-input-environment="{{ environment if environment else 'in_vivo' }}" data-input-purpose="sampling" tabindex="-1" data-timing-editor data-timing-prefix="{{ prefix }}" data-timing-task="{{ task }}"{% if environment %} data-timing-side="{{ environment }}"{% endif %}>
     <summary>Timing requirements <span class="design-option-summary" data-timing-summary{% if task == 'study' %} data-sampling-summary="timing"{% endif %}>0 requirements</span></summary>
     <div class="design-sampling-content">
     <p class="design-help">Optionally require sampling within a window, or choose the latest feasible time before a deadline. Add multiple requirements when needed. Windows include their upper bound and exclude their lower bound and baseline measurements.</p>

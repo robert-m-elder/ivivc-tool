@@ -14,6 +14,7 @@
     /* Environment accents are separate from status colors and plot palettes. */
     --design-input-vitro-border: #496f99;
     --design-input-vivo-border: #47755f;
+    --design-input-frame-border: #c9c9c9;
     margin: 0;
     background: var(--design-background);
     color: var(--design-text);
@@ -277,37 +278,51 @@
 }
 
 .design-page .design-field { min-width: 0; margin-bottom: 1rem; }
-/* Headings and spacing group inputs. Only main environment groups get an
-   accent; inner fieldsets keep their labels without creating more cards. */
+/* Main cards match the results. Explicit frame classes mark meaningful groups;
+   import internals and visibility wrappers inherit their containing surface. */
 .design-page #design-inputs :is(.design-input-box, .design-comparison-options, .design-sampling-options) {
     min-width: 0;
     margin: .8rem 0;
     padding: 0;
     border: 0;
     border-radius: 0;
+    background: transparent;
+}
+.design-page #design-inputs .design-section {
+    margin-block: 1.5rem;
+    padding: 1.2rem;
+    border: 1px solid var(--design-border);
+    border-radius: var(--app-radius-panel);
     background: var(--design-panel);
 }
-.design-page #design-inputs .design-section { margin-block: 1.5rem; }
-.design-page #design-inputs .design-environment-group {
-    padding: .25rem 0 .25rem 1rem;
+.design-page #design-inputs :is(.design-input-frame, .design-input-subframe) {
+    padding: 1rem;
+    border: 1px solid var(--design-input-frame-border);
+    border-radius: var(--app-radius-small);
+    background: var(--design-panel);
+}
+.design-page #design-inputs .design-input-subframe {
+    padding: .85rem;
+    background: var(--design-soft);
+}
+.design-page #design-inputs .design-environment-group:is(.design-input-frame, .design-input-subframe) {
     border-inline-start: 4px solid var(--design-border);
 }
-.design-page #design-inputs .design-environment-group[data-input-environment="in_vitro"] {
+.design-page #design-inputs .design-environment-group:is(.design-input-frame, .design-input-subframe)[data-input-environment="in_vitro"] {
     border-inline-start-color: var(--design-input-vitro-border);
 }
-.design-page #design-inputs .design-environment-group[data-input-environment="in_vivo"] {
+.design-page #design-inputs .design-environment-group:is(.design-input-frame, .design-input-subframe)[data-input-environment="in_vivo"] {
     border-inline-start-color: var(--design-input-vivo-border);
 }
-.design-page #design-inputs .design-environment-group .design-environment-group {
-    padding: 0;
-    border: 0;
+.design-page #design-inputs .design-environment-group .design-environment-group:is(.design-input-frame, .design-input-subframe) {
+    border-inline-start: 1px solid var(--design-input-frame-border);
 }
 .design-page #design-inputs .design-input-box > legend { padding-inline: .3rem; font-weight: 600; }
 .design-page #design-inputs .design-input-box > h4 { margin: 0 0 .65rem; }
 .design-page #design-inputs details.design-input-box > summary { font-weight: 600; cursor: pointer; }
 @media (max-width: 40rem) {
-    .design-page #design-inputs .design-environment-group { padding-inline-start: .65rem; }
-    .design-page #design-inputs .design-environment-group .design-environment-group { padding: 0; }
+    .design-page #design-inputs .design-section { padding: .9rem; }
+    .design-page #design-inputs :is(.design-input-frame, .design-input-subframe) { padding: .65rem; }
 }
 .design-page .design-model-equations td { vertical-align: middle; }
 .design-page .design-model-equations code { white-space: normal; overflow-wrap: anywhere; }

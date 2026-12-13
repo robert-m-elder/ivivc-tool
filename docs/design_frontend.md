@@ -22,12 +22,22 @@ and timeline-key colors remain tied to the displayed data and figure builders.
 See [Shared app theme](app_theme.md) for the theme definitions and branch rollout.
 
 Input framing is consistent across Study planning, Calibration sampling, and
-Combined study design. Inputs use white surfaces. Main environment groups have
-a blue left border for in vitro or a green left border for in vivo; shared
-controls remain neutral. Inner groups use spacing and labels instead of more
-outlines or purpose-specific fills. Nested environment groups do not add a
-second accent. Explicit labels identify opposite-environment source data inside
-a reference group, so color remains supplementary.
+Combined study design. Main input sections use the same white cards, full
+borders, and padding as output sections. White subframes with lighter borders
+identify environment groups, individual candidates, and other substantial
+subsections. Selected groups inside them use a light neutral-gray surface:
+retained observations, expected-behavior inputs, candidate allocations, and
+larger timing or advanced groups. The same gray applies to both environments.
+Each main section has at most two framed sublevels; individual controls,
+upload/mapping internals, and visibility wrappers stay unframed and inherit the
+containing surface.
+
+Environment frames retain a blue left border for in vitro or a green left
+border for in vivo. A nested group in the same environment context uses a
+neutral outline instead of a second accent. Explicit labels identify
+opposite-environment source data inside a reference group, so color remains
+supplementary. The generic candidate wrapper has no duplicate frame; each
+named candidate and the systematic sweep have their own white frame.
 
 Within an environment, the source selector is labeled **Expected behavior
 from**, a separate measured-source upload is **Measured source data**, and its
@@ -36,12 +46,15 @@ mapping, errors, and output records. Future-measurement controls retain one
 labeled group; wrappers needed for visibility have no separate visual frame.
 
 These styles are scoped to `#design-inputs` in `design.css`. The
-`design-environment-group` class explicitly marks main groups;
-`data-input-environment` selects their accent, while `data-input-purpose`
-remains descriptive metadata. Existing task/source/visibility attributes still
-control submission and active fields. Native fieldsets, legends, labels, and
-validation associations remain available. Error, warning, focus, disabled,
-result-panel, and plot-color treatments keep their existing meanings.
+`design-input-frame` and `design-input-subframe` classes explicitly select white
+and gray groups; DOM nesting and purpose metadata do not automatically create
+frames. Shared macros select the appropriate presentation for their context.
+`design-environment-group` and `data-input-environment` identify environment
+accents, while `data-input-purpose` remains descriptive metadata. Existing
+task/source/visibility attributes still control submission and active fields.
+Native fieldsets, legends, labels, and validation associations remain available.
+Error, warning, focus, disabled, result-panel, and plot-color treatments keep
+their existing meanings.
 
 Sampling controls share responsive rows across all three tasks: first
 opportunity, last opportunity bound, and step use the same adaptive grid.

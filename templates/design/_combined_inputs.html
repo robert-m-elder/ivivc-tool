@@ -11,7 +11,7 @@
     <p class="design-help">Choose curve recovery in either or both environments, with optional IVIVC assessment. Each selected assessment uses the same simulated observations. Recovery, relationship, and target results are reported separately, without an overall ranking.</p>
     {{ field_error('combined-assessments') }}
     {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-    <fieldset class="design-input-box design-environment-group" data-input-environment="{{ side }}" data-input-purpose="assessment">
+    <fieldset class="design-input-box design-environment-group design-input-frame" data-input-environment="{{ side }}" data-input-purpose="assessment">
         <legend>{{ title }} curve recovery</legend>
     <div class="design-field">
         <label class="design-checkbox-label" for="combined_recover_{{ side }}"><input id="combined_recover_{{ side }}" name="combined_recover_{{ side }}" type="checkbox" value="on"{% if side == 'in_vivo' %} checked{% endif %}> Assess {{ title|lower }} curve recovery</label>
@@ -34,14 +34,14 @@
     </div>
 </fieldset>
 <div data-combined-ivivc-controls hidden>
-    {{ calibration_assessment(cal_options, datasets, prefix='combined', hooks='combined', target_dataset='combined-target-file') }}
+    {{ calibration_assessment(cal_options, datasets, prefix='combined', hooks='combined', target_dataset='combined-target-file', framed=true) }}
 </div>
 {%- endmacro %}
 
 {% macro combined_data(planning_models, datasets, reference_options) -%}
 {% call preprocessing_inputs('combined_', 'combined-normalization-help') %}Apply preprocessing once to measured sources using fixed constants, and transform their retained responses and SD/SEM with those same constants. IVIVC calibration, generating targets, scaling sources, and independent assessment targets use their own constants once. Retained in vivo observations for an IVIVC or scaled reference must already use its analyzed response scale; they are not normalized again. Initial-value normalization uses the first source row. Future SD must use the analyzed response scale.{% endcall %}
 {% for side, title, role in [('in_vitro', 'In vitro', 'in-vitro'), ('in_vivo', 'In vivo', 'in-vivo')] %}
-<fieldset class="design-comparison-options design-input-box design-environment-group" data-input-environment="{{ side }}" data-combined-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+<fieldset class="design-comparison-options design-input-box design-environment-group design-input-frame" data-input-environment="{{ side }}" data-combined-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
     <legend>{{ title }}</legend>
     <div class="design-field">
         <label for="combined_{{ side }}_mode">Study</label>
@@ -52,12 +52,12 @@
         </select>
         {{ field_error('combined_' ~ side ~ '_mode') }}
     </div>
-    <div class="design-input-box" data-input-purpose="retained" data-combined-existing="{{ side }}" hidden>
+    <div class="design-input-box design-input-subframe" data-input-purpose="retained" data-combined-existing="{{ side }}" hidden>
         {{ data_upload(datasets['combined-existing-' ~ role ~ '-file'], environment=side, purpose='retained') }}
         <p class="design-help">These observations remain unchanged in every candidate study. New measurements at an existing time add independent observations; they do not replace earlier rows or divide historical SEM again.</p>
         <p class="design-help" data-combined-retained-scale="{{ side }}">Enter retained responses and SD/SEM on their original scale. The selected preprocessing uses the same fixed constants for the measured source and retained observations.</p>
     </div>
-    <div class="design-input-box" data-input-purpose="source">
+    <div class="design-input-box design-input-subframe" data-input-purpose="source">
     <div class="design-field">
         <label for="combined_{{ side }}_source">Expected behavior from</label>
         <select id="combined_{{ side }}_source" name="combined_{{ side }}_source" aria-describedby="combined-{{ side }}-source-help">
@@ -101,7 +101,7 @@
         {{ data_upload(datasets['combined-time-scale-file'], environment='paired', purpose='source') }}
         <p class="design-help">These inputs generate expected in vivo behavior and do not count as study observations.</p>
     </div>
-    {{ reference_source_controls(planning_models, reference_options, prefix='combined_reference_', hooks='combined-reference', ivivc_hooks='combined-reference-ivivc', analysis_model_label='recovery model') }}
+    {{ reference_source_controls(planning_models, reference_options, prefix='combined_reference_', hooks='combined-reference', ivivc_hooks='combined-reference-ivivc', analysis_model_label='recovery model', framed=false) }}
     <div data-combined-reference-range hidden>
         <div class="design-field-grid">
             {{ number_field('combined_reference_first_time', 'Reference first in vivo time', 0, 0, 'any') }}
@@ -148,67 +148,70 @@
 <fieldset id="combined-candidates" class="design-comparison-options design-input-box" data-input-environment="paired" data-input-purpose="sampling" tabindex="-1" data-combined-candidates data-max-candidates="{{ candidate_limit }}">
     <legend>Candidate designs</legend>
     {{ field_error('combined-candidates') }}
-    <div class="design-field">
-        <label class="design-checkbox-label" for="combined_sweep_enabled"><input id="combined_sweep_enabled" name="combined_sweep_enabled" type="checkbox" value="on" checked> Generate schedules across count choices</label>
-        {{ field_error('combined_sweep_enabled') }}
-    </div>
-    <p class="design-help" data-combined-sweep-unavailable hidden>Systematic sweeps require proposed measurements. Use a named design to assess retained observations only.</p>
-    <div data-combined-sweep-controls>
-        <div class="design-field-grid design-combined-sweep-grid">
-            <div class="design-field">
-                <label for="combined_sweep_mode">Sweep mode</label>
-                <select id="combined_sweep_mode" name="combined_sweep_mode" aria-describedby="combined-sweep-help">
-                    <option value="matched" selected>Matched counts</option>
-                    <option value="in_vitro">Vary in vitro only</option>
-                    <option value="in_vivo">Vary in vivo only</option>
-                    <option value="independent">Independent counts</option>
-                </select>
-                {{ field_error('combined_sweep_mode') }}
-            </div>
-            <div class="design-field" data-combined-sweep-shared>
-                <label for="combined_sweep_number_of_times">Additional distinct times</label>
-                <input id="combined_sweep_number_of_times" name="combined_sweep_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help">
-                {{ field_error('combined_sweep_number_of_times') }}
-            </div>
-            <div class="design-field" data-combined-sweep-shared>
-                <label for="combined_sweep_replicates">Replicates per time</label>
-                <input id="combined_sweep_replicates" name="combined_sweep_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help">
-                {{ field_error('combined_sweep_replicates') }}
-            </div>
+    <fieldset class="design-input-box design-input-frame">
+        <legend>Systematic sweep</legend>
+        <div class="design-field">
+            <label class="design-checkbox-label" for="combined_sweep_enabled"><input id="combined_sweep_enabled" name="combined_sweep_enabled" type="checkbox" value="on" checked> Generate schedules across count choices</label>
+            {{ field_error('combined_sweep_enabled') }}
         </div>
-        {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-        <fieldset class="design-course-options design-combined-allocation design-input-box design-environment-group" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sweep-side="{{ side }}" hidden>
-            <legend data-combined-sweep-side-label="{{ side }}">{{ title }} count choices</legend>
-            <div class="design-field-grid">
+        <p class="design-help" data-combined-sweep-unavailable hidden>Systematic sweeps require proposed measurements. Use a named design to assess retained observations only.</p>
+        <div data-combined-sweep-controls>
+            <div class="design-field-grid design-combined-sweep-grid">
                 <div class="design-field">
-                    <label for="combined_sweep_{{ side }}_number_of_times">Additional distinct times</label>
-                    <input id="combined_sweep_{{ side }}_number_of_times" name="combined_sweep_{{ side }}_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help" disabled>
-                    {{ field_error('combined_sweep_' ~ side ~ '_number_of_times') }}
+                    <label for="combined_sweep_mode">Sweep mode</label>
+                    <select id="combined_sweep_mode" name="combined_sweep_mode" aria-describedby="combined-sweep-help">
+                        <option value="matched" selected>Matched counts</option>
+                        <option value="in_vitro">Vary in vitro only</option>
+                        <option value="in_vivo">Vary in vivo only</option>
+                        <option value="independent">Independent counts</option>
+                    </select>
+                    {{ field_error('combined_sweep_mode') }}
                 </div>
-                <div class="design-field">
-                    <label for="combined_sweep_{{ side }}_replicates">Replicates per time</label>
-                    <input id="combined_sweep_{{ side }}_replicates" name="combined_sweep_{{ side }}_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help" disabled>
-                    {{ field_error('combined_sweep_' ~ side ~ '_replicates') }}
+                <div class="design-field" data-combined-sweep-shared>
+                    <label for="combined_sweep_number_of_times">Additional distinct times</label>
+                    <input id="combined_sweep_number_of_times" name="combined_sweep_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help">
+                    {{ field_error('combined_sweep_number_of_times') }}
+                </div>
+                <div class="design-field" data-combined-sweep-shared>
+                    <label for="combined_sweep_replicates">Replicates per time</label>
+                    <input id="combined_sweep_replicates" name="combined_sweep_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help">
+                    {{ field_error('combined_sweep_replicates') }}
                 </div>
             </div>
-        </fieldset>
-        {% endfor %}
-        <p id="combined-sweep-counts-help" class="design-help">Separate choices with commas or spaces. Use distinct whole counts: 1–20 additional times and 1–100 independent replicates per proposed time.</p>
-        <p class="design-help" data-combined-sweep-summary></p>
-        <details class="design-combined-input-help">
-            <summary>How count choices become schedules</summary>
-            <div id="combined-sweep-help" class="design-help">
-                <p>Matched counts apply each time-count and replicate-count pair to every selected environment with future measurements. Each environment generates its own actual times. Three time choices and three replicate choices give nine joint candidates.</p>
-                <p>Varying one environment holds any future companion allocation at one time count and one replicate count. Independent counts combine every allocation in one environment with every allocation in the other; two three-by-three grids give 81 candidates.</p>
-                <p>Generated schedules use each environment's reference and timing rules. Additional distinct times exclude retained times and include required new times. Replicate counts are constant across a candidate's proposed times and leave historical precision unchanged.</p>
-            </div>
-        </details>
-    </div>
+            {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
+            <fieldset class="design-course-options design-combined-allocation design-input-box design-environment-group design-input-subframe" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sweep-side="{{ side }}" hidden>
+                <legend data-combined-sweep-side-label="{{ side }}">{{ title }} count choices</legend>
+                <div class="design-field-grid">
+                    <div class="design-field">
+                        <label for="combined_sweep_{{ side }}_number_of_times">Additional distinct times</label>
+                        <input id="combined_sweep_{{ side }}_number_of_times" name="combined_sweep_{{ side }}_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help" disabled>
+                        {{ field_error('combined_sweep_' ~ side ~ '_number_of_times') }}
+                    </div>
+                    <div class="design-field">
+                        <label for="combined_sweep_{{ side }}_replicates">Replicates per time</label>
+                        <input id="combined_sweep_{{ side }}_replicates" name="combined_sweep_{{ side }}_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help" disabled>
+                        {{ field_error('combined_sweep_' ~ side ~ '_replicates') }}
+                    </div>
+                </div>
+            </fieldset>
+            {% endfor %}
+            <p id="combined-sweep-counts-help" class="design-help">Separate choices with commas or spaces. Use distinct whole counts: 1–20 additional times and 1–100 independent replicates per proposed time.</p>
+            <p class="design-help" data-combined-sweep-summary></p>
+            <details class="design-combined-input-help">
+                <summary>How count choices become schedules</summary>
+                <div id="combined-sweep-help" class="design-help">
+                    <p>Matched counts apply each time-count and replicate-count pair to every selected environment with future measurements. Each environment generates its own actual times. Three time choices and three replicate choices give nine joint candidates.</p>
+                    <p>Varying one environment holds any future companion allocation at one time count and one replicate count. Independent counts combine every allocation in one environment with every allocation in the other; two three-by-three grids give 81 candidates.</p>
+                    <p>Generated schedules use each environment's reference and timing rules. Additional distinct times exclude retained times and include required new times. Replicate counts are constant across a candidate's proposed times and leave historical precision unchanged.</p>
+                </div>
+            </details>
+        </div>
+    </fieldset>
     <details id="combined-named-designs" class="design-combined-named-designs" data-combined-named-designs>
         <summary>Specific or named designs (optional)</summary>
         <p class="design-help">Add explicit schedules or selected count combinations. Included designs remain in the comparison when this section is closed.</p>
         {% for index in range(6) %}{% set prefix = 'combined_candidate_' ~ index ~ '_' %}
-        <fieldset class="design-comparison-options design-combined-named-candidate design-input-box" data-input-environment="paired" data-input-purpose="sampling" data-combined-candidate="{{ index }}" data-combined-active="false" hidden>
+        <fieldset class="design-comparison-options design-combined-named-candidate design-input-box design-input-frame" data-input-environment="paired" data-input-purpose="sampling" data-combined-candidate="{{ index }}" data-combined-active="false" hidden>
             <legend>Named design {{ index + 1 }}</legend>
             <div class="design-field-grid design-combined-candidate-header">
                 <div class="design-field">
@@ -219,7 +222,7 @@
                 <button type="button" class="design-combined-remove" data-remove-combined-candidate="{{ index }}" disabled>Remove design</button>
             </div>
             {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
-            <fieldset class="design-course-options design-combined-allocation design-input-box design-environment-group" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-candidate-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+            <fieldset class="design-course-options design-combined-allocation design-input-box design-environment-group design-input-subframe" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-candidate-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
                 <legend>Additional {{ title|lower }} measurements</legend>
                 <div class="design-field-grid design-combined-candidate-grid">
                     <div class="design-field">
@@ -279,7 +282,7 @@
 </fieldset>
 {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
 {% set prefix = 'combined_' ~ side ~ '_' %}
-<fieldset class="design-comparison-options design-input-box design-environment-group" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sampling-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+<fieldset class="design-comparison-options design-input-box design-environment-group design-input-frame" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sampling-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
     <legend>{{ title }} sampling opportunities and timing</legend>
     <div class="design-field">
         <label class="design-checkbox-label" for="{{ prefix }}constraints"><input id="{{ prefix }}constraints" name="{{ prefix }}constraints" type="checkbox" value="on"> Apply sampling constraints to manually specified schedules</label>

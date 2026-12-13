@@ -109,7 +109,7 @@
                 <div data-design-task="study"{% if settings.task != 'study' %} hidden{% endif %}>
                     <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="data" aria-labelledby="study-data-heading">
                         <h3 id="study-data-heading" tabindex="-1">1 · Data</h3>
-                        <fieldset class="design-input-box design-environment-group" data-input-environment="in_vivo" data-input-purpose="source">
+                        <fieldset class="design-input-box design-environment-group design-input-frame" data-input-environment="in_vivo" data-input-purpose="source">
                             <legend>In vivo</legend>
                         <div class="design-field">
                             <label for="reference_source">Expected behavior from</label>
@@ -149,7 +149,7 @@
                             {{ data_upload(datasets['time-scale-file'], environment='paired', purpose='source') }}
                         </div>
                         </fieldset>
-                        <div data-completed-dataset hidden>
+                        <div class="design-input-box design-input-frame design-environment-group" data-input-environment="in_vivo" data-completed-dataset hidden>
                             {{ data_upload(datasets['completed-target-file'], environment='in_vivo', purpose='retained') }}
                         </div>
                         <div class="design-input-box" data-input-environment="in_vivo" data-input-purpose="retained" data-adaptive-controls hidden>
@@ -231,7 +231,7 @@
                 <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="assessment" aria-labelledby="design-calculation-heading">
                     <h3 id="design-calculation-heading" tabindex="-1">5 · Calculation settings</h3>
                     {% include 'design/_endpoint_inputs.html' %}
-                    <details id="calculation-advanced" class="design-advanced design-sampling-options">
+                    <details id="calculation-advanced" class="design-advanced design-sampling-options design-input-frame">
                         <summary>Advanced calculation settings <span class="design-option-summary" data-calculation-summary="advanced">Parameter draws: 100{% if settings.task == 'calibration' %} · IVIVC uncertainty draws: 100{% endif %} · Simulated studies: {{ settings.n_simulations }} · Seed: {{ settings.random_seed }}</span></summary>
                         <div class="design-field-grid design-sampling-content">
                             {{ draws_input() }}
