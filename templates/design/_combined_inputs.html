@@ -315,21 +315,26 @@
             {{ number_field(prefix ~ 'time_step', 'Step between opportunities', 2, 0, 'any') }}
         </div>
         <p class="design-help">Use the elapsed-time units and origin for this environment. The grid starts at the first opportunity and stops at its last point at or before the last bound, with at most 500 opportunities. Retained times stay fixed and are excluded from generated additions.</p>
-        <div class="design-field-grid">
-            <div class="design-field">
-                <label for="{{ prefix }}fixed_times">Required proposed times</label>
-                <input id="{{ prefix }}fixed_times" name="{{ prefix }}fixed_times" type="text" value="" aria-describedby="{{ prefix }}fixed_times-help">
-                <p id="{{ prefix }}fixed_times-help" class="design-help">Optional comma-separated times that generated and explicitly constrained manual candidates must include, such as a new baseline. Required new times count toward the requested number of additional distinct times. Retained times are already included automatically.</p>
-                {{ field_error(prefix ~ 'fixed_times') }}
+        <details id="combined-{{ side }}-time-options" class="design-advanced design-sampling-options design-input-box design-input-subframe">
+            <summary>Advanced time inclusion/exclusion options</summary>
+            <div class="design-sampling-content">
+                <div class="design-field-grid">
+                    <div class="design-field">
+                        <label for="{{ prefix }}fixed_times">Required proposed times</label>
+                        <input id="{{ prefix }}fixed_times" name="{{ prefix }}fixed_times" type="text" value="" aria-describedby="{{ prefix }}fixed_times-help">
+                        <p id="{{ prefix }}fixed_times-help" class="design-help">Optional comma-separated times that generated and explicitly constrained manual candidates must include, such as a new baseline. Required new times count toward the requested number of additional distinct times. Retained times are already included automatically.</p>
+                        {{ field_error(prefix ~ 'fixed_times') }}
+                    </div>
+                    <div class="design-field">
+                        <label for="{{ prefix }}excluded_times">Unavailable proposed times</label>
+                        <input id="{{ prefix }}excluded_times" name="{{ prefix }}excluded_times" type="text" value="">
+                        <p class="design-help">Optional comma-separated times excluded from new sampling. These exclusions do not remove retained observations.</p>
+                        {{ field_error(prefix ~ 'excluded_times') }}
+                    </div>
+                </div>
+                {{ number_field(prefix ~ 'baseline_time', 'Milestone baseline time', 0, 0, 'any', 'Defines the response decrease for milestone bounds. This setting does not add a measurement; include a required baseline above if needed. An observation with the fixed timing-baseline role is excluded from window coverage counts.') }}
             </div>
-            <div class="design-field">
-                <label for="{{ prefix }}excluded_times">Unavailable proposed times</label>
-                <input id="{{ prefix }}excluded_times" name="{{ prefix }}excluded_times" type="text" value="">
-                <p class="design-help">Optional comma-separated times excluded from new sampling. These exclusions do not remove retained observations.</p>
-                {{ field_error(prefix ~ 'excluded_times') }}
-            </div>
-        </div>
-        {{ number_field(prefix ~ 'baseline_time', 'Milestone baseline time', 0, 0, 'any', 'Defines the response decrease for milestone bounds. This setting does not add a measurement; include a required baseline above if needed. An observation with the fixed timing-baseline role is excluded from window coverage counts.') }}
+        </details>
         {{ timing_inputs(prefix ~ 'timing_', 'combined-' ~ side ~ '-timing-requirements', 'combined', side) }}
     </div>
 </fieldset>

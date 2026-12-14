@@ -320,6 +320,11 @@
 .design-page #design-inputs .design-input-box > legend { padding-inline: .3rem; font-weight: 600; }
 .design-page #design-inputs .design-input-box > h4 { margin: 0 0 .65rem; }
 .design-page #design-inputs details.design-input-box > summary { font-weight: 600; cursor: pointer; }
+.design-page #design-inputs [data-timing-row][data-timing-active="true"] ~ [data-timing-row][data-timing-active="true"] {
+    margin-block-start: 1.2rem;
+    padding-block-start: 1rem;
+    border-block-start: 1px solid var(--design-input-frame-border);
+}
 @media (max-width: 40rem) {
     .design-page #design-inputs .design-section { padding: .9rem; }
     .design-page #design-inputs :is(.design-input-frame, .design-input-subframe) { padding: .65rem; }

@@ -64,8 +64,17 @@ policy for new measurements share a row; study planning shows both together
 above the opportunity grid. These controls stack on narrow screens. Conditional
 first-time fields retain their visibility wrappers and align with neighboring
 fields. The milestone baseline remains separate from the time lists and near
-the unchanged timing-requirements disclosure. This setting defines a reference
+the timing-requirements disclosure. This setting defines a reference
 response; it does not itself request a measurement.
+
+Study planning and Combined keep required/fixed times, unavailable times, and
+the milestone baseline inside a closed **Advanced time inclusion/exclusion
+options** disclosure. Combined provides one per environment. Closing these
+sections keeps their active settings in the calculation; validation opens the
+section containing an invalid field. Advanced calculation settings use the
+same light-gray disclosure treatment across all three tasks. Thin rules and
+spacing separate active timing requirements, including after earlier rows are
+removed, without adding another level of framed boxes.
 
 Subsection headings and table captions use darker, semibold text, with captions
 at the normal body size. Captions remain native table captions, including the
