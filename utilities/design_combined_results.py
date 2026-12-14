@@ -5,6 +5,7 @@ from html import escape
 
 import numpy as np
 
+from ivivc_core import get_model_spec
 from study_design_core import time_scaling_weight_summary
 
 from .design_calibration import SIDES
@@ -138,9 +139,10 @@ def _recovery_sections(result):
                                              n_trials=recovery.n_trials),
                                    join=len(recovery.evaluation_times) > 1,
                                    values=list(zip(recovery.evaluation_times, median))))
-        section = dict(side=side, label=SIDE_LABELS[side], model=model, rows=rows,
+        model_label = get_model_spec(model).display_name
+        section = dict(side=side, label=SIDE_LABELS[side], model=model, model_label=model_label, rows=rows,
                        confidence_level=_number(100 * next(iter(result.comparison.results.values())).recovery[side].confidence_level))
-        section.update(_chart(series, SIDE_LABELS[side] + ' recovered curves',
+        section.update(_chart(series, SIDE_LABELS[side] + ' recovery · ' + model_label,
                               SIDE_LABELS[side] + ' time', 'Analyzed response', 'combined-recovery-' + side))
         if section['figure'] is not None:
             data = section['figure']['data']
@@ -279,6 +281,8 @@ def _ivivc_sections(result):
         if rows:
             item = dict(key=key, title=title, candidates=rows,
                         quantity_label=rows[0]['quantity_label'], coordinate_label=rows[0]['coordinate_label'],
+                        quantity_axis_label=rows[0]['quantity_axis_label'],
+                        coordinate_axis_label=rows[0]['coordinate_axis_label'],
                         range_interpretation=('Pointwise central 95% ranges across available simulated-study estimates; '
                                               'not fitted intervals or simultaneous whole-curve coverage. '
                                               'At least two finite estimates are required at each coordinate.'))
@@ -291,12 +295,12 @@ def _ivivc_sections(result):
                     differences = np.diff(coordinate)
                     connected = bool(len(coordinate) > 1 and np.isfinite(coordinate).all() and
                                      (np.all(differences > 0) or np.all(differences < 0)))
-                    series.insert(0, dict(
-                        label='Central generating relation', color='#20313d', dash='6 4',
+                    series.append(dict(
+                        label='Central generating relation', color='#20313d', dash='6 4', width=4,
                         join=connected, meta=dict(role='reference', component='central_relation'),
                         values=list(zip(coordinate, np.asarray(central['y'], dtype=float)))))
-            item.update(_chart(series, title + ': median estimates', rows[0]['coordinate_label'],
-                               rows[0]['quantity_label'], 'combined-' + key))
+            item.update(_chart(series, title + ': median estimates', item['coordinate_axis_label'],
+                               item['quantity_axis_label'], 'combined-' + key))
             if item['figure'] is not None:
                 data = item['figure']['data']
                 data[:0] = bands
@@ -304,12 +308,17 @@ def _ivivc_sections(result):
                     trace['uid'] = 'combined-' + key + '-' + str(trace_index)
                     trace['legendgroup'] = trace['meta'].get('candidate_id', 'reference')
                     trace['showlegend'] = trace['meta'].get('component') not in ('range_lower', 'range_upper')
+                    if trace['meta'].get('component') == 'central_relation':
+                        trace['legendrank'] = 0
+                        trace['hovertemplate'] = (escape(item['coordinate_label']) + ': %{x:.6g}<br>' +
+                                                 escape(item['quantity_label']) + ': %{y:.6g}'
+                                                 '<extra>%{fullData.name}</extra>')
                     if trace['meta'].get('component') == 'median':
                         trace['mode'] = 'lines+markers' if trace['mode'] == 'lines' else 'markers'
                         trace['customdata'] = [[count, trace['meta']['n_trials']]
                                                for count in trace['meta']['available_counts']]
                         trace['hovertemplate'] = (escape(item['coordinate_label']) + ': %{x:.6g}<br>' +
-                                                 'Median estimate: %{y:.6g}<br>Usable estimates: '
+                                                 escape(item['quantity_label']) + ' (median): %{y:.6g}<br>Usable estimates: '
                                                  '%{customdata[0]}/%{customdata[1]}'
                                                  '<extra>%{fullData.name}</extra>')
                         error_y = errors.get(trace['meta']['candidate_id'])

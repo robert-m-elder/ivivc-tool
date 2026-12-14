@@ -73,7 +73,7 @@ def make_figure(series, *, band=None, observations=None, title, x_label,
         trace = dict(type='scatter', mode='lines' if line.get('join', True) else 'markers',
                      name=escape(str(line['label'])), legendgroup=f'series-{index}',
                      x=x, y=y, connectgaps=False,
-                     line=dict(color=line['color'], width=2, dash=dash),
+                     line=dict(color=line['color'], width=line.get('width', 2), dash=dash),
                      marker=dict(color=line['color'], size=7), hovertemplate=hover)
         if 'meta' in line:
             trace['meta'] = dict(line['meta'])
@@ -91,11 +91,13 @@ def make_figure(series, *, band=None, observations=None, title, x_label,
         return None
     return dict(data=data, layout=dict(
         title=dict(text=escape(str(title)), x=0.),
-        xaxis=dict(title=dict(text=text_x), showgrid=False, zeroline=False),
-        yaxis=dict(title=dict(text=text_y), gridcolor='#e5ebef', zeroline=False),
+        xaxis=dict(title=dict(text=text_x, standoff=12), automargin=True,
+                   showgrid=False, zeroline=False),
+        yaxis=dict(title=dict(text=text_y, standoff=12), automargin=True,
+                   gridcolor='#e5ebef', zeroline=False),
         font=dict(family='Arial, sans-serif', color='#20313d'),
         paper_bgcolor='white', plot_bgcolor='white',
-        margin=dict(l=70, r=25, t=65, b=80),
+        margin=dict(l=70, r=25, t=80, b=80),
         legend=dict(orientation='h', y=-.2, x=0., groupclick='togglegroup'),
         hovermode='closest', uirevision=str(identifier),
     ))

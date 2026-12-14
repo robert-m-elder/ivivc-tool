@@ -845,7 +845,10 @@
 .design-page [data-design-plot-target][hidden] { display: none; }
 .design-page #planning-performance-plot-interactive,
 .design-page #combined-effort-interactive { height: auto; min-height: 480px; }
-.design-page [data-recovery-plot] [data-design-plot-target] { height: auto; min-height: 380px; }
+.design-page :is([data-recovery-plot], [data-recovery-example-plot],
+        [data-calibration-recovery-plot], [data-calibration-example-plot],
+        [data-calibration-output-plot], [data-calibration-output-example-plot],
+        [data-combined-inspection-chart]) [data-design-plot-target] { height: auto; min-height: 380px; }
 .design-page .design-source-plots { display: grid; gap: 1rem; margin: 1rem 0; }
 .design-page .design-source-plots figure { margin: 0; }
 .design-page .design-source-plots [data-design-plot-target] { height: auto; min-height: 420px; }

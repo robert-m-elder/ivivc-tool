@@ -15,7 +15,7 @@
         {% endfor %}
         {% if plot.band %}<polygon points="{{ plot.band }}" fill="#b7d3d8" fill-opacity=".65"></polygon>{% endif %}
         {% for line in plot.series %}
-        {% if line.join %}<path d="{{ line.path }}" fill="none" stroke="{{ line.color }}" stroke-width="2" stroke-dasharray="{{ line.dash }}"></path>{% endif %}
+        {% if line.join %}<path d="{{ line.path }}" fill="none" stroke="{{ line.color }}" stroke-width="{{ line.width|default(2) }}" stroke-dasharray="{{ line.dash }}"></path>{% endif %}
         {% for x, y in line.circles %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ 3 if line.join else 5 }}" fill="{{ line.color }}"{% if line.dash %} fill-opacity=".45"{% endif %}></circle>{% endfor %}
         {% endfor %}
         {% for x, y in plot.observations %}<circle cx="{{ x }}" cy="{{ y }}" r="4" fill="#20313d" stroke="white" stroke-width="1"></circle>{% endfor %}

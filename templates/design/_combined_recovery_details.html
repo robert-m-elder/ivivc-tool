@@ -2,7 +2,7 @@
 <section class="design-section" aria-labelledby="combined-recovery-details-heading">
     <h3 id="combined-recovery-details-heading" tabindex="-1">Selected recovery values and diagnostics</h3>
     {% for section in recovery_sections %}
-    <h4 id="{{ section.identifier }}-details-heading" tabindex="-1">{{ section.label }} · {{ section.model }}</h4>
+    <h4 id="{{ section.identifier }}-details-heading" tabindex="-1">{{ section.label }} · {{ section.model_label }}</h4>
         <div class="design-preview-table"><table>
             <caption>{{ section.label }} recovery: every requested study remains in the availability counts</caption>
             <thead><tr><th scope="col">Candidate</th><th scope="col">Fits / studies</th><th scope="col">Curves / studies</th><th scope="col">Intervals / studies</th><th scope="col">Truth / studies</th><th scope="col">Mean integrated RMSE</th><th scope="col">Mean normalized RMSE</th><th scope="col">Mean maximum error</th><th scope="col">Mean curve-interval width</th></tr></thead>

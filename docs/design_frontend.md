@@ -84,6 +84,16 @@ plots clear their status message and its empty spacing. The existing live
 status region still reports loading, empty results, and unavailable interactive
 plots, with numerical and static fallbacks retained.
 
+Selected-design plots use automatic container heights, with space reserved for
+wrapped legend entries so availability notes stay below the figure. Combined
+plots keep a fixed drawing area while their total height grows with selected
+legend entries. Recovery plot titles identify the environment and registered
+model display name; the duplicate heading is omitted, and internal model keys
+remain in the complete settings. IVIVC plots use compact axis labels while
+hover text and numerical tables retain the full quantity definitions. The
+central generating relation is a neutral dashed 4-pixel line drawn above
+candidate curves, with the same emphasis in static fallbacks.
+
 ## Run locally
 
 From the repository root, using the project's Python 3.12 environment with

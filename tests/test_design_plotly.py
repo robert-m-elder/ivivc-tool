@@ -20,7 +20,7 @@ def figure(series=(), **options):
 class FigureCoordinates(unittest.TestCase):
     def test_lines_use_original_values_and_keep_independent_marker_series(self):
         value = figure([
-            dict(label='Prior', color='#123456', dash='6 4', join=True,
+            dict(label='Prior', color='#123456', dash='6 4', join=True, width=4,
                  values=[(10., .8), (20., .4)]),
             dict(label='Manual', color='#654321', join=False, values=[(15., .6)]),
         ])
@@ -29,6 +29,8 @@ class FigureCoordinates(unittest.TestCase):
         self.assertEqual(prior['y'], [.8, .4])
         self.assertEqual(prior['mode'], 'lines')
         self.assertEqual(manual['mode'], 'markers')
+        self.assertEqual(prior['line']['width'], 4)
+        self.assertEqual(manual['line']['width'], 2)
 
     def test_nonfinite_line_coordinates_are_json_null_gaps(self):
         value = figure([dict(label='Curve', color='#123456', values=[

@@ -161,7 +161,8 @@
         return [{type: 'scatter', mode: y.filter(finite).length > 1 && meta.connect_points !== false ? 'lines+markers' : 'markers',
             x, y, uid: panel.key + '-' + panel.viewKey + '-central-reference',
             name: legendName('Central generating relation'), showlegend: true,
-            legendgroup: 'central-generating-reference', line: {color: '#62717c', width: 2, dash: 'dash'},
+            legendgroup: 'central-generating-reference', legendrank: 0,
+            line: {color: '#62717c', width: 4, dash: 'dash'},
             marker: {color: '#62717c', size: 6}, connectgaps: false,
             hovertemplate: escape(meta.x_label) + ': %{x}<br>' + escape(meta.y_label) + ': %{y:.7g}<extra>%{fullData.name}</extra>',
             meta: {kind: 'central_reference'}}];
@@ -170,19 +171,26 @@
     function figure(state, panel, example) {
         const meta = panel.output.views[panel.viewKey];
         const central = !example && panel.key === 'relationship';
-        const data = central ? centralReferenceTraces(panel, meta) : truthTraces(state, panel, example, meta);
+        const data = central ? [] : truthTraces(state, panel, example, meta);
         selected(state, panel).forEach((candidate, index) => data.push(...candidateTraces(state, panel, candidate, index, example, meta)));
+        // Draw the generating relation last so overlapping candidate curves
+        // and their filled ranges cannot cover it.
+        if (central) data.push(...centralReferenceTraces(panel, meta));
         const key = ['calibration-output', panel.key, panel.viewKey, example ? 'example' : 'summary',
             ...state.selection.selectedIds.map(id => id + '-' + (state.selection.colors[id] || '').replace('#', ''))].join('-');
         const lines = data.filter(trace => trace.showlegend).reduce((sum, trace) => sum + trace.name.split('<br>').length, 0);
         const bottom = 70 + 20 * lines;
+        const xLabel = meta.x_axis_label ||
+            (panel.viewKey === 'native' && !meta.scalar ? panel.output.coordinate_axis_label : '') || meta.x_label;
+        const yLabel = meta.y_axis_label ||
+            (panel.viewKey === 'native' ? panel.output.quantity_axis_label : '') || meta.y_label;
         const specification = {data, render_key: key, layout: {
-            title: {text: escape((example ? 'Shared simulated study 1 — ' : '') + meta.title), x: 0},
-            xaxis: {title: {text: escape(meta.x_label)}, showgrid: false, zeroline: false, automargin: true,
+            title: {text: escape((example ? 'Shared simulated study 1 — ' : '') + meta.title), x: 0, font: {size: 14}},
+            xaxis: {title: {text: escape(xLabel), standoff: 12}, showgrid: false, zeroline: false, automargin: true,
                 ...(meta.scalar ? {type: 'category'} : {})},
-            yaxis: {title: {text: escape(meta.y_label)}, gridcolor: '#e5ebef', zeroline: false, automargin: true},
+            yaxis: {title: {text: escape(yLabel), standoff: 12}, gridcolor: '#e5ebef', zeroline: false, automargin: true},
             font: {family: 'Arial, sans-serif', color: '#20313d'}, paper_bgcolor: 'white', plot_bgcolor: 'white',
-            margin: {l: 75, r: 25, t: 65, b: bottom}, height: 320 + bottom,
+            margin: {l: 75, r: 25, t: 80, b: bottom}, height: 335 + bottom,
             legend: {orientation: 'h', x: 0, y: -45 / 255, yanchor: 'top', groupclick: 'togglegroup', font: {size: 11}},
             hovermode: 'closest', uirevision: key}};
         const recovered = data.some(trace => trace.meta?.kind === 'center');

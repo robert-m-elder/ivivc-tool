@@ -7,7 +7,7 @@ import numpy as np
 
 from .design_planning_results import _number, _percent, _plot, _reference_band
 from .design_calibration_recovery import build_calibration_recovery
-from .design_calibration_outputs import build_calibration_outputs
+from .design_calibration_outputs import _axis_labels, build_calibration_outputs
 from .design_calibration_schedules import build_calibration_schedules
 from .design_plotly import make_figure
 from .design_result_details import build_result_details
@@ -92,6 +92,7 @@ def _diagnostics(simulated, output, quantity):
 
 def _output_result(label, output, item, simulated, method):
     quantity_label, coordinate_label = _quantity_labels(item['quantity'], output, method)
+    quantity_axis_label, coordinate_axis_label = _axis_labels(item['quantity'], output, method)
     empirical = 'empirical_quantiles' in item
     points = []
     for index, coordinate in enumerate(item['coordinate']):
@@ -141,6 +142,7 @@ def _output_result(label, output, item, simulated, method):
     return {
         'name': label, 'quantity': item['quantity'], 'quantity_label': quantity_label,
         'coordinate_label': coordinate_label, 'n_simulations': simulated.n_simulations,
+        'quantity_axis_label': quantity_axis_label, 'coordinate_axis_label': coordinate_axis_label,
         'complete_point_rate': _percentage(item.get('complete_point_rate')),
         'complete_interval_rate': _percentage(item.get('complete_interval_rate')),
         'width': _number(item.get('mean_interval_width')), 'width_count': _count(item.get('width_counts')),

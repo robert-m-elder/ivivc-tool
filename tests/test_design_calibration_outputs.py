@@ -45,6 +45,11 @@ class CalibrationOutputs(unittest.TestCase):
                                  evaluation([999., 999.], available=False)], approach=approach)
                 data = build_calibration_outputs(inputs)
                 self.assertEqual(list(data), ['relationship'])
+                metadata = data['relationship']
+                self.assertEqual(metadata['views']['native']['x_axis_label'], metadata['coordinate_axis_label'])
+                self.assertEqual(metadata['views']['native']['y_axis_label'], metadata['quantity_axis_label'])
+                self.assertIn('dimensionless', metadata['quantity_label'])
+                self.assertNotIn('dimensionless', metadata['quantity_axis_label'])
                 candidate = data['relationship']['candidates'][0]
                 self.assertEqual(candidate['id'], 'calibration-design-0')
                 native = candidate['views']['native']

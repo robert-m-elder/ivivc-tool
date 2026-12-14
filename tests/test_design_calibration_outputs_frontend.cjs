@@ -138,6 +138,9 @@ test('the central relationship is independent of selected study estimates and th
     assert.deepEqual(plain(reference()[0].y), expected.y);
     assert.notDeepEqual(expected.y, data.outputs.relationship.candidates[0].views.native.truth.y);
     assert.equal(reference()[0].line.dash, 'dash');
+    assert.equal(reference()[0].line.width, 4);
+    assert.equal(f.latest('relationship').data.at(-1), reference()[0]);
+    assert.ok(reference()[0].legendrank < 1000);
     assert.equal(f.latest('relationship').data.some(trace => trace.meta.kind === 'truth'), false);
     f.select(['calibration-design-0', 'calibration-design-1'],
         {'calibration-design-0': '#24535c', 'calibration-design-1': '#7550a2'});
@@ -148,6 +151,7 @@ test('the central relationship is independent of selected study estimates and th
         assert.ok(group.some(trace => trace.meta.kind === 'range_upper'));
     }
     assert.equal(reference().length, 1);
+    assert.equal(f.latest('relationship').data.at(-1), reference()[0]);
     f.select([], {});
     assert.equal(f.latest('relationship').data.length, 1);
     assert.equal(reference().length, 1);
@@ -190,6 +194,30 @@ test('study one uses its own assumed truth while prediction summary truth keeps 
         data.outputs.prediction.candidates[0].views.response.truth.y);
 });
 
+test('compact axis labels keep full quantity definitions in hover and numerical headings', () => {
+    const data = payload(), relationship = data.outputs.relationship;
+    relationship.coordinate_axis_label = 'In vitro time';
+    relationship.quantity_axis_label = 'Response ratio';
+    const response = data.outputs.prediction.views.response;
+    Object.assign(response, {x_axis_label: 'In vivo time', y_axis_label: 'In vivo response'});
+    const before = JSON.stringify(data), f = fixture({data});
+    for (const [key, meta, labels] of [
+        ['relationship', relationship.views.native, relationship],
+        ['prediction', response, response],
+    ]) {
+        const spec = f.latest(key);
+        assert.equal(spec.layout.xaxis.title.text, labels.x_axis_label || labels.coordinate_axis_label);
+        assert.equal(spec.layout.yaxis.title.text, labels.y_axis_label || labels.quantity_axis_label);
+        const center = spec.data.find(trace => trace.meta.kind === 'center');
+        assert.ok(center.hovertemplate.includes(meta.x_label));
+        assert.ok(center.hovertemplate.includes(meta.y_label));
+        f.toggle(key);
+        assert.equal(f.panels[key].headings[0].textContent, meta.x_label);
+        assert.equal(f.panels[key].headings[1].textContent, meta.y_label);
+    }
+    assert.equal(JSON.stringify(data), before);
+});
+
 test('time-method response ranges are horizontal and nonmonotonic target levels stay unjoined', () => {
     const data = payload(), output = data.outputs.prediction;
     Object.assign(output.views.response, {range_axis: 'x', x_label: 'Predicted in vivo time', y_label: 'Target response'});
@@ -212,12 +240,16 @@ test('time-method response ranges are horizontal and nonmonotonic target levels 
 test('constant-ratio relationships use one categorical design point and interval per candidate', () => {
     const data = payload(), output = data.outputs.relationship;
     output.scalar = output.views.native.scalar = true; output.views.native.x_label = 'Design';
+    output.coordinate_axis_label = 'Constant ratio';
+    output.quantity_axis_label = 'Time-constant ratio';
     for (const candidate of output.candidates) Object.assign(candidate.views.native,
         {x: [1], y: [2], lower: [1.5], upper: [2.5], counts: [3], truth: {x: [1], y: [2], counts: [4]}});
     const f = fixture({data});
     f.select(['calibration-design-0', 'calibration-design-1'], {'calibration-design-0': '#24535c', 'calibration-design-1': '#b34f00'});
     const spec = f.latest('relationship'), centers = spec.data.filter(trace => trace.meta.kind === 'center');
     assert.equal(spec.layout.xaxis.type, 'category');
+    assert.equal(spec.layout.xaxis.title.text, output.views.native.x_label);
+    assert.equal(spec.layout.yaxis.title.text, output.quantity_axis_label);
     assert.equal(centers.length, 2);
     assert.ok(centers.every(trace => trace.mode === 'markers' && trace.error_y));
     assert.equal(spec.data.filter(trace => trace.meta.kind === 'truth').length, 0);

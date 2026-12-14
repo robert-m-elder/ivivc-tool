@@ -7,6 +7,18 @@
     const palette = ['#24535c', '#b34f00', '#7550a2', '#0077b6', '#a13462'];
     const maximum = 5;
     const finite = value => typeof value === 'number' && Number.isFinite(value);
+    const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
+        ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
+
+    function legendName(value) {
+        const lines = []; let remaining = String(value ?? '');
+        while (remaining.length > 24) {
+            let split = remaining.lastIndexOf(' ', 24);
+            if (split < 8) split = 24;
+            lines.push(remaining.slice(0, split)); remaining = remaining.slice(split).trimStart();
+        }
+        return [...lines, remaining].map(escape).join('<br>');
+    }
 
     function roots(container) {
         if (!container) return [];
@@ -38,6 +50,7 @@
                 const color = chosen.colors[id];
                 const rgb = [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16)).join(',');
                 data.push({...trace, uid, legendgroup: id,
+                    ...(trace.showlegend !== false ? {name: legendName(state.byId.get(id).name)} : {}),
                     ...(trace.fill ? {fillcolor: 'rgba(' + rgb + ',0.13)'} : {}),
                     ...(trace.error_y ? {error_y: {...trace.error_y, color}} : {}),
                     ...(trace.error_x ? {error_x: {...trace.error_x, color}} : {}),
@@ -52,9 +65,21 @@
                 reference ? 'No selected recovered curve is available. Only the central generating reference is shown; it is an assumption, not a recovered fit.' :
                     'No estimates are available for the selected designs in this view. Their calculation counts and diagnostics remain available.';
         const key = 'combined-inspection-' + chart.id + '-' + chosen.selectedIds.map(id => id + chosen.colors[id]).join('-');
+        const legendLines = data.filter(trace => trace.showlegend !== false)
+            .reduce((count, trace) => count + String(trace.name || '').split('<br>').length, 0);
+        // Keep a 255px plotting area, with enough room for wrapped legends even
+        // when each selected design needs its own row on a narrow screen.
+        const bottom = 65 + 18 * legendLines;
+        const title = {...chart.base?.layout?.title};
+        if (typeof title.text === 'string' && title.text.length > 45) {
+            title.text = title.text.replace(' · ', '<br>');
+        }
         const specification = {data, render_key: key,
             layout: {...chart.base?.layout, uirevision: key,
-                legend: {...chart.base?.layout?.legend, groupclick: 'togglegroup', uirevision: key}}};
+                title: {...title, font: {...title.font, size: 14}},
+                margin: {...chart.base?.layout?.margin, t: 80, b: bottom}, height: 335 + bottom,
+                legend: {...chart.base?.layout?.legend, orientation: 'h', x: 0, y: -45 / 255,
+                    yanchor: 'top', font: {size: 11}, groupclick: 'togglegroup', uirevision: key}}};
         if (!data.some(hasPoints)) {
             specification.empty_message = message;
             specification.layout.annotations = [{xref: 'paper', yref: 'paper', x: .5, y: .5,

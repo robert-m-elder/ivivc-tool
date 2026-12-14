@@ -113,6 +113,16 @@ class IVIVCPresentation(unittest.TestCase):
                     self.assertEqual(central['meta']['role'], 'reference')
                     self.assertFalse(central['connectgaps'])
                     self.assertEqual(central['line']['dash'], 'dash')
+                    self.assertIs(traces[-1], central)
+                    self.assertGreater(central['line']['width'], max(
+                        trace['line']['width'] for trace in traces
+                        if trace['meta'].get('component') == 'median'))
+                    fallback, = [line for line in output['plot']['series']
+                                 if line['meta'].get('component') == 'central_relation']
+                    self.assertEqual(fallback['width'], central['line']['width'])
+                    self.assertIn(output['quantity_label'], central['hovertemplate'])
+                    self.assertLess(len(output['figure']['layout']['yaxis']['title']['text']),
+                                    len(output['quantity_label']))
                     np.testing.assert_allclose([(x, y) for x, y in zip(central['x'], central['y'])
                                                 if x is not None and y is not None], pairs)
                     json.dumps(output['figure'], allow_nan=False)

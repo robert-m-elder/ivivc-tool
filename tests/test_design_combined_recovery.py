@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from ivivc_core import get_model_spec
 from study_design_core.curve_recovery import summarize_curve_recovery
 from utilities.design_combined_results import _recovery_sections
 from test_design_combined import CANDIDATE, course, form, run
@@ -40,6 +41,8 @@ class CombinedRecoveryRanges(unittest.TestCase):
                             np.full(size, 100.), np.full(size, -100.)])
         curves[3, size // 2] = np.nan
         section = self.section(curves, [True, True, True, True, False])
+        self.assertIn(get_model_spec(section['model']).display_name,
+                      section['figure']['layout']['title']['text'])
         traces = section['figure']['data']
         candidate = [trace for trace in traces if trace['meta']['role'] == 'candidate']
         self.assertEqual([trace['meta']['component'] for trace in candidate],

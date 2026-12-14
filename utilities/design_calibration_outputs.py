@@ -24,6 +24,19 @@ def _labels(quantity, output, method):
         else 'Target in vitro time' if output == 'prediction' else 'In vitro time')
 
 
+def _axis_labels(quantity, output, method):
+    """Keep plot axes compact while full quantity definitions remain available."""
+    if quantity == 'time_constant_ratio':
+        return 'Time-constant ratio', 'Constant ratio'
+    if quantity == 'value_ratio':
+        return 'Response ratio', 'In vitro time'
+    if quantity == 'in_vivo_response':
+        return 'In vivo response', 'Target in vitro time'
+    return 'In vivo time', (
+        'In vivo response' if method == 'observed_response_inverse'
+        else 'Target in vitro time' if output == 'prediction' else 'In vitro time')
+
+
 def _ordered(values):
     values = np.asarray(values, dtype=float)
     values = values[np.isfinite(values)]
@@ -152,6 +165,7 @@ def build_calibration_outputs(result):
             continue
         quantity, coordinate = _spec(result, output, method)
         quantity_label, coordinate_label = _labels(quantity, output, method)
+        quantity_axis_label, coordinate_axis_label = _axis_labels(quantity, output, method)
         title = 'IVIVC relationship' if output == 'relationship' else 'Target predictions'
         scalar = quantity == 'time_constant_ratio'
         message = ('Medians and pointwise central 95% ranges describe variation across available simulated studies. '
@@ -160,10 +174,13 @@ def build_calibration_outputs(result):
         metadata = {
             'title': title, 'quantity': quantity, 'quantity_label': quantity_label,
             'coordinate_label': coordinate_label, 'scalar': scalar, 'message': message,
+            'quantity_axis_label': quantity_axis_label, 'coordinate_axis_label': coordinate_axis_label,
             'views': {'native': {
                 'label': 'Relationship output' if output == 'relationship' else 'Prediction output',
                 'title': title, 'x_label': 'Design' if scalar else coordinate_label,
                 'y_label': quantity_label, 'range_axis': 'y', 'scalar': scalar,
+                'x_axis_label': 'Design' if scalar else coordinate_axis_label,
+                'y_axis_label': quantity_axis_label,
                 'connect_points': _ordered(coordinate), 'available': True, 'help': message,
             }}, 'candidates': [],
         }
@@ -184,6 +201,7 @@ def build_calibration_outputs(result):
             metadata['views']['response'] = {
                 'label': 'Response versus in vivo time', 'title': 'Predicted target response versus in vivo time',
                 'x_label': 'Predicted in vivo time', 'y_label': 'Predicted in vivo response (analyzed scale)',
+                'x_axis_label': 'In vivo time', 'y_axis_label': 'In vivo response',
                 'range_axis': response_axis, 'scalar': False, 'connect_points': _ordered(fixed),
                 'available': safe_response, 'help': response_help + ' ' + message,
             }

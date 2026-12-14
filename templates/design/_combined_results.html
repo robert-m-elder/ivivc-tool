@@ -43,7 +43,6 @@
         <p class="design-help">Lines show pointwise medians and shading shows the 2.5th–97.5th percentile range across the same complete available recovered curves. This across-study range is not a fitted mean-curve uncertainty interval or a simultaneous band. One complete curve gives a median only; no complete curves gives no recovered line or range. Click a design's legend entry to hide or restore its line and shading together.</p>
         <p class="design-help">The central generating reference provides context; each study's numerical error is calculated against its own generating trajectory.</p>
         {% for section in recovery_sections %}
-        <h4>{{ section.label }} · {{ section.model }}</h4>
         <div data-combined-inspection-chart="{{ section.identifier }}">
             {{ interactive_chart(section.figure, section.plot, section.title, section.x_label, section.y_label, section.identifier) }}
             <p class="design-help" data-combined-inspection-chart-status role="status" aria-live="polite"></p>

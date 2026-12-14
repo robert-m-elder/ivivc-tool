@@ -385,6 +385,34 @@ test('obsolete renders and disposed selections cannot replace current or replace
     }
 });
 
+test('long selected design names wrap safely and grow the legend without shrinking the plot', async () => {
+    const data = payload();
+    data.candidates.forEach((candidate, index) => {
+        candidate.name = 'Systematic [in vitro N=' + (index + 3) + ', n=1; in vivo N=4, n=1] <tag>';
+    });
+    const recovery = figure('recovery');
+    recovery.layout.title.text = 'In vitro recovery · Double Exponential (Normalized)';
+    const saved = JSON.stringify(recovery);
+    const f = fixture(data, {figures: {recovery}}); await settle();
+    const initial = f.latest('recovery');
+    f.change('design-1', true); f.change('design-4', true); await settle();
+    const expanded = f.latest('recovery');
+    assert.ok(expanded.layout.height > initial.layout.height);
+    const plotHeight = layout => layout.height - layout.margin.t - layout.margin.b;
+    assert.equal(plotHeight(expanded.layout), plotHeight(initial.layout));
+    assert.ok(plotHeight(expanded.layout) >= 250);
+    assert.match(expanded.layout.title.text, /<br>Double Exponential/);
+    for (const trace of expanded.data.filter(trace => trace.meta?.role === 'candidate' && trace.showlegend !== false)) {
+        assert.match(trace.name, /<br>/);
+        assert.match(trace.name, /&lt;tag&gt;/);
+        assert.doesNotMatch(trace.name, /<tag>/);
+        assert.deepEqual(trace.x, recovery.data.find(item => item.meta?.candidate_id === trace.meta.candidate_id).x);
+    }
+    f.change('design-1', false); f.change('design-4', false); await settle();
+    assert.equal(f.latest('recovery').layout.height, initial.layout.height);
+    assert.equal(JSON.stringify(recovery), saved);
+});
+
 test('range components share selection colors and legend groups while UIDs remain safe and distinct', async () => {
     const data = payload(), recovery = figure('recovery');
     const ids = new Map(data.candidates.map((candidate, index) => [candidate.id, 'systematic:' + index + '.<tag>']));

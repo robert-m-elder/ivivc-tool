@@ -82,7 +82,8 @@ class CombinedIntegratedComparison(unittest.TestCase):
             self.assertTrue(all(trace['uid'].replace('-', '').replace('_', '').isalnum() for trace in traces))
         for section in context['output_sections']:
             traces = [] if section['figure'] is None else section['figure']['data']
-            actual = {trace['meta']['candidate_id']: trace for trace in traces}
+            actual = {trace['meta']['candidate_id']: trace for trace in traces
+                      if trace['meta'].get('role') == 'candidate' and trace['meta'].get('component') == 'median'}
             expected = {}
             for name, candidate in compared.items():
                 summary = result.comparison.summaries[name]['ivivc'].get(section['key'])
