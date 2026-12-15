@@ -17,6 +17,7 @@ function fixture({missing = false, react, resize, nested = false} = {}) {
             this.parentElement = null;
             this.hidden = false;
             this.textContent = '';
+            this.style = {height: '', width: ''};
             this.tagName = 'DIV'; this.open = false; this.listeners = {};
         }
         get id() { return this.attributes.id || ''; }
@@ -196,6 +197,91 @@ function updatedSpec(label) {
     return {data: [{x: [0, 1], y: [1, 2], name: label}],
         layout: {title: {text: label}, uirevision: 'selection-view'}};
 }
+
+test('explicit figure heights reserve the responsive host box through width changes and expansion', async () => {
+    const measurements = [];
+    const f = fixture({nested: true,
+        react(target, data, layout) {
+            assert.equal(target.style.height, layout.height + 'px', 'Reserve space before Plotly draws.');
+        },
+        resize(target) { measurements.push({height: target.style.height, width: target.clientWidth}); },
+    });
+    f.target.style.width = '100%';
+    f.spec.textContent = JSON.stringify({...updatedSpec('Selected recovery curves'), layout: {height: 640}});
+    await f.api.initialize(f.root);
+    assert.equal(f.target.style.height, '640px');
+    assert.equal(measurements.length, 0, 'A closed section must not be resized.');
+    f.target.clientWidth = 900;
+    f.outer.toggle(true); f.inner.toggle(true);
+    for (const width of [380, 1100, 600]) {
+        f.target.clientWidth = width;
+        f.api.resize(f.root);
+    }
+    assert.deepEqual(measurements, [900, 380, 1100, 600].map(width => ({height: '640px', width})));
+    assert.equal(f.target.style.width, '100%', 'Width stays responsive.');
+    assert.equal(f.calls.react.length, 1, 'Resizing retains zoom and grouped legend state without replotting.');
+    assert.equal(f.calls.purge.length, 0);
+});
+
+test('updated figures replace the reserved height and unsized figures restore the original host style', async () => {
+    const f = fixture();
+    f.target.style.height = '50vh';
+    const sized = height => ({...updatedSpec('Recovery curves'), layout: {height}});
+    await f.api.update(f.wrapper, {...sized(640), render_key: 'first-selection'});
+    assert.equal(f.target.style.height, '640px');
+    await f.api.update(f.wrapper, {...sized(820), render_key: 'more-designs'});
+    assert.equal(f.calls.purge.length, 1, 'A fresh view can clear the graph without losing its new size.');
+    assert.equal(f.target.style.height, '820px');
+    await f.api.update(f.wrapper, updatedSpec('Unspecified height'));
+    assert.equal(f.target.style.height, '50vh');
+    for (const height of [0, -10, NaN, Infinity, '600']) {
+        await f.api.update(f.wrapper, sized(height));
+        assert.equal(f.target.style.height, '50vh', 'Only finite positive numerical heights reserve pixels.');
+    }
+});
+
+test('failed renders and purged figures release the reserved host height', async () => {
+    let fail = false;
+    const f = fixture({react: () => fail ? Promise.reject(new Error('Unavailable recovery plot')) : Promise.resolve()});
+    f.target.style.height = '45vh';
+    const spec = {...updatedSpec('Recovery curves'), layout: {height: 700}};
+    await f.api.update(f.wrapper, spec);
+    assert.equal(f.target.style.height, '700px');
+    fail = true;
+    await f.api.update(f.wrapper, spec);
+    assert.equal(f.target.style.height, '45vh');
+    assert.equal(f.target.hidden, true);
+    assert.equal(f.fallback.hidden, false);
+    fail = false;
+    await f.api.update(f.wrapper, spec);
+    assert.equal(f.target.style.height, '700px');
+    f.api.purge(f.root);
+    assert.equal(f.target.style.height, '45vh');
+    await f.api.update(f.wrapper, updatedSpec('Reused wrapper'));
+    assert.equal(f.target.style.height, '45vh', 'Reuse starts with the original dimensions.');
+});
+
+test('late completion after disposal restores the original height before reusing the target', async () => {
+    const releases = [];
+    const f = fixture({react: () => new Promise(resolve => releases.push(resolve))});
+    f.target.style.height = '40vh';
+    const first = f.api.update(f.wrapper, {...updatedSpec('Obsolete'), layout: {height: 680}});
+    await Promise.resolve();
+    assert.equal(f.target.style.height, '680px');
+    f.api.purge(f.root);
+    assert.equal(f.target.style.height, '40vh');
+    const reused = f.api.update(f.wrapper, {...updatedSpec('Current'), layout: {height: 790}});
+    f.target.style.height = '680px'; // An in-flight draw may finish after purge.
+    releases[0]();
+    await first;
+    await Promise.resolve();
+    assert.equal(f.calls.react.length, 2);
+    assert.equal(f.target.style.height, '790px');
+    releases[1]();
+    await reused;
+    f.api.purge(f.root);
+    assert.equal(f.target.style.height, '40vh');
+});
 
 test('plot status reports pending and empty views, then clears when estimates return', async () => {
     let release;

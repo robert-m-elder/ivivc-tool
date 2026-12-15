@@ -136,6 +136,14 @@ function fixture(data = payload(), {missingRenderer = false, missingTimelineBuil
     }
     charts.recovery = chart('recovery', true); charts.ivivc = chart('ivivc', true);
     charts.performance = chart('performance', false);
+    const recoveryKeys = new Map();
+    for (const candidate of data.candidates) {
+        const row = add('data-combined-inspection-candidate', root, candidate.id, 'p');
+        const swatch = add('data-combined-inspection-swatch', row, candidate.id, 'span');
+        swatch.hidden = true;
+        const label = row.append(new Element('strong')); label.textContent = candidate.name;
+        recoveryKeys.set(candidate.id, {row, swatch, label});
+    }
     for (const side of ['in_vitro', 'in_vivo']) {
         const outer = add('data-combined-inspection-timeline', root, side);
         const encoded = add('data-combined-timeline-data', outer);
@@ -173,7 +181,7 @@ function fixture(data = payload(), {missingRenderer = false, missingTimelineBuil
     const initialize = () => {window.DesignCombinedInspection.initialize(holder); window.DesignPlots?.initialize(holder);};
     initialize();
     return {holder, root, encoded, status, clear, screening, all, controls, details, swatches, overviewRows, empty,
-        matrix, sourcePanel, charts, calls, window, initialize,
+        matrix, sourcePanel, charts, recoveryKeys, calls, window, initialize,
         selection: () => plain(window.DesignCombinedInspection.getSelection(root)),
         latest: kind => calls.draws.filter(call => call.target === charts[kind].target).at(-1),
         change(id, checked) {const control = controls.get(id); control.checked = checked; control.dispatchEvent({type: 'change', bubbles: true});},
@@ -325,6 +333,33 @@ test('a failed first candidate stays selected and assessment failures do not hid
     assert.ok(f.selection().selectedIds.includes('design-3'));
 });
 
+test('external recovery keys follow selection and plot colors even without a usable recovered curve', async () => {
+    const data = payload(), f = fixture(data); await settle();
+    const check = () => {
+        const selected = f.selection();
+        for (const candidate of data.candidates) {
+            const {row, swatch, label} = f.recoveryKeys.get(candidate.id);
+            assert.equal(row.hidden, !selected.selectedIds.includes(candidate.id));
+            assert.equal(swatch.hidden, row.hidden);
+            assert.equal(label.textContent, candidate.name);
+            if (!row.hidden) {
+                const color = selected.colors[candidate.id];
+                assert.equal(swatch.style.getPropertyValue('--schedule-color'), color);
+                assert.equal(f.swatches.get(candidate.id).style.getPropertyValue('--schedule-color'), color);
+                for (const trace of f.latest('recovery').data.filter(trace => trace.meta?.candidate_id === candidate.id))
+                    assert.equal(trace.line.color, color);
+            }
+        }
+    };
+    check();
+    f.change('design-1', true); f.change('design-3', true); await settle(); check();
+    assert.equal(f.recoveryKeys.get('design-3').row.hidden, false);
+    assert.ok(!candidateIds(f.latest('recovery')).includes('design-3'));
+    f.change('design-0', false); await settle(); check();
+    f.click(f.clear); await settle(); check();
+    f.change('design-4', true); f.change('design-0', true); await settle(); check();
+});
+
 test('missing or failed plotting keeps selected details available without restoring an all-candidate plot', async () => {
     for (const options of [{missingRenderer: true}, {fail: true}, {missingTimelineBuilder: true}]) {
         const f = fixture(payload(), options); await settle();
@@ -347,6 +382,10 @@ test('missing or failed plotting keeps selected details available without restor
         assert.equal(f.charts.performance.fallback.textContent, 'ALL_CANDIDATE_SVG');
         assert.equal(f.details.get('design-1').hidden, false);
         assert.equal(f.details.get('design-4').hidden, true);
+        assert.equal(f.recoveryKeys.get('design-1').row.hidden, false);
+        assert.equal(f.recoveryKeys.get('design-4').row.hidden, true);
+        assert.equal(f.recoveryKeys.get('design-1').swatch.style.getPropertyValue('--schedule-color'),
+            f.selection().colors['design-1']);
         assert.equal(JSON.parse(f.encoded.textContent).candidates.length, 5);
     }
 });
@@ -395,9 +434,12 @@ test('long selected design names wrap safely and grow the legend without shrinki
     const saved = JSON.stringify(recovery);
     const f = fixture(data, {figures: {recovery}}); await settle();
     const initial = f.latest('recovery');
+    const target = f.charts.recovery.target;
+    assert.equal(target.style.height, initial.layout.height + 'px');
     f.change('design-1', true); f.change('design-4', true); await settle();
     const expanded = f.latest('recovery');
     assert.ok(expanded.layout.height > initial.layout.height);
+    assert.equal(target.style.height, expanded.layout.height + 'px');
     const plotHeight = layout => layout.height - layout.margin.t - layout.margin.b;
     assert.equal(plotHeight(expanded.layout), plotHeight(initial.layout));
     assert.ok(plotHeight(expanded.layout) >= 250);
@@ -408,8 +450,17 @@ test('long selected design names wrap safely and grow the legend without shrinki
         assert.doesNotMatch(trace.name, /<tag>/);
         assert.deepEqual(trace.x, recovery.data.find(item => item.meta?.candidate_id === trace.meta.candidate_id).x);
     }
+    const draws = f.calls.draws.length;
+    for (const width of [320, 1200, 480, 1200]) {
+        target.clientWidth = width;
+        f.window.DesignPlots.resize(f.charts.recovery.plot); await settle();
+        assert.equal(target.style.height, expanded.layout.height + 'px');
+        assert.ok(!target.style.width, 'The height contract must leave the width responsive.');
+    }
+    assert.equal(f.calls.draws.length, draws, 'Width changes must preserve the plot and its legend state.');
     f.change('design-1', false); f.change('design-4', false); await settle();
     assert.equal(f.latest('recovery').layout.height, initial.layout.height);
+    assert.equal(target.style.height, initial.layout.height + 'px');
     assert.equal(JSON.stringify(recovery), saved);
 });
 

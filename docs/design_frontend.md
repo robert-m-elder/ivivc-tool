@@ -89,10 +89,13 @@ plots clear their status message and its empty spacing. The existing live
 status region still reports loading, empty results, and unavailable interactive
 plots, with numerical and static fallbacks retained.
 
-Selected-design plots use automatic container heights, with space reserved for
-wrapped legend entries so availability notes stay below the figure. Combined
-plots keep a fixed drawing area while their total height grows with selected
-legend entries. Recovery plot titles identify the environment and registered
+Selected-design plots reserve the height supplied by their figure specification,
+including space for wrapped legend entries. The renderer sets the host height
+before drawing, so responsive width changes cannot derive a new height from
+the plot's own contents. Unsized figures keep their original CSS sizing; failed
+or purged figures release the reserved height. Combined plots keep a fixed
+drawing area while their total height grows with selected legend entries.
+Recovery plot titles identify the environment and registered
 model display name; the duplicate heading is omitted, and internal model keys
 remain in the complete settings. IVIVC plots use compact axis labels while
 hover text and numerical tables retain the full quantity definitions. The
@@ -1346,6 +1349,12 @@ inspection controller recolors filled ranges with the shared selection colors
 and assigns distinct, stable CSS-safe trace UIDs independently of semantic IDs.
 Changing selections resets the graph's legend visibility consistently across
 all components. The generating reference retains its separate legend group.
+Below each Combined recovery plot, a wrapping color key identifies every
+selected design, including designs with complete results or no usable curve.
+Conditional availability notices stay with the corresponding name. The key
+uses the existing inspection identity/color hooks and remains available if
+interactive plotting fails; without JavaScript, all names remain accessible.
+Native Plotly legends remain in the figure for grouped interaction and exports.
 
 IVIVC plots retain pointwise median estimates at their native coordinates.
 Selection does not reconstruct IVIVC source profiles, choose example studies,
@@ -2040,6 +2049,17 @@ controllers working together.
    original tab should start a new workspace; uploads and results are not
    restored. If running the IVIVC app too, verify it remains available at its
    own entry point and port.
+7. In Combined results, select one and then five designs with long names.
+   Resize repeatedly between narrow and wide windows, switch workspace views,
+   and reopen nested details. Recovery curves should retain their drawing
+   height, with complete legend entries above the external color key. Names
+   should wrap beside their dots; complete results should still have a key,
+   and unavailable curves should retain their names and notices. Clear and
+   restore selections, then check colors against the comparison table and
+   curves. Legend clicks should hide each design's line and range together;
+   resizing should retain that visibility and zoom. Check that the downloaded
+   figure keeps its native legend. Block Plotly and confirm selected names and
+   numerical details remain available.
 
 Reports remain a disabled placeholder. Long-running jobs and saved workspaces
 are outside this synchronous interface.

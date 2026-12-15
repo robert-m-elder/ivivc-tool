@@ -344,6 +344,11 @@ together. The generating reference has its own entry. With one complete curve,
 only the median is shown; with none, neither a recovered line nor shading is
 shown. This pointwise across-study range is separate from the fitted mean-curve
 interval-width statistic and is not a simultaneous band.
+The color key below each recovery plot identifies all selected designs, even
+when all studies were usable or a design has no recovered curve. Availability
+notices appear with the affected design. Names wrap on narrow screens, and the
+plot reserves its legend space when the window width changes. The legend inside
+the figure still controls lines and shading and is included in plot downloads.
 
 In **IVIVC assessment**, candidate medians and pointwise central 95% ranges use
 the available estimates at each evaluation coordinate. Counts can differ across

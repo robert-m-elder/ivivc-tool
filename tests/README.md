@@ -82,7 +82,8 @@ node --test \
   tests/test_design_combined_inputs.cjs \
   tests/test_design_combined_views.cjs \
   tests/test_design_combined_comparison.cjs \
-  tests/test_design_combined_inspection.cjs
+  tests/test_design_combined_inspection.cjs \
+  tests/test_design_plots.cjs
 ```
 
 The numerical checks cover shared observations across selected assessments,
@@ -91,9 +92,10 @@ generation constraints, and replicate expansion. Presentation checks retain
 candidate identity, unavailable outcomes, and the correct metric denominators.
 The JavaScript tests check submitted state, request freshness, explicit
 combinations, copying the intended generated variant, and the selected
-effort/outcome plot data, matrix slices, three-candidate inspection, and
-unavailable-value handling. They do not establish visual alignment or live-browser
-behavior.
+effort/outcome plot data, matrix slices, five-candidate inspection, recovery-key
+colors, reserved plot heights through resize/replacement, and unavailable-value
+handling. They do not establish visual alignment or live-browser behavior; the
+manual recovery sizing and legend checks are in `docs/design_frontend.md`.
 
 For a change to the shared routes or controls, include the planning and
 calibration route tests:

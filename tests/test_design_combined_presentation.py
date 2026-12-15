@@ -135,6 +135,45 @@ class CombinedResultsOrganization(unittest.TestCase):
         for notice in row['notices']:
             self.assertTrue(any(notice in node['text'] for node in notes))
 
+    def test_recovery_keys_include_complete_and_incomplete_designs_beside_the_plot(self):
+        context, tree = self.render()
+        keys = [node for node in tree.nodes
+                if 'design-recovery-key' in node['attrs'].get('class', '').split()]
+        self.assertEqual(len(keys), len(context['recovery_sections']))
+        rows = [row for section in context['recovery_sections'] for row in section['rows']]
+        self.assertTrue(any(not row['notices'] for row in rows))
+        self.assertTrue(any(row['notices'] for row in rows))
+        for section, key in zip(context['recovery_sections'], keys):
+            self.assertFalse(any(parent['tag'] == 'details' for parent in key['ancestors']))
+            records = [node for node in tree.marked('data-combined-inspection-candidate')
+                       if key in node['ancestors']]
+            self.assertEqual(len(records), len(section['rows']))
+            self.assertLess(tree.nodes.index(tree.by_id(section['identifier'] + '-interactive')),
+                            tree.nodes.index(key))
+            for row, record in zip(section['rows'], records):
+                self.assertEqual(record['attrs']['data-combined-inspection-candidate'], row['candidate_id'])
+                self.assertNotIn('hidden', record['attrs'])
+                self.assertIn(row['name'], record['text'])
+                for notice in row['notices']:
+                    self.assertIn(notice, record['text'])
+                swatch, = [node for node in tree.marked('data-combined-inspection-swatch')
+                           if record in node['ancestors']]
+                self.assertEqual(swatch['attrs']['data-combined-inspection-swatch'], row['candidate_id'])
+                self.assertEqual(swatch['attrs'].get('aria-hidden'), 'true')
+
+    def test_recovery_key_escapes_candidate_names_and_notices(self):
+        context = present_combined_result(self.result)
+        key = self.template.make_module(context).recovery_key([
+            dict(candidate_id='design-"<&', name='<Design> & "one"', notices=[]),
+            dict(candidate_id='partial', name='Partial design', notices=['Only <one> usable fit']),
+        ])
+        tree = ResultTree(str(key))
+        first, second = tree.marked('data-combined-inspection-candidate')
+        self.assertEqual(first['attrs']['data-combined-inspection-candidate'], 'design-"<&')
+        self.assertEqual(first['text'], '<Design> & "one"')
+        self.assertIn('Only <one> usable fit', second['text'])
+        self.assertFalse(any(node['tag'] in ('design', 'one') for node in tree.nodes))
+
     def test_all_generation_failures_remain_visible_and_have_reachable_diagnostics(self):
         failed = run(generated_form(combined_candidate_0_in_vivo_number_of_times='1', **timing_window()),
                      in_vivo_source=course())

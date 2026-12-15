@@ -882,6 +882,14 @@
     vertical-align: baseline;
     margin-right: .35rem;
 }
+.design-page .design-recovery-key > p {
+    display: flex;
+    align-items: baseline;
+    gap: .4rem;
+    margin: .4rem 0;
+}
+.design-page .design-recovery-key > p > span:last-child { min-width: 0; }
+.design-page .design-recovery-key .design-schedule-swatch { margin: 0; }
 .design-page [data-schedule-row][data-inspection-selected="true"] { background: var(--design-soft); }
 .design-page .design-schedule-details > summary { cursor: pointer; padding: .5rem 0; font-weight: 600; }
 .design-page .design-schedule-detail { margin-top: 1rem; }

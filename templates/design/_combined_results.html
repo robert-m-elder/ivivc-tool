@@ -16,6 +16,14 @@
 {% endfor %}
 {% endmacro %}
 
+{% macro recovery_key(rows) %}
+<div class="design-recovery-key">
+{% for row in rows %}
+<p class="design-help" data-combined-inspection-candidate="{{ row.candidate_id }}"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span><span><strong>{{ row.name }}</strong>{% if row.notices %}: {{ row.notices|join('; ') }}.{% endif %}</span></p>
+{% endfor %}
+</div>
+{% endmacro %}
+
 <div data-combined-result>
     <section class="design-section" aria-labelledby="combined-context-heading">
         {% set context_prefix = 'combined' %}
@@ -51,7 +59,7 @@
             {{ interactive_chart(section.figure, section.plot, section.title, section.x_label, section.y_label, section.identifier) }}
             <p class="design-help" data-combined-inspection-chart-status role="status" aria-live="polite"></p>
         </div>
-        {{ availability_notices(section.rows) }}
+        {{ recovery_key(section.rows) }}
         {% if section.side in endpoint_sections %}
         {% set endpoint_section = endpoint_sections[section.side] %}
         {% include 'design/_combined_endpoint_results.html' %}

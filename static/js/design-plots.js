@@ -18,8 +18,10 @@
     }
 
     function clear(state) {
-        if (!state.started) return;
-        try { state.plotly.purge(state.target); } catch (error) { /* Results may already be removed. */ }
+        if (state.started) {
+            try { state.plotly.purge(state.target); } catch (error) { /* Results may already be removed. */ }
+        }
+        if (state.target?.style) state.target.style.height = state.originalHeight;
     }
 
     function fallback(state) {
@@ -39,8 +41,9 @@
     function stateFor(wrapper) {
         const previous = states.get(wrapper);
         if (previous && !previous.disposed) return previous;
+        const target = wrapper.querySelector('[data-design-plot-target]');
         const state = {
-            target: wrapper.querySelector('[data-design-plot-target]'),
+            target, originalHeight: target?.style?.height || '',
             fallback: wrapper.querySelector('[data-design-plot-fallback]'),
             status: wrapper.querySelector('[data-design-plot-status]'),
             plotly: window.Plotly, started: false, rendered: false, disposed: false,
@@ -97,6 +100,13 @@
                         // Plotly needs a layout box even when the workspace
                         // containing this result will be shown just afterward.
                         state.target.hidden = false;
+                        // Responsive Plotly reads the host box on resize. An
+                        // auto-height host can otherwise grow from its own
+                        // legend contents instead of retaining the figure size.
+                        const height = figure.layout.height;
+                        if (state.target.style) state.target.style.height =
+                            typeof height === 'number' && Number.isFinite(height) && height > 0 ?
+                                height + 'px' : state.originalHeight;
                         state.started = true;
                         const draw = fresh && typeof plotly.newPlot === 'function' ?
                             plotly.newPlot : plotly.react;
