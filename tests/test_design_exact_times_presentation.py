@@ -196,6 +196,21 @@ class ExactTimePresentation(unittest.TestCase):
         self.assertTrue(generated_rule['latest_selected'])
         self.assertFalse(manual_rule['latest_selected'])
 
+    def test_timeline_fallback_keeps_each_schedules_retained_requirement_bounds(self):
+        _, tree, environments = self.present(self.timed, 'combined')
+        for environment, _, schedule in self.schedules(environments):
+            wrapper, = [node for node in tree.marked('data-combined-inspection-timeline')
+                        if node['attrs']['data-combined-inspection-timeline'] == environment['side']]
+            row, = [node for node in tree.marked('data-combined-inspection-candidate')
+                    if node['tag'] == 'tr' and wrapper in node['ancestors']
+                    and node['attrs']['data-combined-inspection-candidate'] == schedule['id']]
+            for requirement in schedule['timing_requirements']:
+                self.assertIn(requirement['label'], row['text'])
+                bounds = (('lower', 'upper') if requirement['kind'] == 'window' else ('deadline',))
+                for key in bounds:
+                    if requirement[key] is not None:
+                        self.assertIn(str(requirement[key]), row['text'])
+
     def test_incomplete_candidate_keeps_known_side_and_history_without_inventing_a_schedule(self):
         _, tree, environments = self.present(self.partial, 'combined')
         partial = [(environment, data, schedule) for environment, data, schedule in self.schedules(environments)

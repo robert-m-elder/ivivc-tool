@@ -1180,9 +1180,17 @@ stored role markers. Sampling again at a retained time produces two markers at
 the same horizontal coordinate, separated slightly in the vertical direction.
 Hover descriptions distinguish retained rows, reported independent units, and
 new replicates. Historical units remain unknown when count information was not
-supplied. The latest retained time is a neutral guide. Applicable sampling
-policies and timing requirements remain recorded in the detailed schedule
-sections.
+supplied. The latest retained time is a neutral guide. Each Combined schedule's
+resolved windows and deadlines are drawn only across its own timeline row;
+its milestone baseline is also a row-specific guide where supplied. The shared
+ordinary-planning guides retain their existing full-height presentation.
+Unconstrained manual rows do not inherit another design's requirements. Known
+bounds can remain visible for an unavailable schedule without implying a
+successful timing check or creating a sampling point. Missing bounds stay
+undrawn. Hover text identifies the requirement, window scope/counts, and
+available evaluation or certified latest-before selection. Exact coordinates
+and sampling policies remain recorded in the detailed schedule sections. The
+timeline's numerical fallback includes requirement bounds and status.
 
 Schedule availability is separate from simulation and fitting availability.
 An excluded design keeps any known retained or proposed coordinates, including

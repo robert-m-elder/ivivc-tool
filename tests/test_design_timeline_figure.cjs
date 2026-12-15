@@ -190,3 +190,115 @@ test('repeated retained times keep separate new markers and supplied counts with
     assert.equal(value.layout.annotations.length, 0);
     assert.equal(JSON.stringify(data), before);
 });
+
+function rowRequirements() {
+    return {schema_version: 1, schedule_data: {requirements: [], completed_points: [], schedules: [
+        {id: 'generated', name: 'Generated <design>', status: 'available', baseline_time: .5,
+            points: [point(1.25), point(7.123456789)], timing_requirements: [
+                {kind: 'window', label: 'Coverage <window>', lower: .125, upper: 40.123456789,
+                    minimum_count: 3, achieved_count: 2, count_scope: 'all', status: 'unmet', message: 'One more time is needed.'},
+                {kind: 'latest_before', label: 'Latest <deadline>', upper: 8., deadline: 7.5,
+                    latest_selected: true, selected_time: 7.123456789, status: 'satisfied'},
+            ]},
+        {id: 'manual', name: 'Unconstrained manual', points: [point(2), point(6)], timing_requirements: []},
+        {id: 'unavailable', name: 'Unavailable requested schedule', status: 'infeasible', points: [], timing_requirements: [
+            {kind: 'window', label: 'Known bounds', lower: 3.25, upper: 9.875, minimum_count: 2,
+                achieved_count: null, status: 'not_evaluated', message: 'No schedule timing evaluation is available.'},
+            {kind: 'window', label: 'Unresolved milestone', lower: 2., upper: null, status: 'beyond_horizon'},
+            {kind: 'latest_before', label: 'Unresolved deadline', upper: null, status: 'unavailable'},
+            {kind: 'latest_before', label: 'Eligibility only', upper: 9., latest_selected: false, selected_time: 8.},
+        ]},
+    ]}};
+}
+
+test('schedule-specific windows and deadlines stay on their own row beside unconstrained manual times', () => {
+    const data = rowRequirements(), before = JSON.stringify(data);
+    const spec = figure.build(data, ['manual', 'generated'], {}, {maximum: 5});
+    const window = spec.layout.shapes.find(shape => shape.name === 'schedule-0-window-0');
+    const deadline = spec.layout.shapes.find(shape => shape.name === 'schedule-0-deadline-1');
+    assert.equal(window.yref, 'y');
+    assert.deepEqual([window.x0, window.x1], [.125, 40.123456789]);
+    assert.ok(window.y0 > -.5 && window.y0 < 0 && window.y1 > 0 && window.y1 < .5);
+    assert.deepEqual([deadline.x0, deadline.x1, deadline.y0, deadline.y1], [7.5, 7.5, window.y0, window.y1]);
+    assert.ok(spec.layout.xaxis.range[1] > 40.123456789);
+    assert.equal(spec.layout.shapes.some(shape => shape.name.startsWith('schedule-1-window-') ||
+        shape.name.startsWith('schedule-1-deadline-')), false);
+    const hover = spec.data.find(trace => trace.meta.kind === 'window').hovertemplate;
+    assert.match(hover, /Generated &lt;design&gt;/);
+    assert.match(hover, /Coverage &lt;window&gt;/);
+    assert.match(hover, /Required window: \(0.125, 40.123456789\]/);
+    assert.match(hover, /Minimum distinct times: 3/);
+    assert.match(hover, /Qualifying distinct times: 2/);
+    assert.match(hover, /Completed and new qualifying times/);
+    assert.match(hover, /unmet/);
+    assert.match(spec.data.find(trace => trace.meta.guide === 'schedule-0-deadline-1').hovertemplate,
+        /Certified latest-before selection: 7.123456789/);
+    assert.deepEqual(schedules(spec).map(trace => trace.x), [[1.25, 7.123456789], [2, 6]]);
+    const baseline = spec.layout.shapes.find(shape => shape.name === 'schedule-0-milestone-baseline');
+    assert.deepEqual([baseline.x0, baseline.y0, baseline.y1], [.5, window.y0, window.y1]);
+    assert.equal(schedules(spec)[0].x.includes(.5), false);
+    assert.equal(JSON.stringify(data), before);
+});
+
+test('unavailable schedules retain known rule bounds without inventing counts, selected times, or unresolved bounds', () => {
+    const spec = figure.build(rowRequirements(), ['manual', 'unavailable']);
+    const window = spec.layout.shapes.find(shape => shape.name === 'schedule-1-window-0');
+    assert.deepEqual([window.x0, window.x1], [3.25, 9.875]);
+    assert.ok(window.y0 > .5 && window.y0 < 1 && window.y1 > 1 && window.y1 < 1.5);
+    assert.equal(spec.layout.shapes.some(shape => /window-1|deadline-2/.test(shape.name)), false);
+    const hover = spec.data.find(trace => trace.meta.kind === 'window').hovertemplate;
+    assert.match(hover, /not evaluated/);
+    assert.doesNotMatch(hover, /Qualifying distinct times/);
+    const deadline = spec.data.find(trace => trace.meta.guide === 'schedule-1-deadline-3');
+    assert.match(deadline.hovertemplate, /not automatically a certified/);
+    assert.doesNotMatch(deadline.hovertemplate, /Certified latest-before selection:/);
+    assert.deepEqual(schedules(spec)[1].x, []);
+    assert.equal(spec.layout.annotations[0].y, 1);
+    assert.equal(spec.data.some(trace => trace.x.includes(null)), false);
+});
+
+test('changing selected rows moves their timing overlays and drops unselected bounds without changing retained data', () => {
+    const data = rowRequirements(), before = JSON.stringify(data);
+    const both = figure.build(data, ['unavailable', 'generated']);
+    const only = figure.build(data, ['unavailable']);
+    assert.deepEqual(both.layout.yaxis.tickvals, [0, 1]);
+    const moved = only.layout.shapes.find(shape => shape.name === 'schedule-0-window-0');
+    assert.deepEqual([moved.x0, moved.x1], [3.25, 9.875]);
+    assert.ok(moved.y0 > -.5 && moved.y0 < 0 && moved.y1 > 0 && moved.y1 < .5);
+    assert.ok(only.layout.xaxis.range[1] < 40.123456789);
+    assert.ok(only.data.every(trace => trace.meta.schedule_id === 'unavailable'));
+    assert.equal(only.layout.shapes.some(shape => shape.name.includes('milestone-baseline')), false);
+    assert.deepEqual(schedules(only)[0].x, []);
+    assert.equal(JSON.stringify(data), before);
+});
+
+test('per-schedule retained timing roles reach hover while original coordinates and counts stay fixed', () => {
+    const data = rowRequirements();
+    data.schedule_data.completed_points = [
+        point(0, {completed: true, completed_rows: 1, completed_units: 3}),
+        point(2, {completed: true, completed_rows: 2, completed_units: null}),
+    ];
+    const [generated, manual] = data.schedule_data.schedules;
+    generated.baseline_time = 0;
+    generated.completed_points = data.schedule_data.completed_points.map((item, index) => ({...item,
+        baseline: index === 0, timing_baseline: index === 0,
+        contributes_to: index === 1 ? ['Coverage <window>'] : []}));
+    generated.points = [point(2), point(7.123456789)];
+    manual.completed_points = data.schedule_data.completed_points.map(item => ({...item}));
+    const before = JSON.stringify(data);
+    const [first, second] = schedules(figure.build(data, ['generated', 'manual']));
+    assert.deepEqual(first.x, [0, 2, 2, 7.123456789]);
+    assert.deepEqual(second.x, [0, 2, 2, 6]);
+    assert.match(first.text[0], /milestone response baseline/);
+    assert.match(first.text[0], /Fixed timing baseline/);
+    assert.match(first.text[1], /Contributes to window: Coverage &lt;window&gt;/);
+    assert.doesNotMatch(second.text[0] + second.text[1], /baseline|Contributes to window/);
+    for (const line of [first, second]) {
+        assert.match(line.text[0], /Retained completed rows at this time: 1/);
+        assert.match(line.text[0], /Reported independent units at this retained time: 3/);
+        assert.match(line.text[1], /Retained completed rows at this time: 2/);
+        assert.match(line.text[1], /Independent unit count at this retained time was not supplied/);
+        assert.deepEqual(line.marker.symbol.slice(0, 2), ['circle-open', 'circle-open']);
+    }
+    assert.equal(JSON.stringify(data), before);
+});

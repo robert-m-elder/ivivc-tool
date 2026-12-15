@@ -8,6 +8,20 @@ from .design_schedule_explanations import build_schedule_points
 from .design_schedule_inspection import _requirements, _schedule_requirements
 
 
+def _timeline_requirements(details, evaluation, anchors):
+    requirements = _requirements(details)
+    if evaluation is not None:
+        return _schedule_requirements(evaluation.requirements, requirements, anchors)
+    # Resolution can retain useful bounds even when no schedule was obtained.
+    # Keep that information separate from an assessment of actual sampling.
+    return [dict(row, resolution_status=row['status'], resolution_message=row['message'],
+                 status='not_evaluated', message='No schedule timing evaluation is available.',
+                 achieved_count=None, qualifying_times=[],
+                 deadline=row['upper'] if row['kind'] == 'latest_before' else None,
+                 selected_time=None, deadline_slack=None, latest_selected=False)
+            for row in requirements]
+
+
 def build_combined_timelines(result, candidate_ids):
     """Preserve per-environment schedules, including incomplete combinations.
 
@@ -52,9 +66,8 @@ def build_combined_timelines(result, candidate_ids):
                 required_times=outcome.get('required_times', ()), anchors=anchors,
                 evaluation=evaluation, baseline_time=baseline,
                 timing_baseline_times=timing_baselines)
-            timing_requirements = _schedule_requirements(
-                () if evaluation is None else evaluation.requirements,
-                _requirements(details), anchors)
+            timing_requirements = (_timeline_requirements(details, evaluation, anchors)
+                                   if constrained else [])
             schedules.append(dict(
                 id=str(identifier), name=str(name), available=available, simulated=name in compared,
                 status='available' if available else str(outcome.get('status', 'unavailable')),

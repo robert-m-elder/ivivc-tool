@@ -298,6 +298,17 @@ are separated vertically without changing their time coordinates. Hover shows
 the proposed replication and the historical row and independent-unit counts
 where supplied. An unreported historical replicate count remains unknown.
 
+Shaded windows and deadline lines extend only across the design row to which
+they apply. Milestone baselines are guides, including when not sampled. Hover
+shows the requirement label, resolved bounds, and available timing checks.
+Window lower bounds are excluded and upper bounds are included. A deadline
+line does not certify that a sampled time is a latest-before selection; that
+role requires the retained generation record. Unconstrained manual designs do
+not inherit another design's requirements. Known bounds may be shown for an
+unavailable schedule, while unresolved bounds remain undrawn. If interactive
+plotting is unavailable, the timeline table includes requirement bounds and
+their status.
+
 Open **Exact times and explanations** beneath the timelines for the selected
 designs' sampled times in each environment. It starts collapsed and uses the
 same selection and colors. Retained observations and newly proposed measurements

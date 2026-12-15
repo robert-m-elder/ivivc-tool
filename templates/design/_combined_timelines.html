@@ -5,8 +5,12 @@
     <li><span class="design-point-symbol" aria-hidden="true"></span>Proposed measurements</li>
     <li><span class="design-point-symbol design-point-fixed" aria-hidden="true"></span>User-fixed proposed time</li>
     <li><span class="design-point-symbol design-point-latest" aria-hidden="true"></span>Latest-before selection</li>
+    <li><span class="design-guide-symbol design-guide-baseline" aria-hidden="true"></span>Milestone baseline</li>
     <li><span class="design-guide-symbol design-guide-completed" aria-hidden="true"></span>Latest retained time</li>
+    <li><span class="design-guide-symbol design-guide-window" aria-hidden="true"></span>Required window</li>
+    <li><span class="design-guide-symbol design-guide-deadline" aria-hidden="true"></span>Timing deadline</li>
 </ul>
+<p class="design-help">Shaded windows, deadline lines, and milestone baselines apply to the schedule row they cross. Hover for requirement labels, bounds, and available timing checks. Unconstrained manual schedules do not inherit another design's requirements. Unresolved bounds remain unavailable; guides do not add measurements or certify a latest-before selection.</p>
 {% for timeline in schedule_timelines %}
 <div data-combined-inspection-timeline="{{ timeline.side }}">
     <script type="application/json" data-combined-timeline-data>{{ timeline.inspection|tojson }}</script>
@@ -23,12 +27,18 @@
             {% endif %}
             <div class="design-preview-table"><table>
                 <caption>{{ timeline.label }} proposed sampling times</caption>
-                <thead><tr><th scope="col">Candidate</th><th scope="col">Times and replicates</th><th scope="col">Schedule availability</th></tr></thead>
+                <thead><tr><th scope="col">Candidate</th><th scope="col">Times and replicates</th><th scope="col">Schedule availability</th><th scope="col">Timing requirements</th></tr></thead>
                 <tbody>{% for schedule in timeline.inspection.schedule_data.schedules %}
                     <tr data-combined-inspection-candidate="{{ schedule.id }}">
                         <th scope="row"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ schedule.id }}" aria-hidden="true" hidden></span>{{ schedule.name }}</th>
                         <td>{% for point in schedule.points %}{{ point.time }} ({% if point.new_replicates is none %}replicates not supplied{% else %}{{ point.new_replicates }} replicates{% endif %}){% if not loop.last %}<br>{% endif %}{% else %}{% if schedule.available %}None{% else %}Unavailable{% endif %}{% endfor %}</td>
                         <td>{% if not schedule.simulated %}Not simulated. {% endif %}{% if schedule.available %}Sampling times available.{% else %}Proposed schedule unavailable.{% endif %}{% if schedule.message %} {{ schedule.message }}{% endif %}</td>
+                        <td>{% if schedule.timing_requirements %}<ul>{% for requirement in schedule.timing_requirements %}
+                            <li><strong>{{ requirement.label }}</strong>:
+                                {% if requirement.kind == 'window' %}{% if requirement.lower is not none and requirement.upper is not none %}Window ({{ requirement.lower }}, {{ requirement.upper }}].{% else %}Window bounds unavailable.{% endif %}
+                                {% else %}{% set deadline = requirement.deadline if requirement.deadline is defined and requirement.deadline is not none else requirement.upper %}{% if deadline is not none %}Deadline: {{ deadline }}.{% else %}Deadline unavailable.{% endif %}{% endif %}
+                                {{ requirement.status|replace('_', ' ')|capitalize }}.
+                            </li>{% endfor %}</ul>{% else %}No timing requirements to display.{% endif %}</td>
                     </tr>
                 {% endfor %}</tbody>
             </table></div>

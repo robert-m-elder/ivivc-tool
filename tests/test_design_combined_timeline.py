@@ -42,6 +42,7 @@ class CombinedTimelineData(unittest.TestCase):
         before = pickle.dumps(result)
         timeline, = build_combined_timelines(result, {'Generated': 'stable-g', 'Manual': 'stable-m'})
         data = timeline['inspection']['schedule_data']
+        self.assertEqual(data['requirements'], [])
         generated, manual = data['schedules']
         self.assertEqual([row['id'] for row in data['schedules']], ['stable-g', 'stable-m'])
         self.assertFalse(generated['simulated'])
@@ -66,6 +67,9 @@ class CombinedTimelineData(unittest.TestCase):
 
     def test_inactive_manual_controls_and_unavailable_sides_do_not_create_sampling_roles(self):
         history = TimeCourse([0., 2.], [1., .8])
+        requirement = dict(index=0, label='Coverage', kind='window', lower=2., upper=8.,
+            effective_lower=2., count_scope='new', minimum_count=2,
+            status='resolved', message='', lower_description='2', upper_description='8')
         result = SimpleNamespace(
             settings=dict(active_sides=('in_vivo',), modes={'in_vivo': 'additions'},
                           sampling={'in_vivo': dict(manual_constraints_enabled=False, baseline_time=2.,
@@ -73,10 +77,13 @@ class CombinedTimelineData(unittest.TestCase):
             analyzed_existing={'in_vivo': history}, designs={}, comparison=None,
             generation_outcomes=[
                 dict(candidate='Manual', side='in_vivo', kind='manual', status='available',
-                     times=np.array([2., 6.]), replicates=4, required_times=[], anchors=[]),
+                     times=np.array([2., 6.]), replicates=4, required_times=[], anchors=[],
+                     timing_details=dict(requirements=[requirement])),
                 dict(candidate='Unavailable', side='in_vivo', kind='generated', status='infeasible',
                      times=np.array([]), requested_additional_times=5, replicates=8,
-                     message='Insufficient opportunities', required_times=[], anchors=[])])
+                     message='Insufficient opportunities', required_times=[], anchors=[],
+                     timing_details=dict(requirements=[requirement]))])
+        before = pickle.dumps(result)
         timeline, = build_combined_timelines(result, {'Manual': 'm', 'Unavailable': 'u'})
         manual, unavailable = timeline['inspection']['schedule_data']['schedules']
         self.assertIsNone(manual['baseline_time'])
@@ -89,6 +96,47 @@ class CombinedTimelineData(unittest.TestCase):
         self.assertEqual(unavailable['points'], [])
         self.assertEqual(unavailable['status'], 'infeasible')
         self.assertEqual(len(unavailable['completed_points']), 2)
+        rule, = unavailable['timing_requirements']
+        self.assertEqual((rule['lower'], rule['upper']), (2., 8.))
+        self.assertEqual(rule['resolution_status'], 'resolved')
+        self.assertEqual(rule['status'], 'not_evaluated')
+        self.assertIsNone(rule['achieved_count'])
+        self.assertEqual(rule['qualifying_times'], [])
+        self.assertIsNone(rule['selected_time'])
+        self.assertFalse(rule['latest_selected'])
+        self.assertEqual(pickle.dumps(result), before)
+        json.dumps(timeline, allow_nan=False)
+
+    def test_unavailable_rules_keep_unresolved_bounds_without_creating_times_or_counts(self):
+        window = dict(index=0, label='Unknown lower', kind='window', lower=None, upper=8.,
+            effective_lower=None, count_scope='new', minimum_count=1,
+            status='unavailable', message='Milestone not reached',
+            lower_description='Milestone', upper_description='8')
+        deadline = dict(window, index=1, label='Known deadline', kind='latest_before',
+                        lower=0., upper=7.123456789, effective_lower=0., status='resolved', message='')
+        result = SimpleNamespace(
+            settings=dict(active_sides=('in_vivo',), modes={'in_vivo': 'prospective'},
+                          sampling={'in_vivo': dict(baseline_time=0.)}),
+            analyzed_existing={'in_vivo': None}, designs={}, comparison=None,
+            generation_outcomes=[dict(candidate='Unavailable', side='in_vivo', kind='generated',
+                status='infeasible', times=np.array([]), replicates=3, required_times=[], anchors=[],
+                timing_details=dict(requirements=[window, deadline]))])
+        before = pickle.dumps(result)
+        timeline, = build_combined_timelines(result, {'Unavailable': 'u'})
+        data = timeline['inspection']['schedule_data']
+        row, = data['schedules']
+        unknown, known = row['timing_requirements']
+        self.assertIsNone(unknown['lower'])
+        self.assertIsNone(unknown['effective_lower'])
+        self.assertEqual(known['deadline'], 7.123456789)
+        self.assertEqual([rule['minimum_count'] for rule in row['timing_requirements']], [1, 1])
+        self.assertTrue(all(rule['achieved_count'] is None and not rule['latest_selected']
+                            and rule['selected_time'] is None for rule in row['timing_requirements']))
+        self.assertFalse(row['available'])
+        self.assertEqual(row['points'], [])
+        self.assertEqual(data['completed_points'], [])
+        self.assertEqual(data['requirements'], [])
+        self.assertEqual(pickle.dumps(result), before)
         json.dumps(timeline, allow_nan=False)
 
     def test_native_coordinates_keep_repeated_new_measurements_separate_from_shared_history(self):
