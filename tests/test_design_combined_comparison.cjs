@@ -16,10 +16,14 @@ function payload() {
         environments: [{key: 'in_vitro', label: 'In vitro'}, {key: 'in_vivo', label: 'In vivo'}],
         metrics: [
             {key: 'recovery.in_vivo.integrated_rmse', label: 'In vivo recovery — mean integrated RMSE',
+                group: 'recovery.in_vivo', short_label: 'Mean integrated RMSE', axis_label: 'Mean IRMSE',
                 quantity_label: 'Response', denominator: 'studies'},
             {key: 'ivivc.prediction.mean_interval_width', label: 'Target prediction — mean interval width',
+                group: 'ivivc.prediction', short_label: 'Mean interval width', axis_label: 'Mean interval width',
                 quantity_label: 'Response', denominator: 'interval points'},
         ],
+        groups: [{key: 'recovery.in_vivo', label: 'In vivo curve recovery'},
+            {key: 'ivivc.prediction', label: 'Independent target predictions'}],
         candidates: [0, 1, 2].map(index => ({id: 'candidate-' + index,
             name: index === 0 ? '<b>Candidate A</b>' : 'Candidate ' + index,
             simulated: index < 2,
@@ -75,6 +79,9 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
     const add = (attribute, parent = root) => parent.append(new Element(attribute));
     const encoded = add('data-combined-comparison-data'); encoded.textContent = JSON.stringify(data);
     const environment = add('data-combined-effort-environment'), metric = add('data-combined-effort-metric');
+    const outcomeContext = add('data-combined-outcome-context');
+    outcomeContext.setAttribute('id', 'combined-outcome-context');
+    metric.setAttribute('aria-describedby', 'combined-outcome-context');
     const axis = add('data-combined-effort-axis'), scope = add('data-combined-view-scope');
     const screening = add('data-combined-screening');
     const screeningHeading = add('data-combined-screening-heading', screening);
@@ -132,7 +139,7 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
     // Same initialization order as the calculation controller, with the real
     // shared renderer handling queueing, replacement, and fallback behavior.
     window.DesignPlots?.initialize(holder);
-    return {holder, root, environment, metric, axis, scope, matrix, matrixEnvironment, companion,
+    return {holder, root, environment, metric, outcomeContext, axis, scope, matrix, matrixEnvironment, companion,
         matrixTable, panel, target, fallback, status, encoded, availability, calls, window,
         screening, screeningHeading, screeningAvailabilityHeading, screeningRows,
         selection: () => plain(window.DesignCombinedInspection.getSelection(holder)),
@@ -181,6 +188,12 @@ function matrixCell(fixture, id) {
         .find(match => match[1] === id);
     assert.ok(cell, 'Requested matrix candidate remains present: ' + id);
     return {description: cell[2], visible: cell[3].replace(/<[^>]*>/g, '')};
+}
+
+function matrixCaption(fixture) {
+    const match = fixture.matrixTable.innerHTML.match(/<caption([^>]*)>(.*?)<\/caption>/s);
+    assert.ok(match, 'The matrix retains its caption.');
+    return {attributes: match[1], visible: match[2].replace(/<[^>]*>/g, '')};
 }
 
 for (const [control, values] of [['axis', ['replicates', 'measurements', 'additional']], ['scope', ['all', 'slice']]]) {
@@ -414,8 +427,9 @@ test('the server-selected outcome is shared by the compact table, matrix, and ef
     await settle();
     const first = data.candidates[0];
     assert.equal(f.metric.value, metric.key);
-    assert.ok(f.screeningHeading.textContent.includes(metric.label));
-    assert.ok(f.screeningHeading.textContent.includes(metric.quantity_label));
+    assert.equal(f.screeningHeading.textContent, 'Selected outcome');
+    assert.ok(f.screeningHeading.getAttribute('title').includes(metric.label));
+    assert.ok(f.screeningHeading.getAttribute('aria-label').includes(metric.quantity_label));
     assert.ok(f.matrixTable.innerHTML.includes(metric.label));
     assert.equal(Number(f.screeningRows.get(first.id).value.textContent),
         Number(first.metrics[metric.key].value.toPrecision(6)));
@@ -429,7 +443,8 @@ test('the server-selected outcome is shared by the compact table, matrix, and ef
         const older = fixture(legacy);
         await settle();
         assert.equal(older.metric.value, legacy.metrics[0].key);
-        assert.ok(older.screeningHeading.textContent.includes(legacy.metrics[0].label));
+        assert.equal(older.screeningHeading.textContent, 'Selected outcome');
+        assert.ok(older.screeningHeading.getAttribute('title').includes(legacy.metrics[0].label));
     }
 });
 
@@ -466,9 +481,10 @@ test('outcome and view changes preserve every screening row and the real inspect
     checkStable();
     f.change(f.metric, data.metrics[1].key);
     await settle();
-    assert.ok(f.screeningHeading.textContent.includes(data.metrics[1].label));
-    assert.ok(f.screeningHeading.textContent.includes('Concentration (mg/L)'));
-    assert.equal(f.screeningHeading.textContent.includes('Fraction dissolved'), false);
+    assert.equal(f.screeningHeading.textContent, 'Selected outcome');
+    assert.ok(f.screeningHeading.getAttribute('title').includes(data.metrics[1].label));
+    assert.ok(f.screeningHeading.getAttribute('aria-label').includes('Concentration (mg/L)'));
+    assert.equal(f.screeningHeading.getAttribute('aria-label').includes('Fraction dissolved'), false);
     assert.notEqual(rows[0].value.textContent, initialValue);
     assert.match(visibleScreening(rows[0]), /2\s*\/\s*3.*interval points/i);
     assert.match(visibleScreening(f.screeningRows.get(failed.id)), /not simulated/i);
@@ -483,6 +499,60 @@ test('outcome and view changes preserve every screening row and the real inspect
     assert.equal(rows[0].value.textContent, initialValue);
     assert.match(visibleScreening(rows[0]), /2\s*\/\s*3.*studies/i);
     assert.ok(f.cells().length < f.screeningIds().length);
+});
+
+test('compact labels retain full outcome context without changing selections or numerical results', async () => {
+    const data = independentPayload();
+    data.metrics[0].label = 'In vivo curve recovery — Mean integrated RMSE';
+    data.metrics[0].quantity_label = 'Response <fraction> & scale';
+    data.metrics[1].quantity_label = 'Concentration (mg/L)';
+    const before = JSON.stringify(data), f = fixture(data);
+    await settle();
+    f.select(data.candidates.at(-1).id, true);
+    const selected = f.selection();
+    for (const [metric, expected] of [[data.metrics[0], 'In vivo · Mean IRMSE'],
+                                    [data.metrics[1], 'Independent target predictions · Mean interval width']]) {
+        f.change(f.metric, metric.key);
+        await settle();
+        assert.equal(f.screeningHeading.textContent, 'Selected outcome');
+        for (const attribute of ['title', 'aria-label']) {
+            assert.ok(f.screeningHeading.getAttribute(attribute).includes(metric.label));
+            assert.ok(f.screeningHeading.getAttribute(attribute).includes(metric.quantity_label));
+        }
+        assert.ok(f.outcomeContext.textContent.includes(metric.quantity_label));
+        assert.equal(f.metric.getAttribute('aria-describedby'), 'combined-outcome-context');
+        const caption = matrixCaption(f);
+        assert.ok(caption.visible.includes(expected));
+        assert.equal(caption.visible.includes(metric.label), false);
+        assert.equal(caption.visible.includes(metric.quantity_label), false);
+        assert.ok(caption.attributes.includes(metric.label));
+        assert.ok(caption.attributes.includes(metric.quantity_label.replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;').replace(/>/g, '&gt;')));
+        assert.ok(f.latest().layout.title.text.includes(expected));
+        assert.equal(f.latest().layout.title.text.includes(metric.quantity_label), false);
+        assert.ok(f.target.getAttribute('aria-label').includes(metric.label));
+        assert.ok(f.target.getAttribute('aria-label').includes(metric.quantity_label));
+        for (const row of f.screeningRows.values()) {
+            const description = row.value.getAttribute('aria-label');
+            assert.ok(description.includes(metric.label));
+            assert.ok(description.includes(metric.quantity_label));
+        }
+        for (const [id, , value, counts] of f.points()) {
+            const expectedValue = data.candidates.find(candidate => candidate.id === id).metrics[metric.key];
+            assert.equal(value, expectedValue.value);
+            assert.deepEqual(counts, [expectedValue.count, expectedValue.total]);
+        }
+        f.change(f.matrixEnvironment, 'in_vitro');
+        f.change(f.scope, 'all');
+        await settle();
+        assert.ok(matrixCaption(f).visible.includes(expected));
+        assert.deepEqual(f.selection(), selected);
+        assert.equal(f.encoded.textContent, before);
+        assert.equal(JSON.stringify(data), before);
+        f.change(f.matrixEnvironment, 'in_vivo');
+        f.change(f.scope, 'slice');
+        await settle();
+    }
 });
 
 test('complete counts stay accessible while zero, partial, missing, and empty outcomes remain distinct', async () => {

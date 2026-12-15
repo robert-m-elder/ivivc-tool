@@ -297,7 +297,7 @@ test('concise axis labels retain full outcome, units, and denominator in plot de
     assert.equal(result.specification.layout.yaxis.title.text, 'Concise &lt;axis&gt;');
     assert.ok(result.valueLabel.includes(measure.label));
     assert.ok(result.valueLabel.includes(measure.quantity_label));
-    assert.equal(result.specification.layout.title.text, measure.label);
+    assert.equal(result.specification.layout.title.text, 'Concise &lt;axis&gt;');
     for (const trace of result.specification.data) {
         assert.ok(trace.hovertemplate.includes(measure.label));
         assert.ok(trace.hovertemplate.includes(measure.quantity_label));

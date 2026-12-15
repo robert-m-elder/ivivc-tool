@@ -24,6 +24,10 @@
         select.disabled = rows.length < 2;
     }
 
+    function metricDescription(metric) {
+        return metric.label + (metric.quantity_label ? ' (' + metric.quantity_label + ')' : '');
+    }
+
     function metricResult(candidate, metric) {
         const value = candidate.metrics[metric.key];
         const available = candidate.simulated && finite(value?.value) && value.count > 0;
@@ -40,13 +44,19 @@
         const details = [candidate.name, candidate.status,
             ...(candidate.problems || []).map(problem => problem.side + ': ' + (problem.message || problem.status))];
         return {state, result, note,
-            description: details.join('\n') + '\n' + metric.label +
-                (metric.quantity_label ? ' (' + metric.quantity_label + ')' : '') + ': ' + result + '\n' + counts};
+            description: details.join('\n') + '\n' + metricDescription(metric) + ': ' + result + '\n' + counts};
     }
 
     function renderScreening(state, metric) {
-        if (state.screeningHeading) state.screeningHeading.textContent = metric.label +
-            (metric.quantity_label ? ' (' + metric.quantity_label + ')' : '');
+        if (state.screeningHeading) {
+            state.screeningHeading.textContent = 'Selected outcome';
+            state.screeningHeading.setAttribute('title', metricDescription(metric));
+            state.screeningHeading.setAttribute('aria-label', 'Selected outcome: ' + metricDescription(metric));
+        }
+        if (state.outcomeContext) {
+            state.outcomeContext.textContent = metric.quantity_label || '';
+            state.outcomeContext.hidden = !metric.quantity_label;
+        }
         let exceptions = false;
         for (const row of state.screeningRows) {
             const candidate = state.byId.get(row.getAttribute('data-combined-screening-row'));
@@ -105,12 +115,15 @@
         if (state.matrixCaption) state.matrixCaption.textContent = view.label + '. ' + view.context;
         if (state.matrixTable) {
             const heading = '<thead><tr><th scope="col">New distinct times (N)</th>' +
-                view.columnValues.map(value => '<th scope="col">n = ' + number(value) + ' replicates per proposed time</th>').join('') +
+                view.columnValues.map(value => '<th scope="col" title="Independent replicates per proposed time" aria-label="n = ' +
+                    number(value) + ' independent replicates per proposed time">n = ' + number(value) + '</th>').join('') +
                 '</tr></thead>';
             const rows = view.rows.map(row => '<tr><th scope="row">' + number(row.number_of_times) + '</th>' +
                 row.cells.map(cell => matrixCell(cell.candidates, metric)).join('') + '</tr>').join('');
-            state.matrixTable.innerHTML = '<caption>' + escape(view.label + ': ' + metric.label +
-                (metric.quantity_label ? ' (' + metric.quantity_label + ')' : '')) + '</caption>' +
+            const description = view.label + ': ' + metricDescription(metric);
+            state.matrixTable.innerHTML = '<caption title="' + escape(description) +
+                '" aria-label="' + escape(description) + '">' +
+                escape(window.DesignCombinedViews.outcomeLabel(state.overview, metric)) + '</caption>' +
                 heading + '<tbody>' + rows + '</tbody>';
         }
         if (state.matrixStatus) {
@@ -170,6 +183,7 @@
             byId: new Map(overview.candidates.map(candidate => [candidate.id, candidate])),
             screeningRows: Array.from(root.querySelectorAll('[data-combined-screening-row]')),
             screeningHeading: find('screening-heading'),
+            outcomeContext: find('outcome-context'),
             screeningAvailabilityHeading: find('screening-availability-heading'),
             environment: find('effort-environment'), metric: find('effort-metric'),
             axis: find('effort-axis'), scope: find('view-scope'), panel: find('effort-panel'),

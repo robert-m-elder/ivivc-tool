@@ -18,6 +18,16 @@
     const pairKey = pair => pair.number_of_times + ':' + pair.replicates;
     const pairLabel = pair => 'N = ' + pair.number_of_times + ', n = ' + pair.replicates;
 
+    function outcomeLabel(overview, metric) {
+        const key = metric.group || '';
+        const environment = array(overview.environments).find(item =>
+            key === 'recovery.' + item.key || key.startsWith('recovery.' + item.key + '.'));
+        const group = array(overview.groups).find(item => item.key === key);
+        const context = environment?.label || group?.label;
+        const label = metric.axis_label || metric.short_label || metric.label;
+        return context ? context + ' · ' + label : label;
+    }
+
     function traceUid(key) {
         // Plotly inserts UIDs into CSS selectors when cleaning up old traces.
         // Encoding preserves distinct keys even when names contain punctuation.
@@ -174,7 +184,7 @@
         const key = ['combined-performance', shown.key, measure.key, axis, slice ? 'slice' : 'all',
             view?.environment || '', view?.companion || ''].join('-');
         const specification = {data, render_key: key, layout: {
-            title: {text: escape(measure.label), x: 0, xref: 'container', xanchor: 'left',
+            title: {text: escape(outcomeLabel(overview, measure)), x: 0, xref: 'container', xanchor: 'left',
                 y: 1, yref: 'container', yanchor: 'top', pad: {t: 12, l: 12}},
             xaxis: {title: {text: escape(xLabel), standoff: 12}, ...countAxis(points),
                 showgrid: false, zeroline: false, automargin: true},
@@ -194,5 +204,5 @@
         return {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount: candidates.length};
     }
 
-    return Object.freeze({matrix, performance});
+    return Object.freeze({matrix, performance, outcomeLabel});
 });

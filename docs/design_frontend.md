@@ -1172,8 +1172,15 @@ assessment failure, and unavailable truth do not become zero-valued outcomes.
 
 One **Outcome** selector updates the screening table, systematic matrix, and
 performance plot. The initial server-rendered table and browser controls use
-the same selected outcome. The screening heading states its label and units
-once. Complete values omit a repeated count; partial values show their actual
+the same selected outcome. The screening heading stays **Selected outcome**,
+with the full outcome and units retained in its title and accessible label.
+The selector keeps the full outcome name and a shared scale/units description
+below it. A small shared formatter supplies concise matrix captions and plot
+titles while preserving the recovery environment or IVIVC output context.
+Matrix replication headers use **n = value**, with their full meaning in hover
+and accessible text. The Inspect column has a nonwrapping minimum width;
+sampling and outcome columns use narrower bounds without disabling table
+scrolling or wrapping design names. Complete values omit a repeated count; partial values show their actual
 availability denominator, and unavailable values retain a dash and an explicit
 status. The Availability column is hidden only when every requested candidate
 has complete availability for that outcome. Exact counts remain in hover and

@@ -660,10 +660,16 @@
     background: var(--design-panel);
     box-shadow: 0 1px 0 var(--design-border);
 }
-.design-page .design-combined-screening thead th:first-child { width: 4.5rem; }
-.design-page .design-combined-screening tbody th { min-width: 11rem; max-width: 20rem; }
-.design-page .design-combined-screening [data-combined-screening-heading] { min-width: 12rem; max-width: 20rem; }
-.design-page .design-combined-screening-effort { min-width: 11rem; }
+.design-page .design-combined-screening thead th:first-child,
+.design-page .design-combined-screening tbody td:first-child {
+    width: 6rem;
+    min-width: 6rem;
+    white-space: nowrap;
+    overflow-wrap: normal;
+}
+.design-page .design-combined-screening tbody th { min-width: 11rem; max-width: 18rem; }
+.design-page .design-combined-screening [data-combined-screening-heading] { min-width: 9rem; max-width: 13rem; overflow-wrap: normal; }
+.design-page .design-combined-screening-effort { min-width: 10rem; max-width: 14rem; }
 .design-page .design-combined-screening [data-combined-screening-availability] { min-width: 9rem; }
 
 /* Four shared rows keep a row's labels, controls, help, and errors independent.

@@ -16,9 +16,10 @@
     <div class="design-field-grid">
         <div class="design-field">
             <label for="combined-effort-metric">Outcome</label>
-            <select id="combined-effort-metric" data-combined-effort-metric disabled>
+            <select id="combined-effort-metric" data-combined-effort-metric aria-describedby="combined-outcome-context" disabled>
                 {% for metric in comparison_overview.metrics %}<option value="{{ metric.key }}"{% if screening.metric is not none and metric.key == screening.metric.key %} selected{% endif %}>{{ metric.label }}</option>{% endfor %}
             </select>
+            <p id="combined-outcome-context" class="design-help" data-combined-outcome-context{% if screening.metric is none or not screening.metric.quantity_label %} hidden{% endif %}>{% if screening.metric is not none %}{{ screening.metric.quantity_label }}{% endif %}</p>
         </div>
     </div>
     {% include 'design/_combined_matrix.html' %}
@@ -36,7 +37,7 @@
                 <th scope="col">Inspect</th>
                 <th scope="col">Candidate</th>
                 {% for environment in comparison_overview.environments %}<th scope="col">{{ environment.label }} sampling</th>{% endfor %}
-                <th scope="col" data-combined-screening-heading>{% if screening.metric is not none %}{{ screening.metric.label }} ({{ screening.metric.quantity_label }}){% else %}Selected outcome{% endif %}</th>
+                <th scope="col" data-combined-screening-heading{% if screening.metric is not none %} title="{{ screening.metric.label }} ({{ screening.metric.quantity_label }})" aria-label="Selected outcome: {{ screening.metric.label }} ({{ screening.metric.quantity_label }})"{% endif %}>Selected outcome</th>
                 <th scope="col" data-combined-screening-availability-heading{% if screening.all_complete %} hidden{% endif %}>Availability</th>
             </tr></thead>
             <tbody>{% for candidate in comparison_overview.candidates %}

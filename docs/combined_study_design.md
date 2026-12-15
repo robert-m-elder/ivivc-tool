@@ -276,9 +276,12 @@ In **Compare designs**, choose one outcome for the compact
 table, systematic matrix, and performance plot. Recovery options
 include mean integrated RMSE, mean normalized RMSE, mean maximum absolute error,
 and mean curve-interval width. Selected IVIVC relationship and independent
-target outputs offer RMSE and mean interval width. The selected outcome and its
-units appear in the table heading. Each value retains its own availability
-count and denominator.
+target outputs offer RMSE and mean interval width. The table uses a compact
+**Selected outcome** heading. The selector identifies the full outcome, with
+its response scale or units immediately below. Matrix and performance-plot
+titles use short labels, such as **In vivo · Mean interval width**. Full outcome
+names and units remain in hover text and accessible descriptions. Each value
+retains its own availability count and denominator.
 
 **Designs and selected outcome** keeps every requested design in entered order,
 including generation failures, with concise effort for each environment and
@@ -313,8 +316,9 @@ The horizontal axis focuses on the counts in the displayed comparison rather
 than starting at zero. A retained-only design still appears at its actual zero
 count. Count ticks are integers, and a comparison with one count retains space
 around its markers. Short vertical labels keep the plot readable; the selected
-outcome, response scale, units, and availability remain in the heading, hover
-text, and numerical tables.
+outcome, response scale, units, and availability remain in the selector, hover
+text, and numerical tables. The Inspect column stays on one line; the table
+keeps horizontal scrolling when the available width is small.
 
 **All outcomes** retains the full comparison with each environment's effort,
 all selected outcomes and counts, and generation reasons. It starts collapsed
