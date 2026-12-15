@@ -1041,6 +1041,16 @@
             root.querySelectorAll('[data-sampling-summary]').forEach(summary => {
                 summary.textContent = summaries[summary.dataset.samplingSummary] || '';
             });
+            root.querySelectorAll('[data-combined-time-summary]').forEach(summary => {
+                const prefix = 'combined_' + summary.dataset.combinedTimeSummary + '_';
+                const active = (name, empty) => {
+                    const field = document.getElementById(prefix + name);
+                    return !field || field.disabled ? 'not applied' : short(value(prefix + name) || empty);
+                };
+                summary.textContent = 'Required: ' + active('fixed_times', 'none') +
+                    ' · Unavailable: ' + active('excluded_times', 'none') +
+                    ' · Milestone baseline: ' + active('baseline_time', 'not specified');
+            });
             timingEditors.forEach(editor => {
                 const count = editor.rows.filter(row => row.dataset.timingActive === 'true').length;
                 editor.element.querySelectorAll('[data-timing-summary]').forEach(summary => {
@@ -1053,14 +1063,18 @@
             const field = id => document.getElementById(id);
             const value = id => String(field(id)?.value || '').trim();
             const short = text => text.length > 45 ? text.slice(0, 42) + '…' : text;
-            const endpoints = [];
-            for (const [id, label] of [['recovery_t50', 'T50'], ['recovery_t90', 'T90']]) {
-                if (field(id)?.checked) endpoints.push(label);
-            }
-            if (value('recovery_tx_custom')) endpoints.push('Custom Tx: ' + short(value('recovery_tx_custom')));
-            if (value('recovery_absolute_thresholds')) endpoints.push('Absolute ' +
-                (value('recovery_absolute_direction') === 'increasing' ? '≥ ' : '≤ ') +
-                short(value('recovery_absolute_thresholds')));
+            const endpointSummary = prefix => {
+                const endpoints = [];
+                for (const [name, label] of [['recovery_t50', 'T50'], ['recovery_t90', 'T90']]) {
+                    if (field(prefix + name)?.checked) endpoints.push(label);
+                }
+                if (value(prefix + 'recovery_tx_custom')) endpoints.push('Custom Tx: ' +
+                    short(value(prefix + 'recovery_tx_custom')));
+                if (value(prefix + 'recovery_absolute_thresholds')) endpoints.push('Absolute ' +
+                    (value(prefix + 'recovery_absolute_direction') === 'increasing' ? '≥ ' : '≤ ') +
+                    short(value(prefix + 'recovery_absolute_thresholds')));
+                return endpoints.join(' · ') || 'None selected';
+            };
             const advanced = ['Parameter draws: ' + (value('reference_draws') || 'not specified')];
             if (task.value === 'calibration') advanced.push('IVIVC uncertainty draws: ' +
                 (value('cal_interval_draws') || 'not specified'));
@@ -1068,7 +1082,7 @@
                 (value('combined_interval_draws') || 'not specified'));
             advanced.push('Simulated studies: ' + (value('n_simulations') || 'not specified'),
                 'Seed: ' + (value('random_seed') || 'not specified'));
-            const summaries = {endpoints: endpoints.join(' · ') || 'None selected',
+            const summaries = {endpoints: endpointSummary(''), 'combined-endpoints': endpointSummary('combined_'),
                 advanced: advanced.join(' · ')};
             root.querySelectorAll('[data-calculation-summary]').forEach(summary => {
                 summary.textContent = summaries[summary.dataset.calculationSummary] || '';

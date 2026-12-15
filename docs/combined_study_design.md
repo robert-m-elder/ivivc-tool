@@ -434,6 +434,12 @@ up to 20 distinct endpoints can be selected. Clearing all choices omits endpoint
 reporting. These choices do not change schedules, fits, reference draws, or
 simulated measurements.
 
+The collapsed endpoint heading shows T50/T90 and any entered custom Tx choices,
+or **None selected**. Each environment's advanced-time heading summarizes its
+required times, unavailable times, and milestone baseline. Inactive time lists
+are marked **not applied**. These summaries reflect the current inputs and keep
+the milestone baseline separate from the time-zero measurement default.
+
 The comparison outcome selector includes median recovered endpoint times and
 median absolute timing errors, separately for each environment and its time
 units. Open **In vitro endpoint recovery** or **In vivo endpoint recovery**

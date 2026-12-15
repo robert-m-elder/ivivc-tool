@@ -28,7 +28,7 @@
     {% endfor %}
     <p id="combined-recovery-model-help" class="design-help">This model guides generated schedules and refits each simulated study when its curve-recovery assessment is selected. Selecting a generated schedule also makes this model available. Expected-behavior and IVIVC models have separate selections.</p>
     <details class="design-advanced design-sampling-options design-input-box design-input-subframe" data-combined-recovery-endpoints>
-        <summary id="combined-recovery-endpoints-heading">Recovery endpoints</summary>
+        <summary id="combined-recovery-endpoints-heading">Recovery endpoints <span class="design-option-summary" data-calculation-summary="combined-endpoints">T50 · T90</span></summary>
         <div class="design-sampling-content" aria-labelledby="combined-recovery-endpoints-heading">
             <input type="hidden" name="combined_recovery_endpoints_present" value="1">
             <p class="design-help">Apply one selection separately to each environment selected for curve recovery. These reporting choices do not change schedules, simulated measurements, or timing requirements.</p>
@@ -346,7 +346,7 @@
         </div>
     </div>
         <details id="combined-{{ side }}-time-options" class="design-advanced design-sampling-options design-input-box design-input-subframe" data-combined-time-options="{{ side }}">
-            <summary>Advanced time inclusion/exclusion options</summary>
+            <summary>Advanced time inclusion/exclusion options <span class="design-option-summary" data-combined-time-summary="{{ side }}">Required: none · Unavailable: none · Milestone baseline: 0</span></summary>
             <div class="design-sampling-content">
                 <div class="design-field-grid" data-combined-time-inclusion="{{ side }}">
                     <div class="design-field">

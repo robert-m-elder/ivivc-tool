@@ -185,7 +185,7 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     let interpolation, scalingModel, extrapolation, ivivcTarget, ratioFile;
     let measuredMode, completedError, completedFile, completedScaleHelp, firstMode, firstTime, futurePolicy, addTiming;
     let alternativesDetails, timingDetails, advancedTimeDetails, includeEven, manualSchedules;
-    let fixedTimes, baselineTime, excludedTimes, alternativeSummary, timingSummary, advancedSummary;
+    let fixedTimes, baselineTime, excludedTimes, alternativeSummary, timingSummary, advancedSummary, studyEndpoints;
     const timingRows = [];
     if (planning) {
         completed = element("input", {id: "has_completed", name: "has_completed", type: "checkbox", value: "on"}, studyGroup);
@@ -220,6 +220,18 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         fixedTimes = element("input", {id: "fixed_times", name: "fixed_times", value: "0"}, advancedTimeDetails);
         baselineTime = element("input", {id: "baseline_time", name: "baseline_time", value: "0"}, advancedTimeDetails);
         excludedTimes = element("input", {id: "excluded_times", name: "excluded_times", value: ""}, advancedTimeDetails);
+        const endpointPanel = element("details", {}, planningGroup);
+        const endpointHeading = element("summary", {}, endpointPanel);
+        studyEndpoints = {
+            panel: endpointPanel,
+            summary: element("span", {"data-calculation-summary": "endpoints"}, endpointHeading),
+            t50: element("input", {id: "recovery_t50", name: "recovery_t50", type: "checkbox", value: "on"}, endpointPanel),
+            t90: element("input", {id: "recovery_t90", name: "recovery_t90", type: "checkbox", value: "on"}, endpointPanel),
+            custom: element("input", {id: "recovery_tx_custom", name: "recovery_tx_custom", value: ""}, endpointPanel),
+            absolute: element("input", {id: "recovery_absolute_thresholds", name: "recovery_absolute_thresholds", value: ""}, endpointPanel),
+            direction: element("select", {id: "recovery_absolute_direction", name: "recovery_absolute_direction", value: "decreasing"}, endpointPanel),
+        };
+        studyEndpoints.t50.checked = studyEndpoints.t90.checked = true;
         element("p", {id: "fixed_times-error", "data-error-for": "fixed_times", hidden: ""}, advancedTimeDetails);
         ivivcGroup = element("div", {"data-reference-options": "ivivc"}, planningGroup);
         ivivcApproach = element("select", {id: "ivivc_approach", name: "ivivc_approach", value: "approach2"}, ivivcGroup);
@@ -377,6 +389,8 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             recovery.checked = side === "in_vivo";
         }
         const endpoints = controls.endpoints = {panel: element("details", {"data-combined-recovery-endpoints": ""}, group)};
+        const endpointHeading = element("summary", {}, endpoints.panel);
+        endpoints.summary = element("span", {"data-calculation-summary": "combined-endpoints"}, endpointHeading);
         endpoints.present = field("combined_recovery_endpoints_present", "1", endpoints.panel, "input", "hidden");
         endpoints.t50 = field("combined_recovery_t50", "on", endpoints.panel, "input", "checkbox");
         endpoints.t90 = field("combined_recovery_t90", "on", endpoints.panel, "input", "checkbox");
@@ -443,6 +457,8 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             const includeZero = field(prefix + "include_zero", "on", zeroTimeGroup, "select");
             for (const value of ["on", "off"]) element("option", {value}, includeZero);
             const timeOptions = element("details", {"data-combined-time-options": side}, samplingPanel);
+            const timeOptionsHeading = element("summary", {}, timeOptions);
+            const timeSummary = element("span", {"data-combined-time-summary": side}, timeOptionsHeading);
             const timeInclusion = element("div", {"data-combined-time-inclusion": side}, timeOptions);
             const fixed = field(prefix + "fixed_times", "", timeInclusion);
             const excluded = field(prefix + "excluded_times", "", timeInclusion);
@@ -450,7 +466,7 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             const timing = timingEditor(samplingControls, {prefix: prefix + "timing_",
                 id: "combined-" + side + "-timing-requirements", task: "combined", side});
             const sampling = {panel: samplingPanel, controls: samplingControls, constraints,
-                firstMode, first, last, step, fixed, excluded, baseline, timeOptions, futurePolicy, timing,
+                firstMode, first, last, step, fixed, excluded, baseline, timeOptions, timeSummary, futurePolicy, timing,
                 zeroTimeGroup, includeZero};
             controls.sides[side] = {container, mode, existing, source, sourceFile, model, modelLabel, scaleHelp, update,
                 extrapolation, extrapolationLabel, extrapolationHelp, recoveryModel, observation, value, minimum, profile, history, sampling};
@@ -672,7 +688,7 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         interpolation, scalingModel, extrapolation, ivivcTarget, ratioFile,
         measuredMode, completedError, completedFile, completedScaleHelp, firstMode, firstTime, futurePolicy, addTiming, timingRows,
         alternativesDetails, timingDetails, advancedTimeDetails, includeEven, manualSchedules,
-        fixedTimes, baselineTime, excludedTimes, alternativeSummary, timingSummary, advancedSummary,
+        fixedTimes, baselineTime, excludedTimes, alternativeSummary, timingSummary, advancedSummary, studyEndpoints,
         calibration: calibrationControls, combined: combinedControls};
 }
 
@@ -2410,6 +2426,99 @@ test("combined task submits only selected assessments and retains files and valu
     assert.equal(controls.sides.in_vitro.mode.disabled, false);
     assert.equal(vivo.mode.disabled, true);
     assert.equal(page.requests.length, 1);
+});
+
+test("combined endpoint summaries follow their own choices without changing ordinary endpoints or form values", async () => {
+    const page = fixture({planning: true, combined: true});
+    const ordinary = page.studyEndpoints, combined = page.combined.endpoints;
+    assert.equal(ordinary.summary.textContent, "T50 · T90");
+    ordinary.t50.checked = false;
+    ordinary.custom.value = "20";
+    ordinary.absolute.value = ".2";
+    ordinary.direction.value = "increasing";
+    await page.emit(ordinary.custom, "input");
+    assert.match(ordinary.summary.textContent, /T90.*Custom Tx: 20.*Absolute ≥ .2/);
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(combined.summary.textContent, "T50 · T90");
+    combined.t50.checked = combined.t90.checked = false;
+    combined.custom.value = "25, 75";
+    await page.emit(combined.custom, "input");
+    assert.equal(combined.summary.textContent, "Custom Tx: 25, 75");
+    combined.custom.value = "";
+    await page.emit(combined.custom, "input");
+    assert.equal(combined.summary.textContent, "None selected");
+    const longValue = Array.from({length: 19}, (_, index) => index + 1).join(", ");
+    combined.custom.value = longValue;
+    await page.emit(combined.custom, "input");
+    assert(combined.summary.textContent.includes("…"));
+    assert(!combined.summary.textContent.includes(longValue));
+    assert.equal(combined.custom.value, longValue);
+    const submitted = [...page.submitted()];
+    combined.panel.open = true;
+    await page.emit(combined.panel, "toggle");
+    combined.panel.open = false;
+    await page.emit(combined.panel, "toggle");
+    assert.deepEqual([...page.submitted()], submitted);
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    assert.match(ordinary.summary.textContent, /T90.*Custom Tx: 20.*Absolute ≥ .2/);
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(combined.custom.value, longValue);
+    assert(!combined.t50.checked && !combined.t90.checked);
+    assert.equal(page.requests.length, 0);
+});
+
+test("combined time summaries distinguish active constraints from saved values in each environment", async () => {
+    const page = fixture({planning: true, combined: true});
+    const controls = page.combined;
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    const vivo = controls.sides.in_vivo.sampling, vitro = controls.sides.in_vitro.sampling;
+    assert.match(vivo.timeSummary.textContent, /Required: not applied.*Unavailable: not applied.*Milestone baseline: 0/);
+    controls.recovery.in_vitro.checked = true;
+    for (const side of ["in_vitro", "in_vivo"]) {
+        controls.candidates[0].sides[side].kind.value = "generated";
+        await page.emit(controls.candidates[0].sides[side].kind, "change");
+    }
+    for (const [field, value] of [[vivo.fixed, "0, 8"], [vivo.excluded, "6, 10"], [vivo.baseline, "2"],
+                                  [vitro.fixed, "1"], [vitro.excluded, "3"], [vitro.baseline, "1"]]) {
+        field.value = value;
+        await page.emit(field, "input");
+    }
+    assert.match(vivo.timeSummary.textContent, /Required: 0, 8.*Unavailable: 6, 10.*Milestone baseline: 2/);
+    assert.match(vitro.timeSummary.textContent, /Required: 1.*Unavailable: 3.*Milestone baseline: 1/);
+    const advancedText = vivo.timeSummary.textContent;
+    vivo.includeZero.value = "off";
+    await page.emit(vivo.includeZero, "change");
+    assert.equal(vivo.timeSummary.textContent, advancedText);
+    const manualTimes = controls.candidates[0].sides.in_vivo.times.value;
+    controls.candidates[0].sides.in_vivo.kind.value = "manual";
+    await page.emit(controls.candidates[0].sides.in_vivo.kind, "change");
+    assert.match(vivo.timeSummary.textContent, /Required: not applied.*Unavailable: not applied.*Milestone baseline: 2/);
+    assert.equal(vivo.fixed.value, "0, 8");
+    assert.equal(vivo.excluded.value, "6, 10");
+    assert(!page.submitted().has("combined_in_vivo_fixed_times"));
+    assert(!page.submitted().has("combined_in_vivo_excluded_times"));
+    assert.equal(page.submitted().get("combined_in_vivo_baseline_time"), "2");
+    assert.equal(controls.candidates[0].sides.in_vivo.times.value, manualTimes);
+    vivo.constraints.checked = true;
+    await page.emit(vivo.constraints, "change");
+    assert.equal(vivo.timeSummary.textContent, advancedText);
+    controls.sides.in_vivo.mode.value = "fixed";
+    await page.emit(controls.sides.in_vivo.mode, "change");
+    assert.match(vivo.timeSummary.textContent, /Required: not applied.*Unavailable: not applied.*Milestone baseline: 2/);
+    assert(!vivo.baseline.disabled);
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.match(vivo.timeSummary.textContent, /Required: not applied.*Unavailable: not applied.*Milestone baseline: 2/);
+    assert.equal(vivo.fixed.value, "0, 8");
+    assert.equal(vivo.excluded.value, "6, 10");
+    assert.equal(vivo.baseline.value, "2");
+    assert.equal(page.requests.length, 0);
 });
 
 test("combined endpoint choices and each recovery baseline survive task and assessment switches", async () => {

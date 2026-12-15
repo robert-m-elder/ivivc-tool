@@ -118,6 +118,24 @@ class CombinedEndpointMarkup(unittest.TestCase):
         for identifier in ('combined_recovery_t50', 'combined_recovery_t90'):
             attrs = next(attrs for _, attrs, _ in page.elements if attrs.get('id') == identifier)
             self.assertIn('checked', attrs)
+        endpoint_status, = [(tag, attrs, ancestors) for tag, attrs, ancestors in page.elements
+                            if attrs.get('data-calculation-summary') == 'combined-endpoints']
+        self.assertEqual(endpoint_status[0], 'span')
+        self.assertIn('design-option-summary', endpoint_status[1].get('class', '').split())
+        self.assertNotIn('name', endpoint_status[1])
+        self.assertTrue(any(tag == 'summary' and attrs.get('id') == 'combined-recovery-endpoints-heading'
+                            for tag, attrs in endpoint_status[2]))
+        time_statuses = [(tag, attrs, ancestors) for tag, attrs, ancestors in page.elements
+                         if 'data-combined-time-summary' in attrs]
+        self.assertEqual({attrs['data-combined-time-summary'] for _, attrs, _ in time_statuses},
+                         {'in_vitro', 'in_vivo'})
+        self.assertEqual(len(time_statuses), 2)
+        for tag, attrs, ancestors in time_statuses:
+            self.assertEqual(tag, 'span')
+            self.assertNotIn('name', attrs)
+            self.assertTrue(any(parent_tag == 'summary' for parent_tag, _ in ancestors))
+            self.assertTrue(any(parent.get('data-combined-time-options') == attrs['data-combined-time-summary']
+                                for _, parent in ancestors))
 
 
 if __name__ == '__main__':

@@ -71,7 +71,12 @@ Study planning and Combined keep required/fixed times, unavailable times, and
 the milestone baseline inside a closed **Advanced time inclusion/exclusion
 options** disclosure. Combined provides one per environment. Closing these
 sections keeps their active settings in the calculation; validation opens the
-section containing an invalid field. Advanced calculation settings use the
+section containing an invalid field. Combined's headings summarize the current
+required times, unavailable times, and milestone baseline per environment;
+disabled fields are reported as not applied. Its recovery-endpoint heading uses
+the same live summary pattern as Study planning, with separate Combined choices.
+Summaries shorten long entries for display without changing the entered values
+or applying inactive settings. Advanced calculation settings use the
 same light-gray disclosure treatment across all three tasks. Thin rules and
 spacing separate active timing requirements, including after earlier rows are
 removed, without adding another level of framed boxes.
