@@ -93,11 +93,11 @@
             ],
             combined: [
                 ['context', 'Summary'], ['summary', 'Settings used'], ['sources', 'References'],
-                ['comparison', 'Comparison'], ['schedules', 'Schedules'], ['exact-times', 'Exact times'], ['recovery', 'Recovery'], ['ivivc', 'IVIVC'],
+                ['comparison', 'Comparison'], ['schedules', 'Schedules'], ['exact-times', 'Exact times'],
+                ['sampling-details', 'Sampling details'], ['recovery', 'Recovery'],
+                ['ivivc', 'IVIVC'], ['ivivc-details', 'IVIVC fit details'],
                 ['supporting', 'Supporting information'],
-                ['outcomes', 'All outcomes'],
-                ['sampling-details', 'Sampling details'], ['recovery-details', 'Recovery details'],
-                ['ivivc-details', 'IVIVC details'], ['assumptions', 'Interpretation details'],
+                ['outcomes', 'All outcomes'], ['assumptions', 'Interpretation details'],
             ],
         };
         if (sectionLinks) Object.entries(comparisonSections).forEach(([kind, sections]) => {

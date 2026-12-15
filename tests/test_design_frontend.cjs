@@ -3617,6 +3617,54 @@ test('supporting navigation and numerical fallback links open their own collapse
     assert.equal((await page.emit(link, 'click')).defaultPrevented, false, 'Result links cannot target the input form.');
 });
 
+test('local numerical details open beside their plots without opening the appendix or changing selection', async () => {
+    const page = fixture({combined: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    await page.successfulCalculation();
+    const append = (parent, tag, attributes = {}) => {
+        const node = page.document.createElement(tag);
+        for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+        parent.append(node); return node;
+    };
+    page.content.replaceChildren();
+    const selected = append(page.content, 'input', {type: 'checkbox', 'data-combined-inspection-select': 'candidate-0'});
+    selected.checked = true;
+    append(page.content, 'h3', {id: 'combined-schedules-heading', tabindex: '-1'});
+    const sampling = append(page.content, 'details');
+    const samplingTarget = append(sampling, 'summary', {id: 'combined-sampling-details-heading'});
+    append(page.content, 'h3', {id: 'combined-recovery-heading', tabindex: '-1'});
+    const recovery = append(page.content, 'details');
+    const recoveryTarget = append(recovery, 'summary', {id: 'combined-recovery-in_vivo-details-heading'});
+    append(page.content, 'h3', {id: 'combined-ivivc-heading', tabindex: '-1'});
+    const fitting = append(page.content, 'details');
+    const fittingTarget = append(fitting, 'summary', {id: 'combined-ivivc-details-heading'});
+    const appendix = append(page.content, 'details');
+    append(appendix, 'summary', {id: 'combined-supporting-heading'});
+    const link = append(page.content, 'a', {'data-design-result-link': '', href: '#combined-recovery-in_vivo-details-heading'});
+    const status = page.comparisonStatus.textContent;
+    await page.emit(page.resultsButton, 'click');
+    const visible = page.sectionLinks.querySelectorAll('button').filter(button => !button.hidden);
+    assert.deepEqual(visible.map(button => button.dataset.designSection), [
+        'combined-schedules-heading', 'combined-sampling-details-heading', 'combined-recovery-heading',
+        'combined-ivivc-heading', 'combined-ivivc-details-heading', 'combined-supporting-heading',
+    ]);
+    page.sectionSelect.value = 'combined-sampling-details-heading';
+    await page.emit(page.sectionSelect, 'change');
+    assert.equal(sampling.open, true);
+    assert.equal(page.document.activeElement, samplingTarget);
+    await page.emit(link, 'click');
+    assert.equal(recovery.open, true);
+    assert.equal(page.document.activeElement, recoveryTarget);
+    page.sectionSelect.value = 'combined-ivivc-details-heading';
+    await page.emit(page.sectionSelect, 'change');
+    assert.equal(fitting.open, true);
+    assert.equal(page.document.activeElement, fittingTarget);
+    assert.equal(appendix.open, false);
+    assert.equal(selected.checked, true);
+    assert.equal(page.comparisonStatus.textContent, status);
+    assert.equal(page.requests.length, 1);
+});
+
 test('optional equation startup cannot delay successful results or leave rejected rendering unhandled', async () => {
     const calls = [];
     let reject;

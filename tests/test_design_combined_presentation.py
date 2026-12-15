@@ -89,10 +89,10 @@ class CombinedResultsOrganization(unittest.TestCase):
         sources = tree.by_id('combined-sources-heading')
         self.assertFalse(tree.supporting(sources))
         self.assertLess(tree.nodes.index(sources), tree.nodes.index(tree.marked('data-combined-matrix')[0]))
-        for identifier in ('combined-assumptions-heading',
-                           'combined-outcomes-heading', 'combined-sampling-details-heading',
-                           'combined-recovery-details-heading', 'combined-ivivc-details-heading'):
+        for identifier in ('combined-assumptions-heading', 'combined-outcomes-heading'):
             self.assertTrue(tree.supporting(tree.by_id(identifier)))
+        for identifier in ('combined-sampling-details-heading', 'combined-ivivc-details-heading'):
+            self.assertFalse(tree.supporting(tree.by_id(identifier)))
         warning, = [node for node in tree.nodes if node['tag'] == 'li' and node['text'] == 'Consequential <warning>']
         self.assertFalse(tree.supporting(warning))
         self.assertFalse(any(node['tag'] == 'warning' for node in tree.nodes))
@@ -118,7 +118,12 @@ class CombinedResultsOrganization(unittest.TestCase):
             plot = tree.by_id(identifier + '-interactive')['ancestors'][-1]
             spec, = [node for node in tree.marked('data-design-plot-spec') if plot in node['ancestors']]
             self.assertEqual(json.loads(spec['text']), figure)
-        detail_rows = [node for node in tree.marked('data-combined-inspection-candidate') if tree.supporting(node)]
+        detail_rows = [node for node in tree.marked('data-combined-inspection-candidate')
+                       if any('data-combined-sampling-details' in parent['attrs'] or
+                              'data-combined-recovery-details' in parent['attrs'] or
+                              'data-combined-output-details' in parent['attrs'] or
+                              'data-combined-fit-details' in parent['attrs']
+                              for parent in node['ancestors'])]
         self.assertEqual(set(node['attrs']['data-combined-inspection-candidate'] for node in detail_rows),
                          {candidate['id'] for candidate in context['comparison_overview']['candidates']})
         # Missing generating truth must remain visible beside the selected
@@ -141,7 +146,7 @@ class CombinedResultsOrganization(unittest.TestCase):
         for candidate, row in zip(context['comparison_overview']['candidates'], rows):
             for problem in candidate['problems']:
                 self.assertIn(problem['message'] or problem['status'], row['text'])
-        self.assertTrue(tree.supporting(tree.by_id('combined-sampling-details-heading')))
+        self.assertFalse(tree.supporting(tree.by_id('combined-sampling-details-heading')))
 
     def test_fit_and_output_exceptions_keep_their_study_and_point_denominators(self):
         failed = run(ivivc_form(combined_ivivc_in_vivo_model='double_exponential'),

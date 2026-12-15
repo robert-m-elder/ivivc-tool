@@ -10,9 +10,9 @@
     {% endfor %}
 {% else %}{% set screening.all_complete = false %}{% endif %}
 <section class="design-section" aria-labelledby="combined-comparison-heading" data-combined-comparison>
-    <h3 id="combined-comparison-heading" tabindex="-1">Candidate comparison</h3>
+    <h3 id="combined-comparison-heading" tabindex="-1">Compare designs</h3>
     <script type="application/json" data-combined-comparison-data>{{ comparison_overview|tojson }}</script>
-    <p>Compare each candidate's new measurements with one outcome at a time. The outcome below is shared by the screening table, systematic matrix, and performance plot. Candidates retain their input order; each outcome is assessed separately.</p>
+    <p>Choose an outcome to compare across the matrix, performance plot, and table. Designs stay in their input order. Use the Inspect checkboxes to examine up to five designs below.</p>
     <div class="design-field-grid">
         <div class="design-field">
             <label for="combined-effort-metric">Outcome</label>
@@ -23,8 +23,8 @@
     </div>
     {% include 'design/_combined_matrix.html' %}
     {% include 'design/_combined_comparison_plot.html' %}
-    <h4 id="combined-screening-heading" class="design-combined-screening-heading">Screen candidates</h4>
-    <p id="combined-inspection-help" class="design-help">Select up to five designs to inspect their schedules, recovery curves, and IVIVC details below. Selection uses the completed results and does not run another calculation.</p>
+    <h4 id="combined-screening-heading" class="design-combined-screening-heading">Designs and selected outcome</h4>
+    <p id="combined-inspection-help" class="design-help">Inspect selects the schedules, recovery curves, and IVIVC results shown below; it does not rerun the calculation.</p>
     <div class="design-combined-inspection-controls">
         <p class="design-help" data-combined-inspection-status role="status" aria-live="polite">All candidate details are shown until inspection controls are available.</p>
         <button type="button" data-combined-inspection-clear disabled>Clear selection</button>
@@ -67,5 +67,5 @@
             {% endfor %}</tbody>
         </table>
     </div>
-    <p id="combined-screening-help" class="design-help">Additional means new distinct times; reps/time is replication at each proposed time. Availability is shown when incomplete; exact counts remain on each outcome and in All outcomes in Supporting information. A dash means unavailable. Sampling counts remain separate by environment.</p>
+    <p id="combined-screening-help" class="design-help">Additional means new distinct times; reps/time is replication at each proposed time. Availability appears when incomplete. Full counts are in the details beside each plot and in All outcomes below. A dash means unavailable. Sampling counts stay separate by environment.</p>
 </section>

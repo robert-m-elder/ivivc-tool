@@ -181,20 +181,26 @@ in the navigation returns to this section.
 
 The matrix and performance plot follow, then the compact screening table and
 selected schedule and recovery/IVIVC plots. Both overview views stay visible.
-The collapsed **Exact times and explanations** disclosure sits with the selected
-sampling timelines. Longer interpretation,
-comprehensive tables, full timing definitions, search diagnostics, and distributions remain in **Supporting information
-and calculation details** below the selected plots. The full settings are not
-repeated there. Ordinary planning and Calibration sampling use the same concise
+The collapsed **Exact times and explanations** and **Sampling counts and timing
+checks** panels sit with the selected sampling timelines. Each recovery and
+IVIVC plot has its own closed values-and-diagnostics panel, including distributions,
+availability counts, and recorded failures. The IVIVC section also has a closed
+fit-availability panel. These details follow the Inspect selection and appear
+once, beside the results they explain.
+
+**Supporting information and calculation details** contains **All outcomes** for
+every requested design and **Calculation assumptions and interpretation**. Both
+start collapsed and remain independent of the Inspect selection. Settings and
+source records are not repeated there. Ordinary planning and Calibration sampling use the same concise
 summary and expandable-settings pattern at the top of their results.
 
-Use the section navigation or the numerical-details links beside each selected
-plot to open the relevant supporting section. Enclosing panels open
+Open a panel beside its plot or use section navigation to reach the relevant
+details. Enclosing panels open
 automatically, and revealed charts resize without another calculation.
 Consequential calculation notes, schedule/timing exceptions, and incomplete
 assessment counts remain visible in the main results. Full denominators remain
-in the numerical tables. If interactive plotting fails, the numerical links
-still open the selected values and diagnostics; schedule timelines retain
+in the numerical tables. If interactive plotting fails, the local panels
+still provide the selected values and diagnostics; schedule timelines retain
 numerical fallback tables.
 
 Compare measurement effort with each selected outcome and its availability.
@@ -202,7 +208,7 @@ There is no overall score or automatic preferred candidate. Additional times,
 repeated retained times, new measurements, and historical observations have
 separate counts; unknown historical replicate totals are not inferred.
 
-In **Candidate comparison**, choose one outcome for the compact screening
+In **Compare designs**, choose one outcome for the compact
 table, systematic matrix, and performance plot. Recovery options
 include mean integrated RMSE, mean normalized RMSE, mean maximum absolute error,
 and mean curve-interval width. Selected IVIVC relationship and independent
@@ -210,7 +216,7 @@ target outputs offer RMSE and mean interval width. The selected outcome and its
 units appear in the table heading. Each value retains its own availability
 count and denominator.
 
-**Screen candidates** keeps every requested candidate in entered order,
+**Designs and selected outcome** keeps every requested design in entered order,
 including generation failures, with concise effort for each environment and
 the selected outcome. The table scrolls within a bounded area and can be reached
 by keyboard. Complete outcomes show the value without repeating their counts.
@@ -255,7 +261,7 @@ metric remain in the table even if they have no plot marker. A retained-only
 baseline can appear at zero new measurements or additional times; it has no
 future replicate count.
 
-Use the **Inspect** checkboxes in **Screen candidates** to compare up to
+Use the **Inspect** checkboxes in **Designs and selected outcome** to compare up to
 five designs in the detailed sections below. Changes take effect immediately.
 The first requested candidate is
 selected initially; this is an input-order default, not a performance ranking.

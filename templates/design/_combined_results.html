@@ -1,11 +1,13 @@
 {% from 'design/_charts.html' import interactive_chart %}
 {% from 'design/_ivivc_reference.html' import central_relation_values %}
 {% from 'design/_exact_times.html' import exact_times %}
+{% from 'design/_combined_recovery_details.html' import recovery_details %}
+{% from 'design/_combined_ivivc_details.html' import ivivc_fitting_details, ivivc_output_details %}
 {% macro failures(record) %}
 {% if record.stages %}
 <p class="design-help">{% for stage in record.stages %}{{ stage.stage }}: {{ stage.count }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>
 {% if record.examples %}<ul>{% for error in record.examples %}<li>{{ error.stage }} ({{ error.type }}): {{ error.message }}</li>{% endfor %}</ul>{% endif %}
-{% else %}<p class="design-help">No stage exceptions were recorded.</p>{% endif %}
+{% else %}<p class="design-help">No calculation exceptions were recorded.</p>{% endif %}
 {% endmacro %}
 
 {% macro availability_notices(rows) %}
@@ -31,19 +33,19 @@
 
     <section class="design-section" aria-labelledby="combined-schedules-heading">
         <h3 id="combined-schedules-heading" tabindex="-1">Selected sampling schedules</h3>
-        <p class="design-help" data-combined-inspection-empty hidden>Choose a design to inspect its schedules.</p>
+        <p class="design-help">The Inspect checkboxes above select the same designs and colors for the schedules, recovery curves, and IVIVC results below. Changing the selection uses the completed results.</p>
+        <p class="design-help" data-combined-inspection-empty hidden>Select a design in the comparison table to inspect its schedules.</p>
         {% include 'design/_combined_timelines.html' %}
         {{ exact_times(schedule_timelines, 'combined', 'combined') }}
-        <p class="design-help"><a href="#combined-sampling-details-heading" data-design-result-link>Selected sampling counts, timing requirements, and observation diagnostics</a></p>
+        {% include 'design/_combined_sampling_details.html' %}
     </section>
 
     {% if recovery_sections %}
     <section class="design-section" aria-labelledby="combined-recovery-heading">
         <h3 id="combined-recovery-heading" tabindex="-1">Independent curve recovery</h3>
-        <p class="design-help">Recovered curves follow the shared inspection selection.</p>
-        <p class="design-help" data-combined-inspection-empty hidden>Choose a design to inspect its recovered curves and calculation availability.</p>
-        <p class="design-help">Lines show pointwise medians and shading shows the 2.5th–97.5th percentile range across the same complete available recovered curves. This across-study range is not a fitted mean-curve uncertainty interval or a simultaneous band. One complete curve gives a median only; no complete curves gives no recovered line or range. Click a design's legend entry to hide or restore its line and shading together.</p>
-        <p class="design-help">The central generating reference provides context; each study's numerical error is calculated against its own generating trajectory.</p>
+        <p>Curve recovery asks how well each design reconstructs the assumed response over time. Lines show median recovered responses; shading shows the pointwise central 95% range across simulated studies, not uncertainty within one fitted curve.</p>
+        <p class="design-help" data-combined-inspection-empty hidden>Select a design in the comparison table to inspect its recovered curves.</p>
+        <p class="design-help">Where supplied, generating references describe assumed behavior. Click a design's legend entry to hide or restore its line and range together.</p>
         {% for section in recovery_sections %}
         <div data-combined-inspection-chart="{{ section.identifier }}">
             {{ interactive_chart(section.figure, section.plot, section.title, section.x_label, section.y_label, section.identifier) }}
@@ -54,7 +56,7 @@
         {% set endpoint_section = endpoint_sections[section.side] %}
         {% include 'design/_combined_endpoint_results.html' %}
         {% endif %}
-        <p class="design-help"><a href="#{{ section.identifier }}-details-heading" data-design-result-link>Selected recovery values and diagnostics</a></p>
+        {{ recovery_details(section, failures) }}
         {% endfor %}
     </section>
     {% endif %}
@@ -62,14 +64,15 @@
     {% if assess_ivivc %}
     <section class="design-section" aria-labelledby="combined-ivivc-heading">
         <h3 id="combined-ivivc-heading" tabindex="-1">IVIVC assessment</h3>
-        <p class="design-help" data-combined-inspection-empty hidden>Choose a design to inspect its IVIVC outcomes.</p>
+        <p>IVIVC assessment asks how well each design estimates the relationship between environments or predicts an independent target.</p>
+        <p class="design-help" data-combined-inspection-empty hidden>Select a design in the comparison table to inspect its IVIVC outcomes.</p>
         {% if not has_comparison %}<p>No candidate was simulated.</p>{% endif %}
         {{ availability_notices(ivivc_fit_rows) }}
-        {% if output_sections %}<p class="design-help">Lines show pointwise medians and shading shows the central 95% range across available simulated-study estimates. Isolated or scalar values use markers and range bars. A range needs at least two usable estimates at that coordinate. These ranges describe study-to-study variation, separately from fitted intervals, and are not simultaneous bands. Click a design's legend entry to hide or show its median and range together.</p>{% endif %}
+        {% if output_sections %}<p class="design-help">Lines or markers show medians; shading or range bars show the pointwise central 95% range across available study estimates. This describes variation across studies, separately from fitted intervals. Legend entries control each design's estimate and range together.</p>{% endif %}
         {% for output in output_sections %}
         <h4>{{ output.title }}</h4>
         {% if output.key == 'relationship' %}
-        <p class="design-help">The dashed central generating relation, where available, comes from the central generating trajectories. It is a generating assumption, separate from the median of simulated truths or recovered estimates.</p>
+        <p class="design-help">When available, the dashed central generating relation comes from the assumed reference curves. It is separate from the simulated-study estimates.</p>
         {{ central_relation_values(output.central_reference, output.x_label, output.y_label, output.identifier) }}
         {% endif %}
         <div data-combined-inspection-chart="{{ output.identifier }}">
@@ -77,20 +80,16 @@
             <p class="design-help" data-combined-inspection-chart-status role="status" aria-live="polite"></p>
         </div>
         {{ availability_notices(output.candidates) }}
-        <p class="design-help"><a href="#{{ output.identifier }}-details-heading" data-design-result-link>Selected {{ output.title|lower }} values and diagnostics</a></p>
+        {{ ivivc_output_details(output, is_approach1) }}
         {% endfor %}
-        {% if not output_sections and has_comparison %}<p class="design-help"><a href="#combined-ivivc-details-heading" data-design-result-link>Selected IVIVC fitting details</a></p>{% endif %}
+        {{ ivivc_fitting_details(ivivc_fit_rows, has_comparison, failures) }}
     </section>
     {% endif %}
 
     <details class="design-section" data-combined-supporting>
         <summary id="combined-supporting-heading">Supporting information and calculation details</summary>
-        <p class="design-help">Complete settings and generating-reference information are available above. All outcomes retains the full comparison. Selected sampling, recovery, and IVIVC details follow the inspection checkboxes above.</p>
-        <p class="design-help" data-combined-inspection-empty hidden>Choose designs in Screen candidates to inspect their numerical values and diagnostics.</p>
-        {% include 'design/_combined_interpretation.html' %}
+        <p class="design-help">This area contains outcomes for every requested design and the calculation assumptions. It is independent of the Inspect selection. Settings and reference details are above; selected-design values and checks sit with their plots.</p>
         {% include 'design/_combined_all_outcomes.html' %}
-        {% include 'design/_combined_sampling_details.html' %}
-        {% include 'design/_combined_recovery_details.html' %}
-        {% include 'design/_combined_ivivc_details.html' %}
+        {% include 'design/_combined_interpretation.html' %}
     </details>
 </div>

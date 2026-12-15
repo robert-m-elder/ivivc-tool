@@ -1,13 +1,21 @@
-{% if assess_ivivc %}
-<section class="design-section" aria-labelledby="combined-ivivc-details-heading">
-    <h3 id="combined-ivivc-details-heading" tabindex="-1">Selected IVIVC values and diagnostics</h3>
+{% macro ivivc_fitting_details(ivivc_fit_rows, has_comparison, failures) %}
+<details class="design-recovery-values" data-combined-fit-details>
+    <summary id="combined-ivivc-details-heading">IVIVC fit availability and calculation details</summary>
     {% if has_comparison %}
         <div class="design-preview-table"><table>
             <caption>IVIVC fitting availability</caption>
             <thead><tr><th scope="col">Candidate</th><th scope="col">Available fits / requested studies</th></tr></thead>
             <tbody>{% for row in ivivc_fit_rows %}<tr data-combined-inspection-candidate="{{ row.candidate_id }}"><th scope="row"><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</th><td>{{ row.fits }} / {{ row.total }}</td></tr>{% endfor %}</tbody>
         </table></div>
-        {% for output in output_sections %}<h4 id="{{ output.identifier }}-details-heading" tabindex="-1">{{ output.title }}</h4>
+        {% for row in ivivc_fit_rows %}<div data-combined-inspection-candidate="{{ row.candidate_id }}"><h4><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</h4>{{ failures(row.failures) }}</div>{% endfor %}
+    <p class="design-help">These counts include every requested study. A failure within one assessment does not discard an available result from another assessment or environment. Failure stages can overlap within a study.</p>
+    {% else %}<p>No candidate was simulated.</p>{% endif %}
+</details>
+{% endmacro %}
+
+{% macro ivivc_output_details(output, is_approach1) %}
+<details class="design-recovery-values" data-combined-output-details="{{ output.key }}">
+    <summary id="{{ output.identifier }}-details-heading">{{ output.title }} values and diagnostics</summary>
         <p class="design-help">Output: {{ output.quantity_label }}. Evaluation coordinate: {{ output.coordinate_label }}.</p>
         <div class="design-preview-table"><table>
             <caption>{{ output.title }}: precision, error, and availability</caption>
@@ -23,11 +31,8 @@
             {% if row.diagnostics.statuses %}<p class="design-help">Point statuses: {% for status in row.diagnostics.statuses %}{{ status.label }}: {{ status.count }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
             {% if row.diagnostics.conditional_count %}<p class="design-help">{{ row.diagnostics.conditional_count }} point calculations used conditional intervals from successful propagation draws. Valid-draw counts: {{ row.diagnostics.valid_samples }}{% if row.diagnostics.min_valid_fraction %}; minimum valid fraction: {{ row.diagnostics.min_valid_fraction }}{% endif %}.</p>{% endif %}
         </details>{% endfor %}
-        {% endfor %}
         <p class="design-help">Availability includes every requested study. Errors require both estimates and assumed truth. Coverage over all known truth treats an unavailable interval as not covering; conditional coverage uses available interval/truth pairs. These are pointwise summaries, not simultaneous whole-curve coverage. Independent target inputs remain the same for every candidate.</p>
-        <p class="design-help">Across-study estimate medians and 2.5th–97.5th percentile ranges use the same available point estimates as the plots. Ranges need two estimates; a dash preserves unavailable values. Usable-estimate counts retain every requested study in their denominators. Fitted interval widths above describe uncertainty within individual fits.</p>
+        <p class="design-help">Plot lines show pointwise medians across available simulated-study estimates. Shading or range bars show the 2.5th–97.5th percentiles of those same estimates; they need at least two estimates at a coordinate. Isolated or scalar values use markers. These across-study ranges differ from uncertainty intervals within one fitted IVIVC and are not simultaneous bands. A dash means unavailable; estimate counts keep all requested studies in their denominators. Fitted interval widths above describe uncertainty within individual fits.</p>
         {% if is_approach1 %}<p class="design-help">Approach 1 uses response variability to simulate measurements. Its time-mapping fit remains unweighted by supplied response SD/SEM; mapping-fit intervals and variation across studies describe different quantities.</p>{% endif %}
-        <details><summary>IVIVC calculation details</summary>{% for row in ivivc_fit_rows %}<div data-combined-inspection-candidate="{{ row.candidate_id }}"><h4><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ row.candidate_id }}" aria-hidden="true" hidden></span>{{ row.name }}</h4>{{ failures(row.failures) }}</div>{% endfor %}</details>
-        {% else %}<p>No candidate was simulated.</p>{% endif %}
-</section>
-{% endif %}
+</details>
+{% endmacro %}

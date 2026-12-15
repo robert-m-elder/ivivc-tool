@@ -1,5 +1,5 @@
-<section class="design-section" aria-labelledby="combined-sampling-details-heading">
-    <h3 id="combined-sampling-details-heading" tabindex="-1">Selected sampling details</h3>
+<details class="design-recovery-values" data-combined-sampling-details>
+    <summary id="combined-sampling-details-heading">Sampling counts and timing checks</summary>
         {% if schedules %}
         <div class="design-preview-table"><table>
             <caption>Sampling counts for each candidate and environment</caption>
@@ -13,4 +13,4 @@
         </details>
         {% endif %}
         {% if schedule_sections %}{% include 'design/_combined_schedule_details.html' %}{% endif %}
-</section>
+</details>

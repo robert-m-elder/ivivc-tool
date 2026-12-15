@@ -27,7 +27,7 @@
             </td>{% endfor %}
         </tr>{% endfor %}</tbody>
     </table></div>
-    <p class="design-help">Recovery means use available studies. IVIVC means and RMSE use available point calculations over the requested evaluation coordinates. Read the counts alongside each value; different candidates can have different availability. A dash means unavailable, including errors without assumed truth. Candidates excluded before simulation retain their generation diagnostics and have no simulated outcomes.</p>
+    <p class="design-help">Recovery means use available studies; IVIVC means and RMSE use available calculations at the requested coordinates. Read counts with each value: designs can have different availability. A dash means unavailable, including errors without assumed truth. Excluded designs retain their schedule-generation checks and have no simulated outcomes.</p>
     {% if endpoint_sections %}<p class="design-help">Endpoint times are medians across valid study outcomes, including unreached endpoints beyond the horizon. Their counts include these noncrossings. Endpoint timing errors are medians over finite true–recovered pairs only. Counts retain all simulated studies as their denominator; read them with the crossing outcomes beneath each recovery plot.</p>{% endif %}
-    <p class="design-help">New measurements are counted separately in each environment. They do not determine the number of animals or combine experimental costs. The selected details retain interval interpretation, coverage, and calculation failures.</p>
+    <p class="design-help">New measurements are counted separately in each environment. They do not determine the number of animals or combine experimental costs. Selected-design details beside the plots explain fitted intervals, coverage, and recorded calculation failures.</p>
 </details>

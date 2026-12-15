@@ -1019,7 +1019,7 @@ count uses the retained comparison results.
 Combined results follow this order: **Inputs and interpretation**, a closed
 **Complete settings used** disclosure immediately below, expanded **References
 and source data**, systematic matrix and
-performance plot, compact **Screen candidates** table, selected sampling and
+performance plot, compact **Designs and selected outcome** table, selected sampling and
 recovery/IVIVC plots, then collapsed **Supporting information and calculation
 details**. The concise source/model choices use registry display names. The
 complete record retains model keys/equations, imported provenance, all settings,
@@ -1034,11 +1034,19 @@ sizes, and limited searches may not also appear in generic warnings. Combined's
 longer interpretation stays in supporting information. All tasks keep
 consequential warnings outside closed disclosures.
 
-Combined supporting information retains technical interpretation, the comprehensive **All outcomes**
-table, and selected sampling/recovery/IVIVC numerical details and diagnostics.
-All outcomes retains every candidate; candidate-specific details still follow
-the shared inspection selection. Incomplete fit/curve/interval/truth counts
-and conditional-interval notices remain beside selected plots.
+Combined selected-design tables sit in closed disclosures beside the results
+they explain: sampling counts and timing checks under the schedules, recovery
+values/distributions under each environment's plot, output values under each
+IVIVC plot, and IVIVC fit availability/failures in the same section. They retain
+the shared inspection IDs, colors, counts, diagnostics, and numerical values.
+Incomplete fit/curve/interval/truth counts and conditional-interval notices stay
+visible beside the plots. Technical reading notes move inside the corresponding
+details while short visible explanations identify the questions each plot answers.
+
+Supporting information retains only the comprehensive **All outcomes** table
+and a closed **Calculation assumptions and interpretation** disclosure.
+Both are independent of the Inspect selection. There are no duplicate
+selected-design tables or empty-selection messages in this appendix.
 
 The reference section precedes the design comparison and reuses the retained
 source/reference figures. Calibration/source-fit plots and target in vitro
@@ -1065,11 +1073,11 @@ enclosing `details` (these events do not bubble). Expanding either the appendix
 or a nested source section resizes only already-rendered, visible charts,
 without replotting or resetting zoom/legend state. Pending renders resize after
 completion; purge removes all expansion listeners before replacement/reuse.
-Plot failures keep numerical-details links reachable. Timeline fallbacks retain
+Plot failures keep local numerical disclosures reachable. Timeline fallbacks retain
 actual selected coordinates; recovery/IVIVC fallbacks avoid unselected SVGs and
-point to the linked numerical tables in supporting information.
+direct users to the values and diagnostics immediately below their plots.
 
-**Candidate comparison** places its compact **Screen candidates** table after
+**Compare designs** places its compact **Designs and selected outcome** table after
 the matrix and performance plot, with measurement effort beside one selected
 assessment outcome. Every
 requested expanded candidate appears in entered order, including generated
@@ -1162,7 +1170,7 @@ is no overall ranking, combined score, or automatic best candidate. Compare
 availability and the other environment's effort before interpreting a lower
 error or narrower interval as a preferable design.
 
-**Inspect** checkboxes in **Screen candidates** immediately select up to five
+**Inspect** checkboxes in **Designs and selected outcome** immediately select up to five
 designs for the detailed sections. **Clear selection** removes the current
 selection. The first requested
 candidate is selected initially, including when its generation failed. This
@@ -1229,7 +1237,7 @@ selection, and deadline eligibility alone does not establish latestness. The
 remaining generated points belong to the locally generated information-based
 schedule; no per-point marginal information gain or separate optimality claim
 is inferred. The full timing definitions and search diagnostics remain in the
-supporting schedule details. Native HTML exposes every requested schedule when
+local sampling details. Native HTML exposes every requested schedule when
 scripting is unavailable; plotting failures do not hide the new disclosure.
 The **Exact times** navigation entry in each task opens its native disclosure;
 the links beside the calibration design table and Combined timelines do the same.
