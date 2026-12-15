@@ -86,7 +86,10 @@ class CombinedResultsOrganization(unittest.TestCase):
         self.assertNotIn('open', complete['attrs'])
         self.assertFalse(tree.supporting(complete))
         self.assertIn(complete, tree.by_id('combined-summary-heading')['ancestors'])
-        for identifier in ('combined-assumptions-heading', 'combined-sources-heading',
+        sources = tree.by_id('combined-sources-heading')
+        self.assertFalse(tree.supporting(sources))
+        self.assertLess(tree.nodes.index(sources), tree.nodes.index(tree.marked('data-combined-matrix')[0]))
+        for identifier in ('combined-assumptions-heading',
                            'combined-outcomes-heading', 'combined-sampling-details-heading',
                            'combined-recovery-details-heading', 'combined-ivivc-details-heading'):
             self.assertTrue(tree.supporting(tree.by_id(identifier)))

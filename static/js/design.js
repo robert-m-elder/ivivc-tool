@@ -92,10 +92,10 @@
                 ['prediction', 'Targets'], ['failures', 'Details'],
             ],
             combined: [
-                ['context', 'Summary'], ['summary', 'Settings used'],
+                ['context', 'Summary'], ['summary', 'Settings used'], ['sources', 'References'],
                 ['comparison', 'Comparison'], ['schedules', 'Schedules'], ['exact-times', 'Exact times'], ['recovery', 'Recovery'], ['ivivc', 'IVIVC'],
                 ['supporting', 'Supporting information'],
-                ['sources', 'Sources'], ['outcomes', 'All outcomes'],
+                ['outcomes', 'All outcomes'],
                 ['sampling-details', 'Sampling details'], ['recovery-details', 'Recovery details'],
                 ['ivivc-details', 'IVIVC details'], ['assumptions', 'Interpretation details'],
             ],

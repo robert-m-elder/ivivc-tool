@@ -360,7 +360,32 @@ def _ivivc_sections(result):
     return fit_rows, outputs
 
 
-def _combined_sources(result):
+def _source_diagnostic(label, times, fit=None, *, count_label='observations',
+                       time_label='Observed time range'):
+    """Read dataset size and recorded fit metrics without evaluating a new fit."""
+    times = np.asarray(times)
+    return dict(label=label, rows=int(len(times)), count_label=count_label,
+                time_range='–'.join(_number(value) for value in (times.min(), times.max())),
+                time_label=time_label,
+                model_label=None if fit is None else get_model_spec(fit.model_name).display_name,
+                rmse=None if fit is None else _number(fit.fit_metrics.get('rmse')))
+
+
+def _source_provenance(summaries, roles, *, label=None):
+    """Only associate filenames with their explicit uploaded dataset roles."""
+    provenance = []
+    for imported in summaries or ():
+        if imported.get('role') not in roles or (label is not None and imported.get('label') != label):
+            continue
+        summary = imported.get('summary', imported)
+        filename = imported.get('filename', summary.get('filename'))
+        if filename:
+            provenance.append(dict(label=imported.get('label', 'Input data'), filename=filename,
+                                   worksheet=imported.get('worksheet', summary.get('worksheet'))))
+    return provenance
+
+
+def _combined_sources(result, *, source_summaries=None):
     """Show the generating sources and any update on their actual response scales."""
     previews = _source_previews(result, identifier_prefix='combined-source-',
         retained_label='Retained observations',
@@ -377,15 +402,35 @@ def _combined_sources(result):
         update = details.get('adaptive_update')
         derived = details['source_kind'] in ('ivivc', 'scaling')
         preview.update(source_rows=[], update_rows=[], ratios=[], source_charts=[],
+                       diagnostics=[], provenance=[],
                        derived=derived, updated=update is not None,
                        fitted_retained=details['source_kind'] == 'existing')
         preview['source_kind'] = {
             'file': 'Separate measured source', 'existing': 'Retained observations',
             'none': 'None', 'ivivc': 'IVIVC prediction', 'scaling': 'Empirical time scaling',
         }[details['source_kind']]
+        fit = result.source_fits.get(side)
+        preview['model_label'] = (get_model_spec(fit.model_name).display_name
+                                  if fit is not None else '—')
+        role_side = side.replace('_', '-')
+        retained_role = 'combined-existing-' + role_side + '-file'
+        roles = {retained_role}
+        course = details.get('analyzed_source')
+        if details['source_kind'] == 'file' and course is not None:
+            roles.add('combined-' + role_side + '-source-file')
+            preview['diagnostics'].append(_source_diagnostic('Measured source', course.time, fit))
+        old = result.analyzed_existing.get(side)
+        if old is not None:
+            preview['diagnostics'].append(_source_diagnostic('Retained observations', old.time,
+                fit if details['source_kind'] == 'existing' else None))
         if derived:
             preview['model'] = (inputs['selection'] if details['source_kind'] == 'ivivc'
                                 else details['source_fits']['In vitro source'].model_name)
+            preview['model_label'] = ('IVIVC prediction' if details['source_kind'] == 'ivivc' else
+                get_model_spec(details['source_fits']['In vitro source'].model_name).display_name)
+            roles.update({'combined-reference-calibration-file', 'combined-reference-target-file'}
+                if details['source_kind'] == 'ivivc' else
+                {'combined-scaling-source-file', 'combined-time-scale-file'})
             preview['source_rows'] = [
                 (label, _number(value) if isinstance(value, (int, float, np.number)) else str(value))
                 for label, value in inputs.get('rows', ()) if not label.endswith(': parameters')]
@@ -398,9 +443,33 @@ def _combined_sources(result):
                 if 'fitted_time' in curve:
                     series.append(dict(label='Fitted source curve', color='#24535c', dash='', join=True,
                                        values=list(zip(curve['fitted_time'], curve['fitted_value']))))
-                preview['source_charts'].append(_chart(series, curve['label'],
+                chart = _chart(series, curve['label'],
                     SIDE_LABELS[curve['environment']] + ' time', 'Analyzed response',
-                    'combined-source-input-' + side + '-' + str(index)))
+                    'combined-source-input-' + side + '-' + str(index))
+                source_fit = details['source_fits'].get(curve['label'])
+                chart['diagnostics'] = [_source_diagnostic(curve['label'], curve['time'], source_fit)]
+                role, label = {
+                    'In vitro calibration': ('combined-reference-calibration-file', 'In vitro reference calibration'),
+                    'In vivo calibration': ('combined-reference-calibration-file', 'In vivo reference calibration'),
+                    'Target in vitro': ('combined-reference-target-file', None),
+                    'In vitro source': ('combined-scaling-source-file', None),
+                }[curve['label']]
+                chart['provenance'] = _source_provenance(source_summaries, {role}, label=label)
+                preview['source_charts'].append(chart)
+            mapping = details['source_fits'].get('Time mapping')
+            if mapping is not None:
+                order = np.argsort(mapping.time, kind='stable')
+                series = [dict(label='Calibrated time pairs', color='#a75328', dash='', join=False,
+                               values=list(zip(mapping.time, mapping.response))),
+                          dict(label='Fitted time mapping', color='#24535c', dash='', join=True,
+                               values=list(zip(mapping.time[order], mapping.fitted_values[order])))]
+                chart = _chart(series, 'Generating-reference time mapping', 'In vitro time',
+                               'In vivo time', 'combined-source-mapping-' + side)
+                chart['diagnostics'] = [_source_diagnostic('Time mapping', mapping.time, mapping,
+                    count_label='fitted time pairs', time_label='In vitro input time range')]
+                chart['provenance'] = _source_provenance(source_summaries,
+                    {'combined-reference-calibration-file'})
+                preview['source_charts'].append(chart)
             for label, metadata in (
                 ('Source', details.get('source_preprocessing')),
                 ('Reference target', inputs.get('prediction_preprocessing')),
@@ -429,6 +498,7 @@ def _combined_sources(result):
                 ratio=_number(ratio), prior=_number(weights['prior_weights'][index]),
                 current=_number(weights['current_weights'][index]))
                 for index, ratio in enumerate(weights['ratios'])]
+        preview['provenance'] = _source_provenance(source_summaries, roles)
         selected.append(preview)
     return selected
 
@@ -658,7 +728,7 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
                 recovery_sections=_recovery_sections(result),
                 endpoint_sections=_endpoint_sections(endpoint_inspection),
                 assess_ivivc=settings['assess_ivivc'], ivivc_fit_rows=fit_rows, output_sections=outputs,
-                source_previews=_combined_sources(result),
+                source_previews=_combined_sources(result, source_summaries=source_summaries),
                 existing_rows=[row for row in _existing_rows(result.analyzed_existing) if row['side'] in labels],
                 warnings=list(result.warnings),
                 is_approach1=settings.get('approach_id') == 'approach1',

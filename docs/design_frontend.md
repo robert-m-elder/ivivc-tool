@@ -1017,7 +1017,8 @@ including planning sizes omitted by timing feasibility. The common simulation
 count uses the retained comparison results.
 
 Combined results follow this order: **Inputs and interpretation**, a closed
-**Complete settings used** disclosure immediately below, systematic matrix and
+**Complete settings used** disclosure immediately below, expanded **References
+and source data**, systematic matrix and
 performance plot, compact **Screen candidates** table, selected sampling and
 recovery/IVIVC plots, then collapsed **Supporting information and calculation
 details**. The concise source/model choices use registry display names. The
@@ -1033,14 +1034,26 @@ sizes, and limited searches may not also appear in generic warnings. Combined's
 longer interpretation stays in supporting information. All tasks keep
 consequential warnings outside closed disclosures.
 
-Combined supporting information retains technical interpretation, sources and
-retained observations, reference plots, the comprehensive **All outcomes**
+Combined supporting information retains technical interpretation, the comprehensive **All outcomes**
 table, and selected sampling/recovery/IVIVC numerical details and diagnostics.
 All outcomes retains every candidate; candidate-specific details still follow
 the shared inspection selection. Incomplete fit/curve/interval/truth counts
 and conditional-interval notices remain beside selected plots.
 
-Comparison navigation begins with **Summary** and **Settings used**. The
+The reference section precedes the design comparison and reuses the retained
+source/reference figures. Calibration/source-fit plots and target in vitro
+points are expanded with the final generating-reference plots. Basic diagnostics
+identify the available upload provenance, observation counts, observed time
+ranges, and actual fit RMSE on the analyzed scale. A target dataset or final
+predicted/reweighted reference has no invented fit statistic. Retained-only
+environments still show their observations when no reference is supplied.
+Mappings, coefficients, response transformations, update diagnostics, and ratio
+weight tables stay in closed disclosures alongside these plots. Each chart
+appears once and retains its static fallback. Reference plots have no candidate
+inspection hooks, so changing selected designs does not filter them.
+
+Comparison navigation begins with **Summary** and **Settings used**; Combined
+then offers **References** before **Comparison**. The
 settings destination opens its native disclosure before focus/scroll; existing
 technical-interpretation targets open their enclosing details too. Section
 navigation and `data-design-result-link` anchors open every enclosing `details`

@@ -1,21 +1,24 @@
-    <section class="design-section" aria-labelledby="combined-sources-heading">
-        <h3 id="combined-sources-heading" tabindex="-1">Sources and retained observations</h3>
-        {% for imported in source_summaries + profile_summaries %}{% set summary = imported.get('summary', imported) %}
-        <details><summary>{{ imported.get('label', 'Input data') }}</summary>
-            <p class="design-help">File: {{ imported.get('filename', summary.get('filename', '')) }}{% if imported.get('worksheet', summary.get('worksheet')) %} · Worksheet: {{ imported.get('worksheet', summary.get('worksheet')) }}{% endif %}.</p>
-            {% if summary.get('interpretation') %}<p>{{ summary.interpretation }}</p>{% endif %}
-            {% if summary.get('mapping') %}<p class="design-help">{% for label, value in summary.mapping.items() %}{{ label }} → {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
-            {% if summary.get('retained_rows') is not none %}<p class="design-help">Rows: {{ summary.retained_rows }} retained, {{ summary.get('omitted_rows', 0) }} omitted.</p>{% endif %}
-        </details>{% endfor %}
-        <div class="design-preview-table"><table>
-            <caption>Historical observations retained in every study</caption>
-            <thead><tr><th scope="col">Environment</th><th scope="col">Rows</th><th scope="col">Times</th><th scope="col">Reported independent units</th><th scope="col">Precision</th></tr></thead>
-            <tbody>{% for row in existing_rows %}<tr><th scope="row">{{ row.side }}</th><td>{{ row.rows }}</td><td>{{ row.times }}</td><td>{{ row.units }}</td><td>{{ row.precision }}</td></tr>{% endfor %}</tbody>
-        </table></div>
-        {% for source in source_previews %}<h4>{{ source.side }}</h4>
-        <p class="design-help">Mode: {{ source.mode }}. Generating source: {{ source.source_kind }}. Source model: {{ source.model }}. Usable reference draws: {{ source.draws }}. Reference time range: {{ source.range }}.</p>
-        {{ interactive_chart(source.figure, source.plot, source.side ~ ' generating reference and retained observations', source.side ~ ' time', 'Analyzed response', source.identifier) }}
-        {% if not source.has_reference %}<p class="design-help">No generating reference was supplied. Errors and coverage requiring this reference remain unavailable.</p>{% endif %}
+{% macro source_diagnostics(records, provenance) %}
+{% for row in records %}<p class="design-help" data-combined-source-diagnostic><strong>{{ row.label }}:</strong> {{ row.rows }} {{ row.count_label }}; {{ row.time_label }} {{ row.time_range }}{% if row.model_label %}; {{ row.model_label }}{% endif %}{% if row.rmse is not none %}; fit RMSE {{ row.rmse }}{% endif %}.</p>{% endfor %}
+{% for imported in provenance %}<p class="design-help" data-combined-source-provenance>{{ imported.label }} — File: {{ imported.filename }}{% if imported.worksheet %} · Worksheet: {{ imported.worksheet }}{% endif %}.</p>{% endfor %}
+{% endmacro %}
+<section class="design-section" aria-labelledby="combined-sources-heading" data-combined-reference-plots>
+    <h3 id="combined-sources-heading" tabindex="-1">References and source data</h3>
+    <p class="design-help">Check the source data and assumed references before comparing designs. Source observations describe expected behavior; they become study measurements only when supplied as retained observations.</p>
+    {% for source in source_previews %}
+    <h4>{{ source.side }}</h4>
+    {% for chart in source.source_charts %}
+    {{ source_diagnostics(chart.diagnostics, chart.provenance) }}
+    {{ interactive_chart(chart.figure, chart.plot, chart.title, chart.x_label, chart.y_label, chart.identifier) }}
+    {% endfor %}
+    {{ source_diagnostics(source.diagnostics, source.provenance if not source.derived else []) }}
+    {% if source.has_reference %}<p class="design-help">Generating source: {{ source.source_kind }}. Reference time range: {{ source.range }}. Usable reference draws: {{ source.draws }}.</p>
+    {% else %}<p class="design-help">No generating reference was supplied. Retained observations are shown where available; errors and coverage requiring assumed truth remain unavailable.</p>{% endif %}
+    {{ interactive_chart(source.figure, source.plot, source.side ~ ' generating reference and retained observations', source.side ~ ' time', 'Analyzed response', source.identifier) }}
+    <details data-combined-source-details="{{ source.identifier }}">
+        <summary>{{ source.side }} reference details, parameters, and response scale</summary>
+        <p class="design-help">Mode: {{ source.mode }}. Generating source: {{ source.source_kind }}. Source model: {{ source.model_label }} ({{ source.model }}).</p>
+        {% if source.derived %}{{ source_diagnostics([], source.provenance) }}{% endif %}
         {% if source.updated %}
         <p class="design-help">The cumulative retained observations update the original prior once. Complete trajectory shapes stay fixed; their weights change. The shaded range uses the updated weights. Effective trajectory counts describe weight concentration, not independent experiments or evidence of a credible reference.</p>
         <div class="design-preview-table"><table><caption>{{ source.side }} reference update</caption>
@@ -24,25 +27,40 @@
         {% elif source.fitted_retained %}
         <p class="design-help">The retained observations define the reference fit once. They are not used again to reweight it.</p>
         {% endif %}
-        <details><summary>{{ source.side }} source parameters and response scale</summary>
-            {% if source.source_rows %}<div class="design-preview-table"><table>
-                <tbody>{% for label, value in source.source_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
-            </table></div>{% endif %}
-            {% if source.parameters %}<div class="design-preview-table"><table>
-                <thead><tr><th scope="col">Parameter</th><th scope="col">Estimate</th><th scope="col">Standard error</th></tr></thead>
-                <tbody>{% for parameter in source.parameters %}<tr><th scope="row">{{ parameter.name }}</th><td>{{ parameter.value }}</td><td>{{ parameter.se }}</td></tr>{% endfor %}</tbody>
-            </table></div>{% endif %}
-            {% if source.derived %}
-            <p class="design-help">Source datasets are preprocessed once using their own fixed constants. Retained observations are supplied on the analyzed in vivo reference scale and are not normalized again.</p>
-            {% else %}
-            <p class="design-help">Analyzed response = {{ source.slope }} × supplied response + {{ source.intercept }}. These constants are fixed across candidates and studies.</p>
-            {% endif %}
-            {% for chart in source.source_charts %}{{ interactive_chart(chart.figure, chart.plot, chart.title, chart.x_label, chart.y_label, chart.identifier) }}{% endfor %}
-            {% if source.ratios %}<div class="design-preview-table"><table>
-                <caption>Empirical ratios and normalized record weights</caption>
-                <thead><tr><th scope="col">Record</th><th scope="col">Source</th><th scope="col">In vivo / in vitro ratio</th><th scope="col">Original weight</th><th scope="col">Current weight</th></tr></thead>
-                <tbody>{% for row in source.ratios %}<tr><th scope="row">{{ row.record }}</th><td>{{ row.source }}</td><td>{{ row.ratio }}</td><td>{{ row.prior }}</td><td>{{ row.current }}</td></tr>{% endfor %}</tbody>
-            </table></div>{% endif %}
-        </details>{% endfor %}
-        <p class="design-help">Shaded reference ranges summarize the supported fitted-parameter, target-input, or empirical-ratio uncertainty for the selected source. They use any updated trajectory weights and exclude future measurement scatter. A deterministic reference has no estimated uncertainty range.</p>
-    </section>
+        {% if source.source_rows %}<div class="design-preview-table"><table>
+            <tbody>{% for label, value in source.source_rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+        </table></div>{% endif %}
+        {% if source.parameters %}<div class="design-preview-table"><table>
+            <thead><tr><th scope="col">Parameter</th><th scope="col">Estimate</th><th scope="col">Standard error</th></tr></thead>
+            <tbody>{% for parameter in source.parameters %}<tr><th scope="row">{{ parameter.name }}</th><td>{{ parameter.value }}</td><td>{{ parameter.se }}</td></tr>{% endfor %}</tbody>
+        </table></div>{% endif %}
+        {% if source.derived %}
+        <p class="design-help">Source datasets are preprocessed once using their own fixed constants. Retained observations are supplied on the analyzed in vivo reference scale and are not normalized again.</p>
+        {% else %}
+        <p class="design-help">Analyzed response = {{ source.slope }} × supplied response + {{ source.intercept }}. These constants are fixed across candidates and studies.</p>
+        {% endif %}
+        {% if source.ratios %}<div class="design-preview-table"><table>
+            <caption>Empirical ratios and normalized record weights</caption>
+            <thead><tr><th scope="col">Record</th><th scope="col">Source</th><th scope="col">In vivo / in vitro ratio</th><th scope="col">Original weight</th><th scope="col">Current weight</th></tr></thead>
+            <tbody>{% for row in source.ratios %}<tr><th scope="row">{{ row.record }}</th><td>{{ row.source }}</td><td>{{ row.ratio }}</td><td>{{ row.prior }}</td><td>{{ row.current }}</td></tr>{% endfor %}</tbody>
+        </table></div>{% endif %}
+    </details>
+    {% endfor %}
+    <p class="design-help">Fit RMSE describes the recorded source or calibration fit on its plotted response or time scale; it does not assess the final predicted or updated reference. Shaded reference ranges summarize the supported fitted-parameter, target-input, or empirical-ratio uncertainty, using any updated trajectory weights and excluding future measurement scatter. A deterministic reference has no estimated uncertainty range.</p>
+    <details data-combined-source-imports>
+        <summary>Imported data and retained observation details</summary>
+        {% for imported in source_summaries + profile_summaries %}{% set summary = imported.get('summary', imported) %}
+        <h4>{{ imported.get('label', 'Input data') }}</h4>
+        <p class="design-help">File: {{ imported.get('filename', summary.get('filename', '')) }}{% if imported.get('worksheet', summary.get('worksheet')) %} · Worksheet: {{ imported.get('worksheet', summary.get('worksheet')) }}{% endif %}.</p>
+        {% if summary.get('interpretation') %}<p>{{ summary.interpretation }}</p>{% endif %}
+        {% if summary.get('mapping') %}<p class="design-help">{% for label, value in summary.mapping.items() %}{{ label }} → {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+        {% if summary.get('retained_rows') is not none %}<p class="design-help">Rows: {{ summary.retained_rows }} retained, {{ summary.get('omitted_rows', 0) }} omitted.</p>{% endif %}
+        {% endfor %}
+        {% if existing_rows %}<div class="design-preview-table"><table>
+            <caption>Historical observations retained in every study</caption>
+            <thead><tr><th scope="col">Environment</th><th scope="col">Rows</th><th scope="col">Times</th><th scope="col">Reported independent units</th><th scope="col">Precision</th></tr></thead>
+            <tbody>{% for row in existing_rows %}<tr><th scope="row">{{ row.side }}</th><td>{{ row.rows }}</td><td>{{ row.times }}</td><td>{{ row.units }}</td><td>{{ row.precision }}</td></tr>{% endfor %}</tbody>
+        </table></div>{% endif %}
+        {% if not source_summaries and not profile_summaries and not existing_rows %}<p class="design-help">No import metadata or retained observations were recorded.</p>{% endif %}
+    </details>
+</section>

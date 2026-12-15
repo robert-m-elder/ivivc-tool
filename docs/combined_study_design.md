@@ -166,10 +166,23 @@ The input record is shared by the full comparison and is not filtered by design
 selection. **Summary** and **Settings used** in the navigation return to these
 sections; navigating to the settings opens the disclosure automatically.
 
+**References and source data** follows the opening summary and settings. Its
+plots start expanded so you can check the supplied data, source/calibration fits,
+target in vitro points, and final generating references before comparing designs.
+The section is independent of the design inspection selection. Brief records
+beside the plots identify the available file/worksheet, observation count, and
+observed time range. RMSE is shown only for an actual source or calibration fit,
+on its analyzed scale; a predicted or reweighted reference does not acquire a
+new fit-error statistic. A fixed environment with no reference still shows its
+retained observations and explains which truth-based outcomes are unavailable.
+Import mappings, detailed parameters, response transformations, reference-update
+diagnostics, and empirical ratio weights stay collapsed nearby. **References**
+in the navigation returns to this section.
+
 The matrix and performance plot follow, then the compact screening table and
 selected schedule and recovery/IVIVC plots. Both overview views stay visible.
 The collapsed **Exact times and explanations** disclosure sits with the selected
-sampling timelines. Longer interpretation, sources, reference plots,
+sampling timelines. Longer interpretation,
 comprehensive tables, full timing definitions, search diagnostics, and distributions remain in **Supporting information
 and calculation details** below the selected plots. The full settings are not
 repeated there. Ordinary planning and Calibration sampling use the same concise

@@ -25,6 +25,8 @@
         {% if warnings %}<aside class="design-notice" aria-labelledby="combined-cautions-heading"><h4 id="combined-cautions-heading">Calculation notes</h4><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></aside>{% endif %}
     </section>
 
+    {% include 'design/_combined_sources.html' %}
+
     {% include 'design/_combined_comparison.html' %}
 
     <section class="design-section" aria-labelledby="combined-schedules-heading">
@@ -83,10 +85,9 @@
 
     <details class="design-section" data-combined-supporting>
         <summary id="combined-supporting-heading">Supporting information and calculation details</summary>
-        <p class="design-help">Complete settings are available above. Sources and All outcomes retain the full comparison. Selected sampling, recovery, and IVIVC details follow the inspection checkboxes above.</p>
+        <p class="design-help">Complete settings and generating-reference information are available above. All outcomes retains the full comparison. Selected sampling, recovery, and IVIVC details follow the inspection checkboxes above.</p>
         <p class="design-help" data-combined-inspection-empty hidden>Choose designs in Screen candidates to inspect their numerical values and diagnostics.</p>
         {% include 'design/_combined_interpretation.html' %}
-        {% include 'design/_combined_sources.html' %}
         {% include 'design/_combined_all_outcomes.html' %}
         {% include 'design/_combined_sampling_details.html' %}
         {% include 'design/_combined_recovery_details.html' %}
