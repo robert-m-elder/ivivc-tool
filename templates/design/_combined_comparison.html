@@ -13,6 +13,7 @@
     <h3 id="combined-comparison-heading" tabindex="-1">Compare designs</h3>
     <script type="application/json" data-combined-comparison-data>{{ comparison_overview|tojson }}</script>
     <p>Choose an outcome to compare across the matrix, performance plot, and table. Designs stay in their input order. Use the Inspect checkboxes to examine up to five designs below.</p>
+    {% if comparison_overview.groups|selectattr('key', 'in', ['recovery.in_vitro', 'recovery.in_vivo'])|list %}<p class="design-help">Curve-recovery metrics report medians across available simulated studies. Means, 90th and 95th percentiles, and availability counts remain in the recovery values and diagnostics below.</p>{% endif %}
     <div class="design-field-grid">
         <div class="design-field">
             <label for="combined-effort-metric">Outcome</label>

@@ -11,16 +11,16 @@ from .design_planning_results import _number
 
 
 _RECOVERY_METRICS = (
-    ('integrated_rmse', 'Mean integrated RMSE'),
-    ('normalized_integrated_rmse', 'Mean normalized integrated RMSE'),
-    ('maximum_absolute_error', 'Mean maximum absolute error'),
-    ('mean_curve_interval_width', 'Mean curve-interval width'),
+    ('integrated_rmse', 'Median integrated RMSE'),
+    ('normalized_integrated_rmse', 'Median normalized integrated RMSE'),
+    ('maximum_absolute_error', 'Median maximum absolute error'),
+    ('mean_curve_interval_width', 'Median curve-interval width'),
 )
 _RECOVERY_AXIS_LABELS = {
-    'integrated_rmse': 'Mean IRMSE',
-    'normalized_integrated_rmse': 'Mean normalized IRMSE',
-    'maximum_absolute_error': 'Mean max. absolute error',
-    'mean_curve_interval_width': 'Mean interval width',
+    'integrated_rmse': 'Median IRMSE',
+    'normalized_integrated_rmse': 'Median normalized IRMSE',
+    'maximum_absolute_error': 'Median max. absolute error',
+    'mean_curve_interval_width': 'Median interval width',
 }
 _IVIVC_METRICS = (
     ('mean_interval_width', 'Mean interval width', 'width_counts', 'interval points'),
@@ -118,7 +118,7 @@ def _candidate_metrics(candidate, summary, settings, endpoints):
         for name, _ in _RECOVERY_METRICS:
             metric = item.get('metrics', {}).get(name, {})
             values['recovery.' + side + '.' + name] = _metric(
-                metric.get('mean'), metric.get('n_available', 0), total)
+                metric.get('median'), metric.get('n_available', 0), total)
         side_endpoints = endpoints.get(side, {}).get('endpoints', [])
         for index, _ in enumerate(endpoint_definitions(settings)):
             endpoint = side_endpoints[index] if index < len(side_endpoints) else {}
@@ -162,8 +162,8 @@ def _default_metric_key(metrics, candidates):
 def build_combined_comparison(result, *, endpoint_inspection=None):
     """Return JSON-safe candidate data in requested order, including exclusions.
 
-    Recovery summaries count studies. IVIVC widths and errors pool the existing
-    point calculations and retain their respective availability counts. No
+    Recovery medians count available studies. IVIVC widths and errors pool the
+    existing point calculations and retain their respective availability counts. No
     metric is normalized, ranked, or combined with another assessment here.
     """
     settings = result.settings

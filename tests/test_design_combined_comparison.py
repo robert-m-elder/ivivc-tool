@@ -7,6 +7,7 @@ import unittest
 
 import numpy as np
 
+from study_design_core import summarize_curve_recovery
 from utilities.design_combined_comparison import build_combined_comparison
 from utilities.design_combined_results import present_combined_result
 from test_design_combined import CANDIDATE, RenderedResult, course, ivivc_form, run
@@ -107,6 +108,78 @@ class CombinedIntegratedComparison(unittest.TestCase):
                     for coordinate, column in zip(summary['coordinate'], values)])
             self.assertEqual(set(actual), set(expected))
 
+    def test_recovery_comparison_uses_stored_study_medians_and_keeps_tail_statistics(self):
+        result = run(ivivc_form(n_simulations='5', combined_recover_in_vitro='on',
+            combined_in_vitro_recovery_model='exponential_normalized'),
+            in_vivo_source=course(), existing_in_vitro=course(rate=.2))
+        result.settings['recovery_endpoints'] = []
+        candidate, = result.comparison.results.values()
+        summary, = result.comparison.summaries.values()
+        # Prescribe skewed study outcomes while retaining real fits, curves,
+        # IVIVC calculations, and the existing numerical summary routine.
+        outcomes = {
+            'in_vivo': {
+                'integrated_rmse': ([1., 2., 3., 4., 1e6], 3.),
+                'normalized_integrated_rmse': ([.1, .2, .4, 1000., np.nan], .3),
+                'maximum_absolute_error': ([0., np.nan, np.nan, np.nan, np.nan], 0.),
+                'mean_curve_interval_width': ([.1, .12, .14, .16, 1000.], .14),
+            },
+            'in_vitro': {
+                'integrated_rmse': ([np.nan] * 5, None),
+                'normalized_integrated_rmse': ([0.] * 5, 0.),
+                'maximum_absolute_error': ([7., np.nan, np.nan, np.nan, np.nan], 7.),
+                'mean_curve_interval_width': ([0., 1., 1000., np.nan, np.nan], 1.),
+            },
+        }
+        for side, metrics in outcomes.items():
+            recovery = candidate.recovery[side]
+            for key, (values, _) in metrics.items():
+                getattr(recovery, key)[:] = values
+            summary['recovery'][side] = summarize_curve_recovery(recovery)
+        before = deepcopy(result.comparison.summaries)
+        overview = build_combined_comparison(result)
+        row, = overview['candidates']
+        definitions = {metric['key']: metric for metric in overview['metrics']}
+        for side, metrics in outcomes.items():
+            for key, (values, expected) in metrics.items():
+                identifier = 'recovery.' + side + '.' + key
+                actual = row['metrics'][identifier]
+                count = int(np.isfinite(values).sum())
+                if expected is None:
+                    self.assertIsNone(actual['value'])
+                    self.assertEqual((actual['count'], actual['total']), (0, 5))
+                else:
+                    self.assert_metric(actual, expected, count, 5)
+                self.assertTrue(definitions[identifier]['short_label'].startswith('Median '))
+                self.assertTrue(definitions[identifier]['axis_label'].startswith('Median '))
+        width = summary['recovery']['in_vivo']['metrics']['mean_curve_interval_width']
+        self.assertGreater(width['mean'], 200.)
+        self.assertGreater(width['p90'], width['median'])
+        self.assertGreater(width['p95'], width['p90'])
+        for key in ('rmse', 'mean_interval_width'):
+            expected = summary['ivivc']['relationship'][key]
+            actual = row['metrics']['ivivc.relationship.' + key]['value']
+            if np.isfinite(expected):
+                self.assertAlmostEqual(actual, expected)
+            else:
+                self.assertIsNone(actual)
+        self.assertEqual(definitions['ivivc.relationship.mean_interval_width']['short_label'],
+                         'Mean interval width')
+        np.testing.assert_equal(result.comparison.summaries, before)
+        for side, metrics in outcomes.items():
+            for key, (values, _) in metrics.items():
+                np.testing.assert_array_equal(getattr(candidate.recovery[side], key), values)
+        json.dumps(overview, allow_nan=False)
+        # An unavailable stored median must not silently become the finite mean.
+        width.pop('median')
+        for invalid in (None, np.nan, np.inf):
+            if invalid is not None:
+                width['median'] = invalid
+            row, = build_combined_comparison(result)['candidates']
+            metric = row['metrics']['recovery.in_vivo.mean_curve_interval_width']
+            self.assertIsNone(metric['value'])
+            self.assertEqual((metric['count'], metric['total']), (5, 5))
+
     def test_swept_effort_and_outcomes_preserve_identity_and_study_or_point_denominators(self):
         result = run(ivivc_form(
             combined_in_vivo_mode='additions',
@@ -159,7 +232,7 @@ class CombinedIntegratedComparison(unittest.TestCase):
                 finite = getattr(recovery, key)
                 finite = finite[np.isfinite(finite)]
                 self.assert_metric(row['metrics']['recovery.in_vivo.' + key],
-                                   np.mean(finite), len(finite), recovery.n_trials)
+                                   np.median(finite), len(finite), recovery.n_trials)
             self.assertEqual(row['ivivc_fits'], {'count': 2, 'total': 2})
             for output in ('relationship', 'prediction'):
                 errors, widths = [], []

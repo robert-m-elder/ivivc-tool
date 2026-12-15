@@ -1177,10 +1177,20 @@ do not acquire assumed effort. The app does not add measurement counts into a
 common cost. The table uses normal text size, a keyboard-reachable scrolling
 region, and a header that stays visible while scrolling.
 
-The overview uses the stored means for integrated RMSE, normalized integrated
+The Combined overview uses the stored medians for integrated RMSE, normalized integrated
 RMSE, maximum absolute error, and curve-interval width for each selected
 recovery assessment, with each metric's available-study count. Normalized RMSE
 is dimensionless; other recovery metrics use the analyzed response scale.
+The selector, compact axes, screening table, matrix, performance plot, and
+all-outcomes table identify the same across-study median. Each study's metric
+is calculated first; interval width remains an arithmetic mean over evaluation
+times within that study. Local recovery values also lead with medians, with
+the mean, 90th and 95th percentiles, and counts in the existing distribution
+details. A modest median can coexist with extreme or failed fits, so those
+details remain part of interpreting reliability. This reads retained summaries
+without refitting, excluding additional outcomes, or changing covariance,
+simulation, or model initialization. Pointwise median recovered curves and
+their across-study ranges keep their existing meaning.
 IVIVC fitting has its own availability count. Selected relationship and
 target outputs show aggregate mean interval width and RMSE with their
 point-calculation or estimate/truth-pair counts. Missing truth leaves error
@@ -1405,7 +1415,9 @@ subsequent improvement search reaches a search or exchange limit.
 Independent recovery sections use the actual selected recovery fits. They show
 integrated RMSE, normalized integrated RMSE, maximum absolute error, and fitted
 mean-curve interval width. Requested-study and metric-availability counts remain
-in the supporting tables, with incomplete counts beside the principal plots. The plots show pointwise medians across complete available recovered
+in the local details and supporting tables, with incomplete counts beside the
+principal plots. Metric tables lead with the across-study median and retain
+means and upper percentiles in their distribution details. The plots show pointwise medians across complete available recovered
 curves; each numerical error still uses that study's own generating trajectory.
 The central reference provides visual context. Covariance interval width
 describes uncertainty in a fitted mean curve, excluding future-observation

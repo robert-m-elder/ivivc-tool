@@ -108,6 +108,16 @@ These checks retain the actual nominal prediction coordinates through reference
 fitting and updating, and keep markers separate from interpolation knots,
 extrapolated curves, and retained measurements.
 
+For Combined recovery medians and the retained distribution details:
+
+```bash
+python -m pytest -q tests/test_design_combined_comparison.py tests/test_design_combined_local_details.py
+```
+
+These checks distinguish the median from the mean using skewed study outcomes,
+retain unavailable-study denominators and tail summaries, and preserve the
+separate IVIVC aggregation rules.
+
 For a change to the shared routes or controls, include the planning and
 calibration route tests:
 

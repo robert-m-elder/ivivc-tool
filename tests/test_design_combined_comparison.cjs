@@ -15,8 +15,8 @@ function payload() {
     return {
         environments: [{key: 'in_vitro', label: 'In vitro'}, {key: 'in_vivo', label: 'In vivo'}],
         metrics: [
-            {key: 'recovery.in_vivo.integrated_rmse', label: 'In vivo recovery — mean integrated RMSE',
-                group: 'recovery.in_vivo', short_label: 'Mean integrated RMSE', axis_label: 'Mean IRMSE',
+            {key: 'recovery.in_vivo.integrated_rmse', label: 'In vivo recovery — Median integrated RMSE',
+                group: 'recovery.in_vivo', short_label: 'Median integrated RMSE', axis_label: 'Median IRMSE',
                 quantity_label: 'Response', denominator: 'studies'},
             {key: 'ivivc.prediction.mean_interval_width', label: 'Target prediction — mean interval width',
                 group: 'ivivc.prediction', short_label: 'Mean interval width', axis_label: 'Mean interval width',
@@ -503,14 +503,14 @@ test('outcome and view changes preserve every screening row and the real inspect
 
 test('compact labels retain full outcome context without changing selections or numerical results', async () => {
     const data = independentPayload();
-    data.metrics[0].label = 'In vivo curve recovery — Mean integrated RMSE';
+    data.metrics[0].label = 'In vivo curve recovery — Median integrated RMSE';
     data.metrics[0].quantity_label = 'Response <fraction> & scale';
     data.metrics[1].quantity_label = 'Concentration (mg/L)';
     const before = JSON.stringify(data), f = fixture(data);
     await settle();
     f.select(data.candidates.at(-1).id, true);
     const selected = f.selection();
-    for (const [metric, expected] of [[data.metrics[0], 'In vivo · Mean IRMSE'],
+    for (const [metric, expected] of [[data.metrics[0], 'In vivo · Median IRMSE'],
                                     [data.metrics[1], 'Independent target predictions · Mean interval width']]) {
         f.change(f.metric, metric.key);
         await settle();

@@ -18,8 +18,8 @@ function overview(mode = 'matched', times = [3, 4, 5], reps = [1, 2, 3], active 
             sides.includes(mode) && side !== mode ? {number_of_times: 6, replicates: 2} : pair])));
     return {
         environments: sides.map(side => ({key: side, label: side === 'in_vivo' ? 'In vivo' : 'In vitro'})),
-        metrics: [{key: metric, label: 'In vivo recovery — mean integrated RMSE', short_label: 'Mean integrated RMSE',
-            axis_label: 'Mean IRMSE', quantity_label: 'In vivo response', denominator: 'studies'}],
+        metrics: [{key: metric, label: 'In vivo recovery — Median integrated RMSE', short_label: 'Median integrated RMSE',
+            axis_label: 'Median IRMSE', quantity_label: 'In vivo response', denominator: 'studies'}],
         specifications: [{origin: 'systematic', sweep_id: 'systematic',
             time_options: Object.fromEntries(active.map(side => [side, sides.includes(mode) && side !== mode ? [6] : times])),
             replicate_options: Object.fromEntries(active.map(side => [side, sides.includes(mode) && side !== mode ? [2] : reps]))}],

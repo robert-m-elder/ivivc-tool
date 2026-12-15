@@ -2,7 +2,10 @@
 from pathlib import Path
 import unittest
 
+import numpy as np
+
 from utilities.design_combined_results import present_combined_result
+from utilities.design_planning_results import _number
 from test_design_combined import course, ivivc_form, run
 from test_design_combined_generation import generated_form, timing_window
 from test_design_combined_presentation import ResultTree
@@ -87,13 +90,52 @@ class CombinedLocalDetails(unittest.TestCase):
                 for count in ('fits', 'curves', 'intervals', 'truth'):
                     self.assertIn(f"{row[count]} / {row['total']}", record['text'])
                 for metric in row['metrics'].values():
-                    self.assertIn(metric['mean'], record['text'])
+                    self.assertIn(metric['median'], record['text'])
         all_outcomes, = tree.marked('data-combined-all-outcomes')
         self.assertTrue(tree.supporting(all_outcomes))
         self.assertFalse(any('data-combined-inspection-candidate' in node['attrs']
                              for node in tree.nodes if all_outcomes in node['ancestors']))
         for candidate in context['comparison_overview']['candidates']:
             self.assertIn(candidate['name'], all_outcomes['text'])
+
+    def test_recovery_tables_use_medians_and_keep_skewed_distribution_details(self):
+        context = present_combined_result(self.result)
+        for section in context['recovery_sections']:
+            for row in section['rows']:
+                row.update(total=4, fits=3, curves=3, intervals=3, truth=3)
+                for index, metric in enumerate(row['metrics'].values()):
+                    values = np.array([1., 2., 9001.]) + 100 * index
+                    metric.update(count=3, median=_number(np.median(values)),
+                                  mean=_number(np.mean(values)),
+                                  p90=_number(np.percentile(values, 90)),
+                                  p95=_number(np.percentile(values, 95)))
+                    self.assertNotEqual(metric['median'], metric['mean'])
+        tree = ResultTree(self.template.render(**context))
+        for section in context['recovery_sections']:
+            detail = next(node for node in tree.marked('data-combined-recovery-details')
+                          if node['attrs']['data-combined-recovery-details'] == section['side'])
+            for row in section['rows']:
+                records = [node for node in tree.marked('data-combined-inspection-candidate')
+                           if detail in node['ancestors'] and
+                           node['attrs']['data-combined-inspection-candidate'] == row['candidate_id']]
+                summary, = [node for node in records if node['tag'] == 'tr']
+                cells = [node['text'].strip() for node in tree.nodes if node['tag'] == 'td'
+                         and node['ancestors'][-1] is summary]
+                self.assertEqual(cells[4:], [f"{metric['median']} (n=3)" for metric in row['metrics'].values()])
+                distribution, = [node for node in records if node['tag'] == 'div']
+                tables = [node for node in tree.nodes if node['tag'] == 'table'
+                          and distribution in node['ancestors']]
+                self.assertEqual(len(tables), 1)
+                rows = [node for node in tree.nodes if node['tag'] == 'tr'
+                        and tables[0] in node['ancestors']
+                        and any(child['tag'] == 'td' and child['ancestors'][-1] is node
+                                for child in tree.nodes)]
+                self.assertEqual(len(rows), len(row['metrics']))
+                for record, metric in zip(rows, row['metrics'].values()):
+                    values = [node['text'].strip() for node in tree.nodes if node['tag'] == 'td'
+                              and node['ancestors'][-1] is record]
+                    self.assertEqual(values, ['3 / 4', metric['median'], metric['mean'],
+                                              metric['p90'], metric['p95']])
 
     def test_fit_failures_remain_available_even_without_output_plots(self):
         failed = run(ivivc_form(combined_ivivc_in_vivo_model='double_exponential'),

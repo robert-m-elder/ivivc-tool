@@ -281,14 +281,22 @@ separate counts; unknown historical replicate totals are not inferred.
 
 In **Compare designs**, choose one outcome for the compact
 table, systematic matrix, and performance plot. Recovery options
-include mean integrated RMSE, mean normalized RMSE, mean maximum absolute error,
-and mean curve-interval width. Selected IVIVC relationship and independent
+include median integrated RMSE, median normalized RMSE, median maximum absolute error,
+and median curve-interval width across available simulated studies. Selected IVIVC relationship and independent
 target outputs offer RMSE and mean interval width. The table uses a compact
 **Selected outcome** heading. The selector identifies the full outcome, with
 its response scale or units immediately below. Matrix and performance-plot
-titles use short labels, such as **In vivo · Mean interval width**. Full outcome
+titles use short labels, such as **In vivo · Median interval width**. Full outcome
 names and units remain in hover text and accessible descriptions. Each value
 retains its own availability count and denominator.
+
+Each recovery metric is calculated separately for each study before taking
+the median. For curve-interval width, each study's width is first averaged over
+the evaluation times. The local **recovery values and diagnostics** also retain
+the mean, 90th and 95th percentiles, and available/total study counts. These
+details help identify very large or failed fits that a modest median can hide.
+The statistic change applies to every recovery model, including Logistic;
+model fitting, interval calculations, and availability rules are unchanged.
 
 **Designs and selected outcome** keeps every requested design in entered order,
 including generation failures, with concise effort for each environment and
@@ -442,7 +450,7 @@ tables retain the sampling times and counts for the selected designs.
 | Result | Interpretation |
 | --- | --- |
 | Recovery error | Difference between each recovered curve and that simulated study's generating trajectory, over the selected evaluation domain. |
-| Recovery interval width | Approximate uncertainty in the fitted mean curve from parameter covariance; excludes future-observation scatter. |
+| Recovery interval width | Approximate uncertainty in the fitted mean curve from parameter covariance; averaged over evaluation times within each study, then summarized by its median across available studies. Excludes future-observation scatter. |
 | IVIVC relationship or target interval width | Precision of that selected output under the supported propagation method. |
 | Variation across simulated studies | Variation arising from the reference draws and simulated measurements under the supplied assumptions. |
 | Error or coverage without assumed truth | Unavailable; a narrow interval alone cannot establish accuracy. |
