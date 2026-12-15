@@ -205,6 +205,12 @@ def _sampling_groups(groups, settings, outcomes):
             rows.append(('Addition policy', _POLICIES.get(spec['future_policy'], spec['future_policy'])))
         if 'manual_constraints_enabled' in spec:
             rows.append(('Inspect timing constraints for manual schedules', _yes(spec['manual_constraints_enabled'])))
+        if spec.get('generated_requested') and 'include_zero' in spec:
+            rows.append(('Time zero in generated new studies',
+                         ('Include when feasible; counts within N' if spec['include_zero'] else
+                          'No automatic zero requirement; explicit required times remain')
+                         if settings.get('modes', {}).get(side) == 'prospective' else
+                         'Not applicable; retained observations stay separate from N'))
         for key, label in (('fixed_times', 'Mandatory times'), ('excluded_times', 'Excluded new times')):
             if key in spec:
                 rows.append((label, _times(spec[key])))

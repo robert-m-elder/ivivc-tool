@@ -2,10 +2,10 @@
 <details>
     <summary>Count choices and candidate combinations</summary>
     <div class="design-preview-table"><table>
-        <caption>N = additional distinct times; n = independent replicates per proposed time</caption>
+        <caption>N = new distinct times; n = independent replicates per proposed time</caption>
         <thead><tr><th scope="col">Specification</th><th scope="col">In vitro counts</th><th scope="col">In vivo counts</th><th scope="col">Combination rule</th><th scope="col">Expanded candidates</th></tr></thead>
         <tbody>{% for row in candidate_specifications %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.in_vitro }}</td><td>{{ row.in_vivo }}</td><td>{{ row.combination }}</td><td>{{ row.variant_count }}</td></tr>{% endfor %}</tbody>
     </table></div>
-    <p class="design-help">Replicate choices combine within each named specification. Counts are constant across its proposed times and leave retained observations unchanged. Manual schedules keep the same times across replicate choices. Generated schedules use each allocation and may select different times.</p>
+    <p class="design-help">N includes zero only when it is a new distinct time; retained times stay separate. For a new study, N = 3 with zero included means zero plus two later times. With only a retained zero, N = 3 means three new distinct times and four total. Replicate choices apply to proposed measurements and leave retained observations unchanged. Manual schedules keep their entered times across replicate choices; generated schedules may change times.</p>
 </details>
 {% endif %}

@@ -689,7 +689,7 @@ planning and calibration tasks retain their existing controls and calculations.
    uncertainty. Historical SD/SEM remains fixed; any use of the future model for
    missing historical precision must be explicitly selected.
 4. **Candidate designs:** the compact count sweep is enabled initially, with
-   matched additional-time choices `3,4,5` and replicate choices `1,2,3`.
+   matched new-distinct-time choices N = `3,4,5` and replicate choices n = `1,2,3`.
    Select a one-environment or independent sweep when needed. The optional
    named-design section starts empty and accepts up to six specifications of
    explicit times or generated schedules. Named replicate fields accept one
@@ -713,6 +713,40 @@ excluding inactive fields from the calculation. Mode-specific source choices
 are retained. The calculation reimports the active files directly; previews
 remain optional. The existing status bar, input/result navigation, stale-result
 handling, and field-linked validation also apply to this task.
+
+### Time-zero defaults and count meanings
+
+Combined uses **N = new distinct times** and **n = independent replicates per
+proposed time**, separately by environment. For generated new studies, an
+included zero consumes one of the N times: N = 3 means zero plus two other times.
+For additions, a retained zero is separate: N = 3 adds three new distinct times
+and leaves four total distinct times if zero was the only retained time.
+Manual repeats at retained coordinates add measurements without adding another
+distinct time. Historical replicate counts and SD/SEM remain unchanged.
+
+The per-environment **Time zero in generated new studies** choice defaults to
+**Include when available** and is active only for a new study with generated
+requests. Its submitted field is `combined_<side>_include_zero` (`on` or `off`);
+an omitted field uses the same default for active generated new studies. Other
+modes ignore this field. The default is separate from the explicit required-time
+list, which remains editable and is never silently cleared or supplemented.
+
+The schedule adapter applies the default only after reference preparation and
+only at an allowed existing opportunity inside reference support. It passes zero
+as an internal fixed time to the existing generation routine without changing N,
+the opportunity grid, or reference support. If that attempt does not produce a
+usable schedule, the adapter can retry without only the automatic zero, reusing
+the existing fitted-model cache. Explicit required times remain fixed in both
+attempts. A search-limit result does not prove that a zero-containing schedule
+is impossible. No core optimization, fitting, or simulation machinery changes.
+
+The retained outcome records the default policy, its use or release, and the
+reason. Automatic zero is identified separately from a user-required time or a
+time selected by the information heuristic. An unavailable schedule gains no
+point from the policy alone. **Let schedule generation choose** removes the
+preference and does not exclude zero. Neither normalization nor the reference
+curve's initial value creates a retained measurement. The milestone baseline
+used for response decreases remains an independent analysis setting.
 
 ### Additional reference sources and completed observations
 
@@ -1142,7 +1176,7 @@ accessible descriptions and in the full **All outcomes** table. The shared
 simulated-study count is stated once when available and is separate from
 IVIVC coordinate-level denominators.
 
-The **Systematic sweep matrix** uses requested additional-time counts as
+The **Systematic sweep matrix** uses requested new-distinct-time counts (N) as
 rows and replicate counts as columns, sorted numerically. It uses systematic
 candidate allocations, so a generation failure retains its requested cell.
 Each cell retains its metric value and availability count, with complete counts
@@ -1160,8 +1194,8 @@ selector for the other environment. The matrix displays the resulting slice;
 it never pools outcomes across companion allocations. Named designs remain
 outside the systematic matrix.
 
-The **Sampling effort and outcomes** plot offers additional distinct times,
-replicates per proposed time, and new measurements for one explicit
+The **Sampling effort and outcomes** plot offers new distinct times (N),
+replicates per proposed time (n), and new measurements for one explicit
 environment. The default scope includes the displayed systematic slice and
 all named candidates. Within that slice, systematic lines hold replicate
 count fixed, or time count fixed when replicates are on the horizontal axis.

@@ -841,6 +841,7 @@
                     ['data-combined-sampling-side', varied || recovery],
                     ['data-combined-manual-constraints', varied],
                     ['data-combined-sampling-controls', constrained],
+                    ['data-combined-zero-time', generated && mode && mode.value === 'prospective'],
                     ['data-combined-time-options', constrained || recovery],
                     ['data-combined-time-inclusion', constrained],
                     ['data-combined-retained-sampling', constrained && retained],

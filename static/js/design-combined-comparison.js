@@ -104,8 +104,8 @@
         if (state.matrixControls) state.matrixControls.hidden = !independent && !view.companions.length;
         if (state.matrixCaption) state.matrixCaption.textContent = view.label + '. ' + view.context;
         if (state.matrixTable) {
-            const heading = '<thead><tr><th scope="col">Additional distinct times</th>' +
-                view.columnValues.map(value => '<th scope="col">' + number(value) + ' replicates per time</th>').join('') +
+            const heading = '<thead><tr><th scope="col">New distinct times (N)</th>' +
+                view.columnValues.map(value => '<th scope="col">n = ' + number(value) + ' replicates per proposed time</th>').join('') +
                 '</tr></thead>';
             const rows = view.rows.map(row => '<tr><th scope="row">' + number(row.number_of_times) + '</th>' +
                 row.cells.map(cell => matrixCell(cell.candidates, metric)).join('') + '</tr>').join('');

@@ -553,6 +553,7 @@ def _schedule_sections(result):
                 outcome['candidate'], outcome.get('variant_id')),
             side=SIDE_LABELS[side], kind=outcome['kind'],
             status=outcome['status'], message=outcome.get('message', ''),
+            zero_time_default=outcome.get('zero_time_default'),
             complete=outcome['candidate'] in result.designs,
             times=_times_text(outcome['times']) if available else '—',
             requested=_number(outcome.get('requested_additional_times')),
@@ -619,8 +620,13 @@ def present_combined_generation_result(result, *, source_summaries=None, profile
         reference_range = outcome.get('reference_time_range')
         candidate['rows'].append(dict(
             side=SIDE_LABELS[side], status=outcome['status'], message=outcome.get('message', ''),
+            zero_time_default=outcome.get('zero_time_default'),
             times=_times_text(outcome['times']) if available else '—',
             time_count=len(outcome['times']) if available else '—',
+            requested=_number(outcome.get('requested_additional_times')),
+            existing=_number(outcome.get('existing_time_count')),
+            additional=_number(outcome.get('additional_times')),
+            total=_number(outcome.get('total_times')),
             replicates=int(outcome['replicates']), new_units=int(outcome['new_units']) if available else '—',
             criterion=_number(outcome.get('information_criterion')),
             fixed_times=_times_text(outcome.get('existing_times', ())),

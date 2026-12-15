@@ -16,7 +16,7 @@
             </th>
             {% for environment in comparison_overview.environments %}
             {% set effort = candidate.effort[environment.key] %}
-            <td>{% if effort is not none %}{{ effort.measurements }} new measurements<br>{{ effort.additional }} additional distinct times{% if effort.get('replicates') is not none %}<br>{{ effort.replicates }} replicates per proposed time{% endif %}{% if effort.repeated %}<br>{{ effort.repeated }} repeated existing times{% endif %}{% if effort.measurements == 0 %}<br>Retained observations only{% endif %}{% else %}—{% endif %}</td>
+            <td>{% if effort is not none %}{{ effort.measurements }} new measurements<br>{{ effort.additional }} new distinct times (N)<br>{{ effort.total }} total distinct times{% if effort.get('replicates') is not none %}<br>{{ effort.replicates }} replicates per proposed time (n){% endif %}{% if effort.repeated %}<br>{{ effort.repeated }} repeated existing times{% endif %}{% if effort.measurements == 0 %}<br>Retained observations only{% endif %}{% else %}—{% endif %}</td>
             {% endfor %}
             {% if assess_ivivc %}<td>{% if candidate.ivivc_fits is not none %}{{ candidate.ivivc_fits.count }} / {{ candidate.ivivc_fits.total }}{% else %}—{% endif %}</td>{% endif %}
             {% for group in comparison_overview.groups %}<td>

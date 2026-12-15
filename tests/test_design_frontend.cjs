@@ -439,6 +439,9 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             const first = field(prefix + "first_time", "0", specified);
             const last = field(prefix + "last_time", "52", samplingControls);
             const step = field(prefix + "time_step", "2", samplingControls);
+            const zeroTimeGroup = element("div", {"data-combined-zero-time": side}, samplingControls);
+            const includeZero = field(prefix + "include_zero", "on", zeroTimeGroup, "select");
+            for (const value of ["on", "off"]) element("option", {value}, includeZero);
             const timeOptions = element("details", {"data-combined-time-options": side}, samplingPanel);
             const timeInclusion = element("div", {"data-combined-time-inclusion": side}, timeOptions);
             const fixed = field(prefix + "fixed_times", "", timeInclusion);
@@ -447,7 +450,8 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             const timing = timingEditor(samplingControls, {prefix: prefix + "timing_",
                 id: "combined-" + side + "-timing-requirements", task: "combined", side});
             const sampling = {panel: samplingPanel, controls: samplingControls, constraints,
-                firstMode, first, last, step, fixed, excluded, baseline, timeOptions, futurePolicy, timing};
+                firstMode, first, last, step, fixed, excluded, baseline, timeOptions, futurePolicy, timing,
+                zeroTimeGroup, includeZero};
             controls.sides[side] = {container, mode, existing, source, sourceFile, model, modelLabel, scaleHelp, update,
                 extrapolation, extrapolationLabel, extrapolationHelp, recoveryModel, observation, value, minimum, profile, history, sampling};
         }
@@ -3013,6 +3017,64 @@ test("combined generated schedules activate only their environment rules and gen
     assert.equal(sampling.timing.rows[0].kind.disabled, false);
 });
 
+test("generated new-study time-zero choices submit without rewriting explicit times and survive inactive modes", async () => {
+    const page = fixture({planning: true, combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo, sampling = vivo.sampling;
+    const candidate = controls.candidates[0].sides.in_vivo;
+    candidate.times.value = "2, 6, 10";
+    sampling.fixed.value = "0, 8";
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(sampling.zeroTimeGroup.hidden, true);
+    assert.equal(sampling.includeZero.disabled, true);
+    assert(!page.submitted().has("combined_in_vivo_include_zero"));
+    candidate.kind.value = "generated";
+    await page.emit(candidate.kind, "change");
+    assert.equal(sampling.zeroTimeGroup.hidden, false);
+    assert.equal(sampling.includeZero.disabled, false);
+    assert.equal(page.submitted().get("combined_in_vivo_include_zero"), "on");
+    assert.equal(candidate.times.value, "2, 6, 10");
+    assert.equal(sampling.fixed.value, "0, 8");
+    sampling.includeZero.value = "off";
+    await page.emit(sampling.includeZero, "change");
+    const pending = page.emit(controls.generate, "click");
+    const submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_in_vivo_include_zero"), "off");
+    assert.equal(submitted.get("combined_in_vivo_fixed_times"), "0, 8");
+    assert.equal(submitted.get("combined_candidate_0_in_vivo_number_of_times"), "3");
+    assert(!submitted.has("combined_candidate_0_in_vivo_times"));
+    page.requests.at(-1).resolve({ok: true, json: async () => generationPayload([
+        {candidate_index: 0, side: "in_vivo", times: [0, 4, 8]},
+    ])});
+    await pending;
+    for (const mode of ["additions", "fixed"]) {
+        vivo.mode.value = mode;
+        await page.emit(vivo.mode, "change");
+        assert.equal(sampling.zeroTimeGroup.hidden, true);
+        assert.equal(sampling.includeZero.disabled, true);
+        assert(!page.submitted().has("combined_in_vivo_include_zero"));
+    }
+    vivo.mode.value = "prospective";
+    await page.emit(vivo.mode, "change");
+    assert.equal(page.submitted().get("combined_in_vivo_include_zero"), "off");
+    candidate.kind.value = "manual";
+    sampling.constraints.checked = true;
+    await page.emit(candidate.kind, "change");
+    assert.equal(sampling.includeZero.disabled, true);
+    assert.equal(sampling.fixed.value, "0, 8");
+    assert.equal(candidate.times.value, "2, 6, 10");
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    page.task.value = "combined";
+    candidate.kind.value = "generated";
+    await page.emit(page.task, "change");
+    assert.equal(page.submitted().get("combined_in_vivo_include_zero"), "off");
+    assert.equal(sampling.fixed.value, "0, 8");
+    assert.equal(candidate.times.value, "2, 6, 10");
+    assert.equal(controls.sides.in_vitro.sampling.includeZero.disabled, true);
+    assert.equal(page.requests.length, 1);
+});
+
 test("combined manual timing editors retain independent bounds and rows alongside legacy study timing", async () => {
     const page = fixture({planning: true, combined: true});
     await page.emit(page.addTiming, "click");
@@ -3409,6 +3471,8 @@ test("systematic defaults submit one matched grid and exclude unused named speci
     assert.equal(controls.generate.disabled, false);
     for (const side of ["in_vitro", "in_vivo"]) {
         assert.equal(controls.sides[side].sampling.first.disabled, false);
+        assert.equal(controls.sides[side].sampling.includeZero.disabled, false);
+        assert.equal(page.submitted().get("combined_" + side + "_include_zero"), "on");
         assert.equal(controls.sweep.sides[side].times.disabled, true);
     }
     await page.successfulCalculation();

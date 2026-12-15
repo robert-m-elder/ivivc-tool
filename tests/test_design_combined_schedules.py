@@ -365,7 +365,7 @@ class CombinedScheduleNumerics(unittest.TestCase):
                 candidate('Different replicate count', replicates=5, index=2)]
         with patch('utilities.design_combined_schedules.optimize_local_i_optimal_designs',
                    side_effect=ValueError('Numerical search failed.')) as optimize:
-            (resolved, outcomes, _), _ = run(rows)
+            (resolved, outcomes, _), _ = run(rows, controls(combined_in_vivo_include_zero='off'))
         self.assertEqual(optimize.call_count, 2)
         self.assertEqual(resolved, [])
         self.assertEqual([row['candidate'] for row in outcomes], [row['name'] for row in rows])

@@ -67,6 +67,13 @@ def parse_combined_sampling(form, settings, candidates, *, existing_in_vitro=Non
         if not generated and not manual_constraints:
             continue
         retained = settings['modes'][side] == 'additions'
+        include_zero = False
+        if generated and not retained:
+            choice = form.get(prefix + 'include_zero', 'on')
+            if choice not in ('on', 'off'):
+                raise PlanningInputError('Choose whether generated new studies include time zero when feasible.',
+                                         prefix + 'include_zero')
+            include_zero = choice == 'on'
         old = (_course(supplied[side], 'combined-existing-' + side.replace('_', '-') + '-file')
                if retained else None)
         history = np.array([], dtype=float) if old is None else np.unique(old.time)
@@ -128,6 +135,7 @@ def parse_combined_sampling(form, settings, candidates, *, existing_in_vitro=Non
             first_time_mode=mode, baseline_time=baseline, fixed_times=fixed,
             excluded_times=excluded, future_policy=policy, timing_form=timing_form,
             requirements=requirements, generated_requested=generated,
+            include_zero=include_zero,
             manual_constraints_enabled=manual_constraints,
             completed_times=history, latest_completed_time=latest,
             required_reference_times=np.unique(np.concatenate(
@@ -252,7 +260,7 @@ def _inspect_manual(row, side, request, environment, spec, history):
     return outcome
 
 
-def _generate_schedule(row, side, request, environment, spec, history, settings, fitted_models):
+def _generate_schedule_once(row, side, request, environment, spec, history, settings, fitted_models):
     """Calculate one side allocation; caller-specific identities are attached later."""
     old = environment.analyzed_existing
     outcome = _base_outcome(row, side, request, environment, history)
@@ -338,6 +346,64 @@ def _generate_schedule(row, side, request, environment, spec, history, settings,
             except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
                 outcome.update(status='failed', message=f'Curve-recovery schedule generation failed: {error}')
     return outcome
+
+
+def _generate_schedule(row, side, request, environment, spec, history, settings, fitted_models):
+    """Prefer a feasible time-zero measurement without relaxing user requirements.
+
+    The default consumes one of the requested new times. It is applied only
+    after source preparation, so it cannot widen reference support or create
+    an observation from a normalized baseline. A second search releases only
+    this default; it reuses the existing fitted-model cache and search limits.
+    """
+    requested = spec.get('include_zero', False)
+    mandatory = _without(spec['fixed_times'], history)
+
+    def generate(active_spec):
+        return _generate_schedule_once(row, side, request, environment, active_spec,
+                                       history, settings, fitted_models)
+
+    def record(outcome, status, message):
+        outcome['zero_time_default'] = dict(
+            requested=bool(requested),
+            included=bool(outcome['status'] == 'available' and
+                          np.any(np.isclose(outcome['times'], 0., rtol=0., atol=_TIME_ATOL))),
+            status=status, message=message)
+        return outcome
+
+    if _matches(mandatory, [0.]).any():
+        return record(generate(spec), 'explicit',
+                      'Time zero is an explicitly required proposed time and counts within N.')
+    if not requested:
+        status = 'optional' if settings['modes'][side] == 'prospective' else 'not_applicable'
+        return record(generate(spec), status,
+                      'Generation may choose time zero, but the default does not require it.' if status == 'optional'
+                      else 'The time-zero default applies only to generated new studies; retained times stay separate from N.')
+    if _matches(spec['excluded_times'], [0.]).any():
+        return record(generate(spec), 'unavailable',
+                      'Time zero is excluded from proposed measurements; the default was not applied.')
+    if not np.any(np.asarray(spec['grid']) == 0.):
+        return record(generate(spec), 'unavailable',
+                      'Time zero is not a sampling opportunity; the default was not applied.')
+    reference = environment.reference
+    if reference is None or not reference.supported_time_range[0] <= 0. <= reference.supported_time_range[1]:
+        return record(generate(spec), 'unavailable',
+                      'The generating reference does not support time zero; its support was not extended.')
+    if len(mandatory) >= request['number_of_times']:
+        return record(generate(spec), 'relaxed',
+                      'Explicitly required new times fill or exceed N; the default does not add another required time.')
+
+    with_zero = dict(spec, fixed_times=np.union1d(spec['fixed_times'], [0.]))
+    outcome = generate(with_zero)
+    # Keep user-supplied requirements distinct from the automatic default.
+    outcome['required_times'] = mandatory.copy()
+    if outcome['status'] == 'available':
+        return record(outcome, 'included',
+                      'The generated new study includes time zero within N, leaving N − 1 later times.')
+    outcome = generate(spec)
+    return record(outcome, 'relaxed',
+                  'No available schedule was found with time zero required under the current rules and search limits. '
+                  'Only the automatic time-zero requirement was released; explicit requirements are unchanged.')
 
 
 def generate_combined_schedules(form, settings, candidates, environments, sampling):

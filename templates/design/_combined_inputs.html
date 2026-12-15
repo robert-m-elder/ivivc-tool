@@ -167,6 +167,7 @@
 <fieldset id="combined-candidates" class="design-comparison-options design-input-box" data-input-environment="paired" data-input-purpose="sampling" tabindex="-1" data-combined-candidates data-max-candidates="{{ candidate_limit }}">
     <legend>Candidate designs</legend>
     {{ field_error('combined-candidates') }}
+    <p id="combined-count-convention-help" class="design-help">N counts new distinct sampling times in each environment. In a generated new study, N = 3 means time zero plus two later times when the time-zero default is included. With retained observations, N = 3 means three new distinct times beyond those already retained; a retained time-zero observation is separate. The count n is independent replicates per proposed time.</p>
     <fieldset class="design-input-box design-input-frame">
         <legend>Systematic sweep</legend>
         <div class="design-field">
@@ -187,13 +188,13 @@
                     {{ field_error('combined_sweep_mode') }}
                 </div>
                 <div class="design-field" data-combined-sweep-shared>
-                    <label for="combined_sweep_number_of_times">Additional distinct times</label>
-                    <input id="combined_sweep_number_of_times" name="combined_sweep_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help">
+                    <label for="combined_sweep_number_of_times">New distinct times (N)</label>
+                    <input id="combined_sweep_number_of_times" name="combined_sweep_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help combined-count-convention-help">
                     {{ field_error('combined_sweep_number_of_times') }}
                 </div>
                 <div class="design-field" data-combined-sweep-shared>
-                    <label for="combined_sweep_replicates">Replicates per time</label>
-                    <input id="combined_sweep_replicates" name="combined_sweep_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help">
+                    <label for="combined_sweep_replicates">Replicates per proposed time (n)</label>
+                    <input id="combined_sweep_replicates" name="combined_sweep_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help combined-count-convention-help">
                     {{ field_error('combined_sweep_replicates') }}
                 </div>
             </div>
@@ -202,26 +203,26 @@
                 <legend data-combined-sweep-side-label="{{ side }}">{{ title }} count choices</legend>
                 <div class="design-field-grid">
                     <div class="design-field">
-                        <label for="combined_sweep_{{ side }}_number_of_times">Additional distinct times</label>
-                        <input id="combined_sweep_{{ side }}_number_of_times" name="combined_sweep_{{ side }}_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help" disabled>
+                        <label for="combined_sweep_{{ side }}_number_of_times">New distinct times (N)</label>
+                        <input id="combined_sweep_{{ side }}_number_of_times" name="combined_sweep_{{ side }}_number_of_times" type="text" value="3, 4, 5" aria-describedby="combined-sweep-counts-help combined-count-convention-help" disabled>
                         {{ field_error('combined_sweep_' ~ side ~ '_number_of_times') }}
                     </div>
                     <div class="design-field">
-                        <label for="combined_sweep_{{ side }}_replicates">Replicates per time</label>
-                        <input id="combined_sweep_{{ side }}_replicates" name="combined_sweep_{{ side }}_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help" disabled>
+                        <label for="combined_sweep_{{ side }}_replicates">Replicates per proposed time (n)</label>
+                        <input id="combined_sweep_{{ side }}_replicates" name="combined_sweep_{{ side }}_replicates" type="text" value="1, 2, 3" aria-describedby="combined-sweep-counts-help combined-count-convention-help" disabled>
                         {{ field_error('combined_sweep_' ~ side ~ '_replicates') }}
                     </div>
                 </div>
             </fieldset>
             {% endfor %}
-            <p id="combined-sweep-counts-help" class="design-help">Separate choices with commas or spaces. Use distinct whole counts: 1–20 additional times and 1–100 independent replicates per proposed time.</p>
+            <p id="combined-sweep-counts-help" class="design-help">Separate choices with commas or spaces. Use distinct whole counts: N = 1–20 new distinct times and n = 1–100 independent replicates per proposed time. Required new times count within N.</p>
             <p class="design-help" data-combined-sweep-summary></p>
             <details class="design-combined-input-help">
                 <summary>How count choices become schedules</summary>
                 <div id="combined-sweep-help" class="design-help">
                     <p>Matched counts apply each time-count and replicate-count pair to every selected environment with future measurements. Each environment generates its own actual times. Three time choices and three replicate choices give nine joint candidates.</p>
                     <p>Varying one environment holds any future companion allocation at one time count and one replicate count. Independent counts combine every allocation in one environment with every allocation in the other; two three-by-three grids give 81 candidates.</p>
-                    <p>Generated schedules use each environment's reference and timing rules. Additional distinct times exclude retained times and include required new times. Replicate counts are constant across a candidate's proposed times and leave historical precision unchanged.</p>
+                    <p>Generated schedules use each environment's reference and timing rules. N includes required new times and any automatically included time zero. Retained times do not consume N. Replicate counts are constant across a candidate's proposed times and leave historical precision unchanged.</p>
                 </div>
             </details>
         </div>
@@ -259,14 +260,14 @@
                     </div>
                     <div class="design-field-slot" data-combined-schedule-side="{{ side }}" data-combined-schedule-kind="generated" hidden>
                         <div class="design-field">
-                            <label for="{{ prefix }}{{ side }}_number_of_times">Additional distinct times</label>
-                            <input id="{{ prefix }}{{ side }}_number_of_times" name="{{ prefix }}{{ side }}_number_of_times" type="number" min="1" max="20" step="1" value="3" aria-describedby="combined-named-times-help" disabled>
+                            <label for="{{ prefix }}{{ side }}_number_of_times">New distinct times (N)</label>
+                            <input id="{{ prefix }}{{ side }}_number_of_times" name="{{ prefix }}{{ side }}_number_of_times" type="number" min="1" max="20" step="1" value="3" aria-describedby="combined-named-times-help combined-count-convention-help" disabled>
                             {{ field_error(prefix ~ side ~ '_number_of_times') }}
                         </div>
                     </div>
                     <div class="design-field">
-                        <label for="{{ prefix }}{{ side }}_replicates">Replicates per time</label>
-                        <input id="{{ prefix }}{{ side }}_replicates" name="{{ prefix }}{{ side }}_replicates" type="text" value="3" aria-describedby="combined-named-replicates-help" disabled>
+                        <label for="{{ prefix }}{{ side }}_replicates">Replicates per proposed time (n)</label>
+                        <input id="{{ prefix }}{{ side }}_replicates" name="{{ prefix }}{{ side }}_replicates" type="text" value="3" aria-describedby="combined-named-replicates-help combined-count-convention-help" disabled>
                         {{ field_error(prefix ~ side ~ '_replicates') }}
                     </div>
                 </div>
@@ -287,7 +288,7 @@
         <details class="design-combined-input-help">
             <summary>Named-design input help</summary>
             <div class="design-help">
-                <p id="combined-named-times-help">Enter comma-separated distinct times or generate a curve-recovery schedule. Sampling at an existing time adds independent measurements without adding a distinct time. Blank manual times retain existing observations without additions; a new study requires proposed times. Generated schedules exclude retained times, and their count includes each required new time.</p>
+                <p id="combined-named-times-help">Enter comma-separated distinct times or generate a curve-recovery schedule. Manual times stay as entered. Sampling at a retained time adds independent measurements without adding a new distinct time. Blank manual times retain existing observations without additions; a new study requires proposed times. Generated schedules exclude retained times; N includes each required new time and any automatically included time zero.</p>
                 <p id="combined-named-replicates-help">Enter one independent replicate count or up to six distinct whole choices from 1 to 100. Pairing uses equal-length lists, or reuses one count alongside the other list. All combinations cross the lists within that named design. Different named designs stay separate. Historical counts and precision remain unchanged.</p>
                 <p>Use up to six named designs. Systematic and named designs together must remain within the {{ candidate_limit }}-candidate limit and the numerical workload limits.</p>
             </div>
@@ -334,6 +335,15 @@
             {{ number_field(prefix ~ 'time_step', 'Step between opportunities', 2, 0, 'any') }}
         </div>
         <p class="design-help">Use the elapsed-time units and origin for this environment. The grid starts at the first opportunity and stops at its last point at or before the last bound, with at most 500 opportunities. Retained times stay fixed and are excluded from generated additions.</p>
+        <div class="design-field" data-combined-zero-time="{{ side }}" hidden>
+            <label for="{{ prefix }}include_zero">Time zero in generated new studies</label>
+            <select id="{{ prefix }}include_zero" name="{{ prefix }}include_zero" aria-describedby="{{ prefix }}include_zero-help">
+                <option value="on" selected>Include when available (counts within N)</option>
+                <option value="off">Let schedule generation choose</option>
+            </select>
+            <p id="{{ prefix }}include_zero-help" class="design-help">The default includes a proposed time-zero measurement when the opportunities, exclusions, reference support, timing requirements, and N permit it. Each proposed time receives n independent measurements. If the default cannot be included, the results explain why. Normalization or a model value at zero does not supply an observed baseline. Explicit required times remain mandatory.</p>
+            {{ field_error(prefix ~ 'include_zero') }}
+        </div>
     </div>
         <details id="combined-{{ side }}-time-options" class="design-advanced design-sampling-options design-input-box design-input-subframe" data-combined-time-options="{{ side }}">
             <summary>Advanced time inclusion/exclusion options</summary>
@@ -342,7 +352,7 @@
                     <div class="design-field">
                         <label for="{{ prefix }}fixed_times">Required proposed times</label>
                         <input id="{{ prefix }}fixed_times" name="{{ prefix }}fixed_times" type="text" value="" aria-describedby="{{ prefix }}fixed_times-help">
-                        <p id="{{ prefix }}fixed_times-help" class="design-help">Optional comma-separated times that generated and explicitly constrained manual candidates must include, such as a new baseline. Required new times count toward the requested number of additional distinct times. Retained times are already included automatically.</p>
+                        <p id="{{ prefix }}fixed_times-help" class="design-help">Optional comma-separated times that generated and explicitly constrained manual candidates must include, such as a new baseline. Required new times count within N and remain required regardless of the time-zero default. Retained times are already included automatically.</p>
                         {{ field_error(prefix ~ 'fixed_times') }}
                     </div>
                     <div class="design-field">
@@ -352,7 +362,7 @@
                         {{ field_error(prefix ~ 'excluded_times') }}
                     </div>
                 </div>
-                {{ number_field(prefix ~ 'baseline_time', 'Milestone baseline time', 0, 0, 'any', 'Defines percentage decreases for milestone bounds and recovery endpoints. This setting does not add a measurement; include a required baseline above if needed. An observation with the fixed timing-baseline role is excluded from window coverage counts.') }}
+                {{ number_field(prefix ~ 'baseline_time', 'Milestone baseline time', 0, 0, 'any', 'Defines percentage decreases for milestone bounds and recovery endpoints. This setting does not add a measurement; sampling is controlled by the separate time-zero default or required proposed times. An observation with the fixed timing-baseline role is excluded from window coverage counts.') }}
             </div>
         </details>
     <div data-combined-sampling-controls="{{ side }}" hidden>

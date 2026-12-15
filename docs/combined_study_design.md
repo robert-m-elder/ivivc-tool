@@ -64,7 +64,7 @@ calibration observations simulated for each candidate.
    is never divided by the future count; any assumption used for missing
    historical precision must be selected explicitly.
 5. **Choose a count sweep.** The default **Matched counts** combines the
-   additional-time choices `3, 4, 5` with replicate choices `1, 2, 3`, giving
+   new-distinct-time choices N = `3, 4, 5` with replicate choices n = `1, 2, 3`, giving
    nine candidates. Both selected future environments use the same count pair
    and generate their actual times separately. To hold one future environment
    constant, choose **Vary in vitro only** or **Vary in vivo only** and enter one
@@ -86,8 +86,8 @@ calibration observations simulated for each candidate.
    the current active inputs; later edits mark the displayed comparison out
    of date until recalculated.
 
-Generated counts mean **additional distinct times**, including required new
-times. Retained times do not consume that count. Manual sampling at an existing
+Generated N means **new distinct times**, including required new times and an
+included proposed zero. Retained times do not consume that count. Manual sampling at an existing
 time adds new measurements without adding a distinct time. When all selected
 environments contain retained observations only, the sweep controls are inactive;
 add a named design to assess that baseline.
@@ -109,6 +109,41 @@ Manual schedules keep their times across replicate choices. Generated times
 can change with replication, especially when existing observations already
 supply information. To isolate the effect of replicate count at unchanged
 times, use a manual schedule or an editable copy of a generated variant.
+
+## Time zero and measurement counts
+
+**N is the number of new distinct sampling times in that environment.** For a
+new study with time zero included, N = 3 means a proposed time-zero measurement
+and two other times. With retained data, N counts only new distinct times beyond
+the retained times. **n is the number of independent replicates at each proposed
+time**; it does not change the precision or replicate counts of retained data.
+
+| Example | Retained times | Proposed times | New distinct times | Total distinct times | New measurements at n = 2 |
+| --- | --- | --- | --- | --- | --- |
+| New study, zero included within N = 3 | None | 0 and two later times | 3 | 3 | 6 |
+| Add N = 3 times to a retained zero | 0 | Three new times | 3 | 4 | 6 |
+| Manual repeat at retained zero | 0 | 0, 4, 8 | 2 | 3 | 6 |
+
+Generated new studies default to **Include when available** for time zero.
+This uses an existing opportunity within the supported reference range and
+respects excluded times. The generator first tries zero within the requested N;
+if no usable schedule is found under the other requirements and search limits,
+it can release this default and try without requiring zero. Results record
+whether the default was included or released and why. The setting does not
+extend the reference, insert an opportunity outside the grid, or increase N.
+
+Choose **Let schedule generation choose** to remove this preference; the
+optimizer may still select zero. Use unavailable proposed times to exclude it,
+or required proposed times to make it mandatory. Explicitly required times stay
+mandatory even when the default cannot be used. Manual schedules and additions
+to retained data do not acquire zero automatically.
+
+A proposed zero is simulated using the chosen replication and future
+variability, then contributes to recovery like the other study measurements.
+To use an already measured baseline, import it as a retained observation instead.
+A normalized response of one or a model's value at zero does not supply a
+retained observation. The milestone baseline used for percentage decreases is
+a separate analysis setting; changing it does not add a measurement.
 
 ## IVIVC-derived in vivo references
 

@@ -61,17 +61,21 @@ def build_combined_timelines(result, candidate_ids):
                                 [float(time) for time in resolved.context.baseline_times])
             evaluation = outcome.get('requirement_evaluation')
             anchors = outcome.get('anchors', ())
+            zero = outcome.get('zero_time_default')
             points = build_schedule_points(
                 old, times, replicates, kind=kind,
                 required_times=outcome.get('required_times', ()), anchors=anchors,
                 evaluation=evaluation, baseline_time=baseline,
-                timing_baseline_times=timing_baselines)
+                timing_baseline_times=timing_baselines,
+                default_zero=bool(zero and zero['included'] and zero['status'] == 'included'))
             timing_requirements = (_timeline_requirements(details, evaluation, anchors)
                                    if constrained else [])
             schedules.append(dict(
                 id=str(identifier), name=str(name), available=available, simulated=name in compared,
                 status='available' if available else str(outcome.get('status', 'unavailable')),
-                message=str(outcome.get('message', '')),
+                message=' '.join(filter(None, [str(outcome.get('message', '')),
+                    zero['message'] if zero and zero['status'] in ('unavailable', 'relaxed') else ''])),
+                zero_time_default=zero,
                 kind=kind, completed_points=points['completed_points'], points=points['points'],
                 baseline_time=None if baseline is None else float(baseline),
                 timing_baseline_times=timing_baselines,

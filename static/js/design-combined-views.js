@@ -69,7 +69,7 @@
                 const pair = allocation(candidate, shown.key);
                 return pair?.number_of_times === number_of_times && pair.replicates === replicates;
             })}))}));
-        let label = shown.label + ' additional times and replicates';
+        let label = shown.label + ' new distinct times and replicates';
         let context = 'Each cell identifies a requested systematic candidate.';
         if (mode === 'matched' && environments.length > 1) {
             label = 'Both environments — matched counts';
@@ -121,7 +121,7 @@
         const measure = array(overview.metrics).find(item => item.key === metric) ||
             overview.metrics?.[0] || {key: '', label: 'Outcome', denominator: 'calculations'};
         if (!['additional', 'replicates', 'measurements'].includes(axis)) axis = 'additional';
-        const names = {additional: 'additional distinct times', replicates: 'replicates per proposed time',
+        const names = {additional: 'new distinct times (N)', replicates: 'replicates per proposed time (n)',
             measurements: 'new measurements'};
         const xLabel = shown.label + ' ' + names[axis];
         const yLabel = measure.axis_label || measure.short_label || measure.label;

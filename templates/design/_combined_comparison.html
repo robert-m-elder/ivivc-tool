@@ -59,7 +59,7 @@
                     </th>
                     {% for environment in comparison_overview.environments %}
                     {% set effort = candidate.effort[environment.key] %}
-                    <td class="design-combined-screening-effort">{% if effort is not none %}{% if effort.measurements == 0 %}Retained observations only<br>0 new measurements{% else %}{{ effort.additional }} additional{% if effort.get('replicates') is not none %} · {{ effort.replicates }} reps/time{% endif %}<br>{{ effort.measurements }} new measurements{% if effort.repeated %}<br>{{ effort.repeated }} repeated existing {% if effort.repeated == 1 %}time{% else %}times{% endif %}{% endif %}{% endif %}{% else %}—{% endif %}</td>
+                    <td class="design-combined-screening-effort">{% if effort is not none %}{% if effort.measurements == 0 %}Retained observations only<br>0 new measurements · {{ effort.total }} total distinct times{% else %}{{ effort.additional }} new distinct · {{ effort.total }} total<br>{% if effort.get('replicates') is not none %}{{ effort.replicates }} reps/proposed time · {% endif %}{{ effort.measurements }} new measurements{% if effort.repeated %}<br>{{ effort.repeated }} repeated existing {% if effort.repeated == 1 %}time{% else %}times{% endif %}{% endif %}{% endif %}{% else %}—{% endif %}</td>
                     {% endfor %}
                     <td data-combined-screening-value title="{{ description }}" aria-label="{{ description }}">{{ value_text }}</td>
                     <td data-combined-screening-availability title="{{ description }}" aria-label="{{ description }}"{% if screening.all_complete %} hidden{% endif %}>{% if not candidate.simulated %}Not simulated{% elif complete %}{% elif available or beyond %}{{ count_text }}{% else %}Unavailable{% if value is not none and value.total > 0 %} · {{ count_text }}{% endif %}{% endif %}</td>
@@ -67,5 +67,5 @@
             {% endfor %}</tbody>
         </table>
     </div>
-    <p id="combined-screening-help" class="design-help">Additional means new distinct times; reps/time is replication at each proposed time. Availability appears when incomplete. Full counts are in the details beside each plot and in All outcomes below. A dash means unavailable. Sampling counts stay separate by environment.</p>
+    <p id="combined-screening-help" class="design-help">N counts new distinct times, including a new distinct zero and excluding retained times; total distinct times includes both. n applies only to proposed measurements. With only a retained zero, N = 3 gives four total distinct times. Availability appears when incomplete; full counts remain beside each plot and in All outcomes. A dash means unavailable. Counts stay separate by environment.</p>
 </section>
