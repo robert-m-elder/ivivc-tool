@@ -427,11 +427,18 @@ Neither reference construction nor simulation changes the original files.
 ### Interactive reference, source, and study-size plots
 
 The main in vivo reference plot uses Plotly for hover values, zoom and pan,
-legend toggles, and SVG figure download. Its curves, observations, and weighted
+legend toggles, and PNG figure download. Its curves, observations, and weighted
 pointwise uncertainty range are the same numerical results used by the static
 plot. The plot remains on the analyzed response scale. Changing a plot view
 does not rerun the analysis or change the submitted inputs. Double-clicking the
 plot or using its reset control restores the axis range.
+
+The camera button in Study planning, Calibration comparison, and Combined study
+design downloads a PNG at three times the rendered figure's width and height.
+It preserves the current proportions, axis ranges, visible traces, and the
+figure's own legend. The extra pixels help when placing plots in documents or
+slides; PNG remains a raster image. Static fallback plots remain SVG. PDF export
+is deferred to report-generation work.
 
 **Curve recovery versus study size** uses the same interactive renderer and
 the same mean/90th-percentile IRMSE values as its static fallback and performance
@@ -446,7 +453,7 @@ target in vitro data remain on their own time axes after preprocessing. A
 source fit is drawn when available; the target plot shows the supplied
 observations. Empirical time scaling also
 uses an interactive in vitro source preview. Hover, legend controls, zoom/reset,
-and SVG download operate on the retained source values without refitting or
+and PNG download operate on the retained source values without refitting or
 changing the reference. Source-fit parameters remain in the accompanying table.
 
 The design page loads the versioned Plotly 3.0.1 script once from
@@ -1788,7 +1795,7 @@ simulations, and never mark the analysis inputs changed. The comparison's
 existing settings and out-of-date behavior apply to the inspection data as
 well. Switching workspace views preserves the current selection; a successful
 new calculation starts a fresh selection. A failed calculation
-preserves it. The timeline supports hover, zoom/reset, and SVG download through
+preserves it. The timeline supports hover, zoom/reset, and PNG download through
 the shared Plotly renderer. If interactive rendering is unavailable, selection
 still updates the exact-time tables, which open automatically. If the inspection
 controller itself is unavailable, the native disclosure retains all schedules'
@@ -2064,9 +2071,13 @@ controllers working together.
    and unavailable curves should retain their names and notices. Clear and
    restore selections, then check colors against the comparison table and
    curves. Legend clicks should hide each design's line and range together;
-   resizing should retain that visibility and zoom. Check that the downloaded
-   figure keeps its native legend. Block Plotly and confirm selected names and
-   numerical details remain available.
+   resizing should retain that visibility and zoom. Use the camera button after
+   zooming and hiding a design. Open the downloaded PNG and check its current
+   axes, visible curves/ranges, and native legend. Repeat with narrow and wide
+   windows and a tall five-design timeline; image dimensions should be three
+   times the rendered figure dimensions, without stretching or clipped legends.
+   Check a download in each task. Block Plotly and confirm static fallbacks,
+   selected names, and numerical details remain available.
 
 Reports remain a disabled placeholder. Long-running jobs and saved workspaces
 are outside this synchronous interface.

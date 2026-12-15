@@ -93,9 +93,10 @@ candidate identity, unavailable outcomes, and the correct metric denominators.
 The JavaScript tests check submitted state, request freshness, explicit
 combinations, copying the intended generated variant, and the selected
 effort/outcome plot data, matrix slices, five-candidate inspection, recovery-key
-colors, reserved plot heights through resize/replacement, and unavailable-value
-handling. They do not establish visual alignment or live-browser behavior; the
-manual recovery sizing and legend checks are in `docs/design_frontend.md`.
+colors, reserved plot heights through resize/replacement, PNG download settings,
+and unavailable-value handling. They do not establish visual alignment or
+live-browser behavior; manual recovery sizing, legend, and actual PNG download
+checks are in `docs/design_frontend.md`.
 
 For the predicted in vivo points shown with IVIVC-derived references:
 

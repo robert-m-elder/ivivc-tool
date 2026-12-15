@@ -115,7 +115,10 @@
                             uirevision: figure.layout.uirevision ?? (state.target.id || 'design-plot'),
                         }, {
                             responsive: true, displaylogo: false, scrollZoom: false,
-                            toImageButtonOptions: {format: 'svg', filename: state.target.id || 'study-design-plot'},
+                            // Preserve the current figure's proportions and
+                            // legend space; export each dimension at 3x size.
+                            toImageButtonOptions: {format: 'png', filename: state.target.id || 'study-design-plot',
+                                width: null, height: null, scale: 3},
                         });
                         if (state.disposed || state.target.isConnected === false) {
                             clear(state);

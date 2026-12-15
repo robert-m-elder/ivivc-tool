@@ -357,6 +357,11 @@ notices appear with the affected design. Names wrap on narrow screens, and the
 plot reserves its legend space when the window width changes. The legend inside
 the figure still controls lines and shading and is included in plot downloads.
 
+Use a plot's camera button to download a PNG of the current figure, including
+its visible traces, axis ranges, and legend. Downloads use three times the
+rendered width and height for more pixels in documents and slides. PNG remains
+a raster image; PDF export is deferred to report-generation work.
+
 In **IVIVC assessment**, candidate medians and pointwise central 95% ranges use
 the available estimates at each evaluation coordinate. Counts can differ across
 coordinates. A range needs two estimates; a single estimate has a median only.

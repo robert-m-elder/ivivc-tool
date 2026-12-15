@@ -81,7 +81,9 @@ test('initialization renders finite numerical data once and uses shared interact
     assert.equal(config.responsive, true);
     assert.equal(config.scrollZoom, false);
     assert.equal(config.displaylogo, false);
-    assert.equal(config.toImageButtonOptions.format, 'svg');
+    assert.deepEqual(plain(config.toImageButtonOptions), {
+        format: 'png', filename: 'reference-plot', width: null, height: null, scale: 3,
+    });
     assert.equal(f.target.hidden, false);
     assert.equal(f.fallback.hidden, true);
     assert.equal(f.status.textContent, '');
@@ -314,7 +316,9 @@ test('a supplied update can initialize a figure and later updates preserve share
     assert.equal(f.calls.react.length, 2);
     assert.equal(f.calls.react[1][1][0].name, 'Second selection');
     assert.equal(f.calls.react[1][2].uirevision, 'selection-view');
-    assert.equal(f.calls.react[1][3].toImageButtonOptions.format, 'svg');
+    assert.deepEqual(plain(f.calls.react[1][3].toImageButtonOptions), {
+        format: 'png', filename: 'reference-plot', width: null, height: null, scale: 3,
+    });
     assert.equal(f.fallback.hidden, true);
 });
 
