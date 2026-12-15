@@ -24,8 +24,8 @@ installation and hosting details.
 
 **Expected behavior** supplies the trajectories from which proposed
 measurements are simulated. A separate measured source does not count as
-completed observations. In vivo expected behavior can also come from an IVIVC
-prediction or an in vitro curve with empirical time-scale ratios. The ratio
+completed observations. In vivo expected behavior can also come from a model
+fitted to IVIVC predictions or an in vitro curve with empirical time-scale ratios. The ratio
 convention is **in vivo / in vitro**: a ratio below one represents a faster
 in vivo process under that scaling assumption.
 
@@ -109,6 +109,35 @@ Manual schedules keep their times across replicate choices. Generated times
 can change with replication, especially when existing observations already
 supply information. To isolate the effect of replicate count at unchanged
 times, use a manual schedule or an editable copy of a generated variant.
+
+## IVIVC-derived in vivo references
+
+The IVIVC first predicts in vivo trajectories from the target in vitro data.
+Combined fits the selected **In vivo reference model** to those trajectories
+over their full supported time range. The fitted curves then supply the assumed
+in vivo behavior on the requested reference grid. This reference model is
+separate from the IVIVC calibration models and the generation/recovery model.
+Fitting can smooth or change the reference inside the original prediction range
+as well as outside it. Compare the original prediction and fitted reference in
+**References and source data**.
+
+**Allow fitted reference extrapolation** starts unchecked. Leave it unchecked
+to keep the requested range within the original IVIVC prediction times. Enable
+it to evaluate the fitted in vivo model over a longer requested range, including
+earlier times where the model is finite. This extends the fitted reference;
+the IVIVC inverse mapping and original predictions keep their supported domain.
+A valid prediction range is still needed to fit the model. The app does not
+move the baseline, sampling times, or reference boundaries to make them fit.
+
+The fit reuses the original trajectories and their relative weights. It adds
+no covariance samples or measurement noise. Unsuccessful fits or nonfinite
+evaluations receive zero weight, with their counts and excluded source weight
+reported; surviving weights are renormalized. A failed central fit or no usable
+positive-weight trajectories stops the request. Optional updating with retained
+observations happens afterward and changes only the fitted curves' weights.
+The results record the fit domain, model, extrapolation permission and use, and
+trajectory availability. Values between reference-grid points use the existing
+interpolation.
 
 ## Sampling opportunities and timing requirements
 

@@ -682,8 +682,8 @@ planning and calibration tasks retain their existing controls and calculations.
    become study observations automatically. The common preprocessing controls
    establish fixed source constants once, including the corresponding SD/SEM
    transformation. Retained data for a derived in vivo reference must already
-   use its analyzed response scale. Source-model extrapolation requires explicit
-   selection; an IVIVC reference cannot extend beyond its supported domain.
+   use its analyzed response scale. Extrapolating a fitted source or fitted IVIVC
+   reference requires explicit selection.
 3. **Future measurements:** use the same compact SD, CV, or time-profile controls
    as calibration sampling. Future variability is separate from generating-source
    uncertainty. Historical SD/SEM remains fixed; any use of the future model for
@@ -724,6 +724,38 @@ uncertainty propagation. Approach 1 retains mapping-fit uncertainty. Approach 3
 provides a deterministic reference. These inputs do not become retained study
 observations or the independent assessment target automatically.
 
+Combined then fits the selected **In vivo reference model** to the full supported
+IVIVC prediction trajectories, including their central curve. This fitted model
+supplies the generating reference over the requested evaluation grid. It is
+selected separately from the IVIVC calibration models and the schedule-generation
+and recovery model. Fitting can smooth or change predictions inside their
+original range too; this is the default representation, without a separate
+representation selector.
+
+**Allow fitted reference extrapolation** is off by default. Without it, the
+requested reference range must lie inside the original IVIVC prediction range.
+With it, the fitted in vivo model is evaluated over the requested grid even
+outside that range. It does not extend the IVIVC inverse mapping, create
+unsupported IVIVC predictions, or splice fitted tails onto the original curve.
+The original prediction must still provide a valid supported range for fitting.
+The app preserves the requested reference boundaries and sampling times.
+
+The fit reuses the existing reference-model ensemble routine and fits each
+retained positive-weight trajectory once, plus the central curve. It adds no
+covariance draws or measurement noise. Original trajectory identities and
+relative weights are retained for successful finite model evaluations; failed
+fits or nonfinite evaluations have zero weight and their count and lost source
+weight are reported. If the central model is unusable or no positive-weight
+trajectory survives, the request fails with a linked input error. Optional
+retained-observation updating reweights these fitted reference curves afterward.
+
+The reference plot compares the original IVIVC prediction with the fitted
+generating reference. The original line stays on its original supported times;
+only the fitted reference can extend beyond them. The settings record the model,
+fit range, extrapolation permission and actual use, and trajectory availability.
+Downstream evaluations keep the existing interpolation between reference-grid
+points; this change introduces no new simulation or prediction engine.
+
 For **empirical time scaling**, supply an in vitro curve and positive in vivo /
 in vitro time ratios with optional record weights. The source is evaluated at
 in vivo time divided by each ratio. Every positive-weight ratio is crossed with
@@ -735,7 +767,8 @@ explicit permission; unsupported ratios are not silently discarded.
 Both derived choices use an explicit in vivo reference range, initially 0 to
 52. It must include all retained and proposed in vivo times and any active
 opportunity range, required times, and milestone baseline. The complete range
-must also be supported by the chosen IVIVC or scaling method. The app does not
+must also be supported by the fitted reference or scaling method, including any
+explicit extrapolation permission. The app does not
 move observations, shorten the range, or invent a baseline to satisfy support.
 This range supplies the independent recovery evaluation grid.
 

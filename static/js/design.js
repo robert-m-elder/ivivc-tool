@@ -818,6 +818,7 @@
                     state.previous = mode.value;
                 }
                 const derived = side === 'in_vivo' && sourceMode && ['ivivc', 'scaling'].includes(sourceMode.value);
+                const fittedIVIVC = side === 'in_vivo' && sourceMode && sourceMode.value === 'ivivc';
                 const separate = sourceMode && (sourceMode.value === 'file' || derived);
                 const canUpdate = selected && retained && separate;
                 const updating = canUpdate && referenceUpdate && referenceUpdate.value === 'reweight_prior';
@@ -830,7 +831,8 @@
                     ['data-combined-recovery', available && ((combinedRecovery[side] && combinedRecovery[side].checked) || generated)],
                     ['data-combined-existing', selected && retained],
                     ['data-combined-source-file', selected && sourceMode && sourceMode.value === 'file'],
-                    ['data-combined-source-controls', selected && sourceMode && ['file', 'existing'].includes(sourceMode.value)],
+                    ['data-combined-source-controls', selected && sourceMode &&
+                        (['file', 'existing'].includes(sourceMode.value) || fittedIVIVC)],
                     ['data-combined-reference-update', canUpdate],
                     ['data-combined-future', needsVariability],
                     ['data-combined-historical', selected && retained && (!fixed || updating)],
@@ -845,6 +847,17 @@
                 ]) {
                     root.querySelectorAll('[' + attribute + '="' + side + '"]').forEach(group => setActive(group, shown));
                 }
+                const modelLabel = document.getElementById(prefix + 'model-label');
+                if (modelLabel) modelLabel.textContent = fittedIVIVC ? 'In vivo reference model' : 'Source model';
+                const extrapolationLabel = document.getElementById(prefix + 'allow_extrapolation-label');
+                if (extrapolationLabel) extrapolationLabel.textContent = fittedIVIVC ?
+                    'Allow fitted reference extrapolation' : 'Allow fitted source extrapolation';
+                const extrapolationHelp = document.getElementById(prefix + 'allow_extrapolation-help');
+                if (extrapolationHelp) extrapolationHelp.textContent = fittedIVIVC ?
+                    'Enable only when extending the fitted in vivo reference beyond the original IVIVC prediction times is a reasonable planning assumption. This extends the reference model; the IVIVC prediction method is unchanged.' :
+                    'Enable only when extending the fitted source beyond its observed times is a reasonable planning assumption.';
+                if (side === 'in_vivo') root.querySelectorAll('[data-combined-ivivc-reference-model-help]')
+                    .forEach(note => { note.hidden = !selected || !fittedIVIVC; });
                 const constraints = document.getElementById(prefix + 'constraints');
                 if (constraints) constraints.disabled = !varied;
                 const firstMode = document.getElementById(prefix + 'first_time_mode');

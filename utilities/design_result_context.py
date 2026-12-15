@@ -158,7 +158,14 @@ def _comparison(result, task, descriptions):
     for side in sides:
         details = result.source_details[side]
         kind, mode = details['source_kind'], details['mode']
-        source_sentences.append(_reference(kind, side))
+        model_reference = details.get('reference_source', {}).get('reference_model_name')
+        if combined and kind == 'ivivc' and model_reference:
+            source_sentences.append(
+                'The specified reference-building IVIVC predicted in vivo trajectories from '
+                'target in vitro data. A fitted in vivo reference model supplied the assumed '
+                'behavior used for study design and assessment.')
+        else:
+            source_sentences.append(_reference(kind, side))
         retained = retained or result.analyzed_existing.get(side) is not None
         missing_truth = missing_truth or kind == 'none'
         value = _MODES[mode] + '; ' + _SOURCES[kind]
@@ -184,6 +191,9 @@ def _comparison(result, task, descriptions):
                         role.startswith('Generating-reference'))
     if reference:
         choices.append(('Reference-building models', reference))
+    fitted_reference = _models(descriptions, lambda role: 'fitted generating-reference' in role.lower())
+    if fitted_reference:
+        choices.append(('Fitted generating-reference models', fitted_reference))
     recovery = _models(descriptions, lambda role: 'recovery' in role.lower())
     if recovery:
         choices.append(('Generation and recovery models', recovery))

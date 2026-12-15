@@ -165,7 +165,7 @@ class CombinedReferenceSources(unittest.TestCase):
     def test_domain_and_extrapolation_errors_preserve_requested_times_and_ratio_mass(self):
         cases = [
             (source_form(combined_reference_last_time='3'), 'combined_candidate_0_in_vivo_times'),
-            (source_form('ivivc', combined_reference_last_time='20'), 'combined_reference_last_time'),
+            (source_form('ivivc', combined_reference_last_time='20'), 'combined_in_vivo_allow_extrapolation'),
         ]
         for values, field in cases:
             with self.subTest(field=field), self.assertRaises(PlanningInputError) as error:

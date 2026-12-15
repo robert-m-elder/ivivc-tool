@@ -96,15 +96,16 @@
     </div>
     <div data-combined-source-controls="{{ side }}">
         <div class="design-field">
-            <label for="combined_{{ side }}_model">Source model</label>
+            <label id="combined_{{ side }}_model-label" for="combined_{{ side }}_model">Source model</label>
             <select id="combined_{{ side }}_model" name="combined_{{ side }}_model">
                 {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
             </select>
             {{ field_error('combined_' ~ side ~ '_model') }}
+            {% if side == 'in_vivo' %}<p class="design-help" data-combined-ivivc-reference-model-help hidden>The IVIVC predicts in vivo trajectories from the target in vitro data. This model fits those predictions and supplies the generating reference throughout the requested range, which can also smooth or change behavior within the prediction range. The recovery model is selected separately.</p>{% endif %}
         </div>
         <div class="design-field">
-            <label class="design-checkbox-label" for="combined_{{ side }}_allow_extrapolation"><input id="combined_{{ side }}_allow_extrapolation" name="combined_{{ side }}_allow_extrapolation" type="checkbox" value="on"> Allow fitted source extrapolation</label>
-            <p class="design-help">Enable only when extending the fitted source beyond its observed times is a reasonable planning assumption.</p>
+            <label class="design-checkbox-label" for="combined_{{ side }}_allow_extrapolation"><input id="combined_{{ side }}_allow_extrapolation" name="combined_{{ side }}_allow_extrapolation" type="checkbox" value="on" aria-describedby="combined_{{ side }}_allow_extrapolation-help"> <span id="combined_{{ side }}_allow_extrapolation-label">Allow fitted source extrapolation</span></label>
+            <p id="combined_{{ side }}_allow_extrapolation-help" class="design-help">Enable only when extending the fitted source beyond its observed times is a reasonable planning assumption.</p>
             {{ field_error('combined_' ~ side ~ '_allow_extrapolation') }}
         </div>
     </div>
@@ -125,7 +126,7 @@
             {{ number_field('combined_reference_first_time', 'Reference first in vivo time', 0, 0, 'any') }}
             {{ number_field('combined_reference_last_time', 'Reference last in vivo time', 52, 0, 'any') }}
         </div>
-        <p class="design-help">The first time must precede the last, and the range must contain every proposed and retained in vivo time. This range defines the generating reference and recovery evaluation. IVIVC predictions must support the full range; scaled sources must support every positive-weight ratio unless source-model extrapolation is enabled.</p>
+        <p class="design-help">The first time must precede the last, and the range must contain every proposed and retained in vivo time. This range defines the generating reference and recovery evaluation. IVIVC references use fitted in vivo curves; extending beyond the original prediction times requires fitted-reference extrapolation to be enabled. Scaled sources must support every positive-weight ratio unless their fitted-source extrapolation is enabled.</p>
     </div>
     {% endif %}
     <div class="design-field" data-combined-reference-update="{{ side }}" hidden>

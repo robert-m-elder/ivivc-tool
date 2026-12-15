@@ -400,8 +400,13 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             const sourceGroup = element("div", {"data-combined-source-file": side}, container);
             const sourceFile = field(role + "-source-file", "", sourceGroup, "input", "file", prefix + "source_file");
             const sourceControls = element("div", {"data-combined-source-controls": side}, container);
+            const modelLabel = element("label", {id: prefix + "model-label", for: prefix + "model"}, sourceControls);
             const model = field(prefix + "model", "exponential", sourceControls, "select");
-            const extrapolation = field(prefix + "allow_extrapolation", "on", sourceControls, "input", "checkbox");
+            const extrapolationOwner = element("label", {for: prefix + "allow_extrapolation"}, sourceControls);
+            const extrapolation = field(prefix + "allow_extrapolation", "on", extrapolationOwner, "input", "checkbox");
+            const extrapolationLabel = element("span", {id: prefix + "allow_extrapolation-label"}, extrapolationOwner);
+            const extrapolationHelp = element("p", {id: prefix + "allow_extrapolation-help"}, sourceControls);
+            if (side === "in_vivo") element("p", {"data-combined-ivivc-reference-model-help": "", hidden: ""}, sourceControls);
             extrapolation.checked = false;
             const updateGroup = element("div", {"data-combined-reference-update": side}, container);
             const update = field(prefix + "reference_update", "none", updateGroup, "select");
@@ -443,8 +448,8 @@ function fixture({planning = false, calibration = false, combined = false, sweep
                 id: "combined-" + side + "-timing-requirements", task: "combined", side});
             const sampling = {panel: samplingPanel, controls: samplingControls, constraints,
                 firstMode, first, last, step, fixed, excluded, baseline, timeOptions, futurePolicy, timing};
-            controls.sides[side] = {container, mode, existing, source, sourceFile, model, scaleHelp, update,
-                extrapolation, recoveryModel, observation, value, minimum, profile, history, sampling};
+            controls.sides[side] = {container, mode, existing, source, sourceFile, model, modelLabel, scaleHelp, update,
+                extrapolation, extrapolationLabel, extrapolationHelp, recoveryModel, observation, value, minimum, profile, history, sampling};
         }
         const reference = controls.reference = {groups: {}, pair: {}};
         const vivoContainer = controls.sides.in_vivo.container;
@@ -2661,7 +2666,7 @@ test("combined derived sources submit only active generating inputs independentl
     assert.equal(controls.sides.in_vitro.source.disabled, true);
     assert.equal(controls.targetFile.disabled, true);
     assert.equal(reference.groups.scaling.hidden, true);
-    assert.equal(vivo.model.disabled, true);
+    assert.equal(vivo.model.disabled, false);
     assert.equal(vivo.sourceFile.disabled, true);
     assert.equal(vivo.update.disabled, true);
     await page.successfulCalculation();
@@ -2673,7 +2678,8 @@ test("combined derived sources submit only active generating inputs independentl
     assert.equal(submitted.get("combined_reference_ivivc_method"), "tau_ratio");
     assert.equal(submitted.get("combined_reference_first_time"), "0");
     assert.equal(submitted.get("combined_reference_last_time"), "60");
-    for (const name of ["combined_in_vivo_source_file", "combined_in_vivo_model", "combined_in_vivo_allow_extrapolation",
+    assert.equal(submitted.get("combined_in_vivo_model"), "exponential");
+    for (const name of ["combined_in_vivo_source_file", "combined_in_vivo_allow_extrapolation",
         "combined_reference_ivivc_model", "combined_reference_ivivc_interpolation", "combined_in_vivo_reference_update",
         "combined_scaling_source_file", "combined_time_scale_file", "combined_prediction", "ivivc_approach"]) assert(!submitted.has(name), name);
 
@@ -2714,6 +2720,71 @@ test("combined derived sources submit only active generating inputs independentl
     assert(!submitted.has("combined_scaling_source_file"));
     assert(!submitted.has("combined_time_scale_file"));
     assert.equal(reference.last.value, "60");
+});
+
+test("combined IVIVC reference model and extrapolation stay active only for their source and preserve choices", async () => {
+    const page = fixture({planning: true, combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    const candidate = controls.candidates[0];
+    page.task.value = "combined";
+    vivo.source.value = "ivivc";
+    await page.emit(page.task, "change");
+    assert.equal(vivo.model.disabled, false);
+    assert.equal(vivo.extrapolation.disabled, false);
+    assert.equal(vivo.extrapolation.checked, false);
+    assert.equal(vivo.modelLabel.textContent, "In vivo reference model");
+    assert.equal(vivo.extrapolationLabel.textContent, "Allow fitted reference extrapolation");
+    assert.equal(page.root.querySelector('[id="combined_in_vivo_allow_extrapolation"]'), vivo.extrapolation);
+    assert.equal(page.root.querySelector('[data-combined-ivivc-reference-model-help]').hidden, false);
+    vivo.model.value = "stretched_exponential";
+    vivo.recoveryModel.value = "exponential";
+    await page.successfulCalculation();
+    let submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_in_vivo_model"), "stretched_exponential");
+    assert.equal(submitted.get("combined_in_vivo_recovery_model"), "exponential");
+    assert(!submitted.has("combined_in_vivo_allow_extrapolation"));
+
+    vivo.extrapolation.checked = true;
+    await page.emit(vivo.extrapolation, "change");
+    candidate.sides.in_vivo.kind.value = "generated";
+    await page.emit(candidate.sides.in_vivo.kind, "change");
+    const pending = page.emit(controls.generate, "click");
+    submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert.equal(submitted.get("combined_in_vivo_model"), "stretched_exponential");
+    assert.equal(submitted.get("combined_in_vivo_allow_extrapolation"), "on");
+    page.requests.at(-1).resolve({ok: false, json: async () => ({ok: false, errors: [
+        {field_id: "combined_in_vivo_model", message: "The reference model could not be fitted."},
+    ]})});
+    await pending;
+    assert.equal(vivo.model.getAttribute("aria-invalid"), "true");
+    assert.equal(page.document.activeElement, page.summary);
+
+    vivo.source.value = "scaling";
+    await page.emit(vivo.source, "change");
+    assert.equal(vivo.model.disabled, true);
+    assert.equal(vivo.extrapolation.disabled, true);
+    assert.equal(controls.reference.scalingModel.disabled, false);
+    await page.successfulCalculation();
+    submitted = new Map(page.requests.at(-1).options.body.entries());
+    assert(!submitted.has("combined_in_vivo_model"));
+    assert(!submitted.has("combined_in_vivo_allow_extrapolation"));
+    assert.equal(vivo.model.value, "stretched_exponential");
+    assert.equal(vivo.extrapolation.checked, true);
+
+    vivo.source.value = "ivivc";
+    await page.emit(vivo.source, "change");
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    assert.equal(vivo.model.disabled, true);
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(vivo.model.disabled, false);
+    assert.equal(vivo.model.value, "stretched_exponential");
+    assert.equal(vivo.extrapolation.checked, true);
+    vivo.source.value = "file";
+    await page.emit(vivo.source, "change");
+    assert.equal(vivo.modelLabel.textContent, "Source model");
+    assert.equal(vivo.extrapolationLabel.textContent, "Allow fitted source extrapolation");
 });
 
 test("combined generating approaches retain their choices across tasks without changing either IVIVC assessment", async () => {

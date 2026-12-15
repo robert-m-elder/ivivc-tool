@@ -183,7 +183,8 @@ def _existing_rows(existing):
 def _source_previews(result, *, identifier_prefix='calibration-source-',
                      retained_label='Fixed calibration observations',
                      title_suffix='generating reference and calibration observations',
-                     include_prior=False, band_label='Pointwise 95% source-parameter range'):
+                     include_prior=False, band_label='Pointwise 95% source-parameter range',
+                     additional_series=None):
     previews = []
     for side in SIDES:
         details = result.source_details.get(side, {})
@@ -207,6 +208,7 @@ def _source_previews(result, *, identifier_prefix='calibration-source-',
         if fixed is not None:
             series.append({'label': retained_label, 'color': '#a75328',
                            'dash': '', 'join': False, 'values': list(zip(fixed.time, fixed.value))})
+        series.extend((additional_series or {}).get(side, ()))
         observations = (list(zip(course.time, course.value)) if course is not None
                         and details.get('source_kind') == 'file' else None)
         normalization = details.get('normalization') or {}

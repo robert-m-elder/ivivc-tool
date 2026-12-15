@@ -387,10 +387,20 @@ def _source_provenance(summaries, roles, *, label=None):
 
 def _combined_sources(result, *, source_summaries=None):
     """Show the generating sources and any update on their actual response scales."""
+    prediction_series = {}
+    for side in result.settings['active_sides']:
+        inputs = result.source_details[side].get('reference_source', {})
+        prediction = inputs.get('ivivc_prediction_reference')
+        if prediction is not None:
+            prediction_series[side] = [dict(
+                label='Original IVIVC prediction', color='#8b641c', dash='6 4', join=True,
+                meta=dict(role='ivivc_prediction'),
+                values=list(zip(prediction.time_grid, prediction.central_curve)))]
     previews = _source_previews(result, identifier_prefix='combined-source-',
         retained_label='Retained observations',
         title_suffix='generating reference and retained observations',
-        include_prior=True, band_label='Pointwise 95% reference range')
+        include_prior=True, band_label='Pointwise 95% reference range',
+        additional_series=prediction_series)
     by_label = {label: side for side, label in SIDE_LABELS.items()}
     selected = []
     for preview in previews:
@@ -402,7 +412,7 @@ def _combined_sources(result, *, source_summaries=None):
         update = details.get('adaptive_update')
         derived = details['source_kind'] in ('ivivc', 'scaling')
         preview.update(source_rows=[], update_rows=[], ratios=[], source_charts=[],
-                       diagnostics=[], provenance=[],
+                       diagnostics=[], provenance=[], model_reference=None,
                        derived=derived, updated=update is not None,
                        fitted_retained=details['source_kind'] == 'existing')
         preview['source_kind'] = {
@@ -437,6 +447,23 @@ def _combined_sources(result, *, source_summaries=None):
             preview['parameters'] = [dict(name=row['label'] + ': ' + row['parameter'],
                                           value=_number(row['value']), se=_number(row['se']))
                                      for row in inputs.get('fit_rows', ())]
+            if inputs.get('reference_model_name') is not None:
+                model = inputs['reference_model_ensemble']
+                summary = inputs['reference_model_fit_summary']
+                preview['model'] = inputs['reference_model_name']
+                preview['model_label'] = get_model_spec(preview['model']).display_name
+                preview['model_reference'] = dict(
+                    label=preview['model_label'],
+                    fit_range='–'.join(_number(value) for value in inputs['reference_model_fit_range']),
+                    allow_extrapolation=bool(inputs['reference_allow_extrapolation']),
+                    extrapolated=bool(inputs['reference_extrapolation_used']),
+                    requested=summary['requested_draws'], successful=summary['successful_draws'],
+                    failed=summary['failed_draws'], lost_weight=f"{100 * summary['lost_weight']:.3g}%",
+                    failed_fits=summary.get('failed_fits'),
+                    nonfinite_evaluations=summary.get('nonfinite_evaluations'),
+                    fit_messages=list(dict.fromkeys(message for message in model.fit_messages if message))[:4],
+                    parameters=[dict(name=name, value=_number(value))
+                                for name, value in model.central_parameter_mapping.items()])
             for index, curve in enumerate(inputs.get('source_curves', ())):
                 series = [dict(label=curve['label'] + ' observations', color='#a75328',
                                dash='', join=False, values=list(zip(curve['time'], curve['value'])))]

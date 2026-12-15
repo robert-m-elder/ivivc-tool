@@ -75,6 +75,24 @@ def _derived_reference(models, groups, details, *, fit=None):
     rows = []
     if kind == 'ivivc':
         _ivivc_models(models, 'Generating-reference IVIVC', details)
+        model = details.get('reference_model_name')
+        if model is not None:
+            _model(models, 'In vivo fitted generating-reference model', model)
+            rows.extend([
+                ('Generating-reference representation', 'Model fitted to IVIVC prediction trajectories'),
+                ('Reference-model fit time range', _times(details['reference_model_fit_range'])),
+                ('Fitted reference assessment time range', _times(details['reference_requested_range'])),
+                ('Fitted reference extrapolation allowed', _yes(details['reference_allow_extrapolation'])),
+                ('Fitted reference extrapolation used', _yes(details['reference_extrapolation_used'])),
+            ])
+            summary = details['reference_model_fit_summary']
+            rows.extend([
+                ('Usable fitted IVIVC trajectories / requested',
+                 f"{summary['successful_draws']} / {summary['requested_draws']}"),
+                ('Unavailable reference-model trajectories', str(summary['failed_draws'])),
+                ('Original reference weight excluded by model fitting or evaluation',
+                 f"{100 * summary['lost_weight']:.3g}%"),
+            ])
         for key, label in (('selection', 'Generating-reference IVIVC selection'),
                            ('method', 'Generating-reference prediction method')):
             if key in details:
@@ -82,7 +100,9 @@ def _derived_reference(models, groups, details, *, fit=None):
         if details.get('deterministic') is not None:
             rows.append(('Deterministic generating-reference construction', _yes(details['deterministic'])))
         if 'available_time_range' in details:
-            rows.append(('Available generating-reference in vivo time range', _times(details['available_time_range'])))
+            rows.append(('Original IVIVC prediction time range' if model is not None else
+                         'Available generating-reference in vivo time range',
+                         _times(details['available_time_range'])))
     elif kind == 'scaling':
         key = getattr(fit, 'model_name', None)
         if key is None:

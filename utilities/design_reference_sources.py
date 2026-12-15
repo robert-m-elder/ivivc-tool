@@ -16,7 +16,8 @@ from ivivc_core import (
 )
 from study_design_core import (
     EmpiricalTimeScaleDistribution, ReferenceTrajectoryEnsemble,
-    fit_reference_profile, reference_from_ivivc, reference_from_time_scaling,
+    fit_reference_model_ensemble, fit_reference_profile,
+    reference_from_ivivc, reference_from_time_scaling,
 )
 
 from .design_planning import PlanningInputError
@@ -142,8 +143,107 @@ def _curve(label, course, fit=None, *, environment=None):
     return curve
 
 
-def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_grid):
-    """Fit one selected IVIVC and retain its joint prediction trajectories."""
+def _model_ivivc_reference(natural, grid, model_name, allow_extrapolation, settings):
+    """Fit complete existing trajectories, then evaluate the same models throughout.
+
+    The existing ensemble fitter excludes unsuccessful fits. Keep original row
+    identities and weights here, including zero-weight rows, so subsequent study
+    simulations still sample complete joint trajectories without another draw.
+    """
+    try:
+        fitted = fit_reference_model_ensemble(
+            natural, model_name=model_name, fallback_grid_search=True,
+            grid_search_config=dict(num_points=25, num_cores=1,
+                                    random_state=settings['random_seed']))
+        spec = get_model_spec(model_name)
+        with np.errstate(all='ignore'):
+            central = np.asarray(spec.model_function(grid, *fitted.central_parameters), dtype=float)
+        if central.shape != grid.shape or not np.isfinite(central).all():
+            raise ValueError('The central fitted curve is not finite throughout the requested range.')
+    except (ValueError, RuntimeError, TypeError, FloatingPointError, OverflowError) as error:
+        raise PlanningInputError(
+            f'The selected in vivo reference model could not represent the IVIVC predictions: {error}',
+            'reference_model_name') from error
+
+    indices = np.asarray(fitted.metadata['source_draw_indices'], dtype=int)
+    values = np.full((natural.n_draws, len(grid)), np.nan)
+    valid = np.zeros(natural.n_draws, dtype=bool)
+    for row, index in enumerate(indices):
+        if not fitted.valid_draws[row]:
+            continue
+        try:
+            with np.errstate(all='ignore'):
+                curve = np.asarray(spec.model_function(grid, *fitted.parameter_draws[row]), dtype=float)
+            if curve.shape == grid.shape and np.isfinite(curve).all():
+                values[index], valid[index] = curve, True
+        except (ValueError, RuntimeError, TypeError, FloatingPointError, OverflowError):
+            continue
+    weights = natural.draw_weights.copy()
+    lost_weight = float(weights[~valid].sum())
+    weights[~valid] = 0.
+    if not np.any(weights > 0):
+        raise PlanningInputError(
+            'No positive-weight fitted in vivo reference trajectory is finite throughout the '
+            'requested range. Shorten the range or choose another reference model.',
+            'reference_model_name')
+    lower, upper = natural.supported_time_range
+    tolerance = 1e-12 * max(1., abs(lower), abs(upper))
+    extrapolated = bool(grid[0] < lower - tolerance or grid[-1] > upper + tolerance)
+    successful = int(np.count_nonzero(valid))
+    fitted_count = int(np.count_nonzero(fitted.valid_draws))
+    summary = dict(requested_draws=int(len(indices)), successful_draws=successful,
+                   failed_draws=int(len(indices) - successful),
+                   failed_fits=int(len(indices) - fitted_count),
+                   nonfinite_evaluations=fitted_count - successful, lost_weight=lost_weight)
+    reference = ReferenceTrajectoryEnsemble(
+        grid, values, valid, draw_weights=weights, central_curve=central,
+        interpolation=natural.interpolation,
+        metadata={**natural.metadata, 'ivivc_available_time_range': (lower, upper),
+                  'reference_representation': 'fitted_model', 'reference_model_name': model_name,
+                  'reference_model_fit_range': (lower, upper),
+                  'reference_allow_extrapolation': bool(allow_extrapolation),
+                  'reference_extrapolation_used': extrapolated,
+                  'reference_model_source_draw_indices': indices.copy(),
+                  'reference_model_fit_summary': dict(summary)},
+    )
+    details = dict(
+        ivivc_prediction_reference=natural, reference_model_name=model_name,
+        reference_model_fit_range=(lower, upper),
+        reference_requested_range=(float(grid[0]), float(grid[-1])),
+        reference_allow_extrapolation=bool(allow_extrapolation),
+        reference_extrapolation_used=extrapolated,
+        reference_model_ensemble=fitted, reference_model_fit_summary=summary)
+    warnings = []
+    if summary['failed_draws']:
+        warnings.append(
+            f"{summary['failed_draws']} of {summary['requested_draws']} positive-weight IVIVC "
+            f'trajectories could not supply a finite fitted reference over the requested range '
+            f"({summary['failed_fits']} model-fit failures; {summary['nonfinite_evaluations']} "
+            f'nonfinite model evaluations; {100 * lost_weight:.3g}% of original weight excluded). Surviving weights were '
+            'renormalized; no replacement trajectories were sampled.')
+    if extrapolated:
+        warnings.append(
+            f'The fitted in vivo reference model extends beyond the IVIVC prediction support '
+            f'({lower:.6g} to {upper:.6g}). This explicitly enabled extrapolation is conditional '
+            'on the selected reference model; the IVIVC mapping itself was not extended.')
+    return reference, details, warnings
+
+
+def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_grid, *,
+                          reference_model_name=None, allow_reference_extrapolation=False):
+    """Fit one IVIVC, optionally representing its predictions with response models.
+
+    The ordinary planning default retains the original joint trajectories.
+    Combined supplies a response model, fitted on the full original support
+    before evaluating its curves over the requested planning range.
+    """
+    if (reference_model_name is not None
+            and reference_model_name not in {spec.key for spec in iter_model_specs()}):
+        raise PlanningInputError('Choose a registered in vivo reference model.',
+                                 'reference_model_name')
+    if reference_model_name is not None and not isinstance(allow_reference_extrapolation, (bool, np.bool_)):
+        raise PlanningInputError('Explicitly select whether fitted reference extrapolation is allowed.',
+                                 'reference_allow_extrapolation')
     approach = form.get('ivivc_approach', 'approach2')
     catalog = {item['id']: item for item in reference_options()['approaches']}
     if approach not in catalog:
@@ -209,7 +309,13 @@ def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_gr
     grid = np.asarray(time_grid, dtype=float)
     lower, upper = natural.supported_time_range
     tolerance = 1e-12 * max(1., abs(lower), abs(upper))
-    if grid[0] < lower - tolerance or grid[-1] > upper + tolerance:
+    outside = grid[0] < lower - tolerance or grid[-1] > upper + tolerance
+    if outside and reference_model_name is not None and not allow_reference_extrapolation:
+        raise PlanningInputError(
+            f'The IVIVC predictions support in vivo times {lower:.6g} to {upper:.6g}. '
+            'Keep the reference range within this domain or explicitly allow fitted in vivo '
+            'reference extrapolation. No requested time was moved.', 'reference_allow_extrapolation')
+    if outside and reference_model_name is None:
         field = 'first_time' if grid[0] < lower - tolerance else 'last_time'
         if grid[0] < lower - tolerance:
             completed_times = settings.get('completed_times', ())
@@ -221,18 +327,23 @@ def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_gr
             f'The selected IVIVC reference supports in vivo times {lower:.6g} to {upper:.6g}. '
             'Set the planning range inside this domain or revise the prediction data/method. '
             'No baseline or requested time was moved.', field)
-    # Keep the same complete draws and source diagnostics; do not sample again.
-    try:
-        reference = ReferenceTrajectoryEnsemble(
-            grid, natural.evaluate(grid), natural.valid_draws,
-            draw_weights=natural.draw_weights, central_curve=natural.evaluate_central(grid),
-            interpolation=natural.interpolation,
-            metadata={**natural.metadata, 'ivivc_available_time_range': (lower, upper)},
-        )
-    except (ValueError, RuntimeError, FloatingPointError) as error:
-        raise PlanningInputError(
-            f'The selected IVIVC trajectories could not cover the requested planning grid: {error}',
-            'ivivc_method') from error
+    model_details, model_warnings = {}, []
+    if reference_model_name is not None:
+        reference, model_details, model_warnings = _model_ivivc_reference(
+            natural, grid, reference_model_name, allow_reference_extrapolation, settings)
+    else:
+        # Keep the same complete draws and source diagnostics; do not sample again.
+        try:
+            reference = ReferenceTrajectoryEnsemble(
+                grid, natural.evaluate(grid), natural.valid_draws,
+                draw_weights=natural.draw_weights, central_curve=natural.evaluate_central(grid),
+                interpolation=natural.interpolation,
+                metadata={**natural.metadata, 'ivivc_available_time_range': (lower, upper)},
+            )
+        except (ValueError, RuntimeError, FloatingPointError) as error:
+            raise PlanningInputError(
+                f'The selected IVIVC trajectories could not cover the requested planning grid: {error}',
+                'ivivc_method') from error
     warnings = _normalization_warnings(prepared.preprocessing) + _normalization_warnings(target_preprocessing)
     if approach == 'approach1':
         warnings.append('Approach 1 uses the shared time-mapping fit and its fitted uncertainty. Experimental response SD/SEM is not propagated by that approach.')
@@ -242,8 +353,10 @@ def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_gr
         warnings.append('An IVIVC fitted parameter covariance is rank deficient; reference draws may underrepresent uncertainty. Review the calibration data and model in the IVIVC app.')
     if not prepared.in_vivo.time.min() <= grid[0] or grid[-1] > prepared.in_vivo.time.max():
         warnings.append('The planning horizon extends beyond the in vivo calibration time range. Model or mapping extrapolation may contribute to this IVIVC reference.')
-    if reference.n_valid_draws < reference.n_draws:
+    source_reference = natural if reference_model_name is not None else reference
+    if source_reference.n_valid_draws < source_reference.n_draws:
         warnings.append('Some IVIVC draws could not supply complete trajectories and have zero reference weight.')
+    warnings.extend(model_warnings)
     details = {
         'kind': 'ivivc', 'label': 'IVIVC prediction', 'selection': selection, 'method': method,
         'deterministic': approach == 'approach3', 'fit_rows': _fit_parameters(fits),
@@ -262,6 +375,17 @@ def build_ivivc_reference(in_vitro, in_vivo, prediction, form, settings, time_gr
     if approach == 'approach2' and not identity.is_same_model:
         details['model_pair'] = {
             'in_vitro_model': identity.in_vitro_model, 'in_vivo_model': identity.in_vivo_model}
+    details.update(model_details)
+    if model_details:
+        summary = model_details['reference_model_fit_summary']
+        details['rows'].extend([
+            ('In vivo reference model', reference_model_name),
+            ('Reference-model fit time range', f'{lower:.6g}–{upper:.6g}'),
+            ('Reference-model extrapolation allowed', 'Yes' if allow_reference_extrapolation else 'No'),
+            ('Reference-model extrapolation used', 'Yes' if model_details['reference_extrapolation_used'] else 'No'),
+            ('Usable fitted reference trajectories', f"{summary['successful_draws']} / {summary['requested_draws']}"),
+            ('Excluded reference trajectory weight', summary['lost_weight']),
+        ])
     return ReferenceInputs(reference, None, prepared.preprocessing, None,
                            list(dict.fromkeys(warnings)), details, analysis, fits)
 

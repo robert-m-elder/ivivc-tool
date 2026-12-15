@@ -12,12 +12,35 @@
     {{ interactive_chart(chart.figure, chart.plot, chart.title, chart.x_label, chart.y_label, chart.identifier) }}
     {% endfor %}
     {{ source_diagnostics(source.diagnostics, source.provenance if not source.derived else []) }}
+    {% if source.model_reference %}
+    <p class="design-help" data-combined-model-reference>IVIVC prediction trajectories were fitted with {{ source.model_reference.label }} over in vivo times {{ source.model_reference.fit_range }}. These fitted curves supply the generating reference throughout the requested range, including inside the original prediction range. The dashed original IVIVC prediction is shown only over its supported times.</p>
+    <p class="design-help">Fitted-reference extrapolation: {{ 'allowed' if source.model_reference.allow_extrapolation else 'not allowed' }}; {{ 'used outside the original prediction range' if source.model_reference.extrapolated else 'not used' }}. Fitting can smooth or change the original predictions. Existing uncertainty trajectories are reused; no extra parameter draws or future measurement noise are added.</p>
+    {% endif %}
     {% if source.has_reference %}<p class="design-help">Generating source: {{ source.source_kind }}. Reference time range: {{ source.range }}. Usable reference draws: {{ source.draws }}.</p>
     {% else %}<p class="design-help">No generating reference was supplied. Retained observations are shown where available; errors and coverage requiring assumed truth remain unavailable.</p>{% endif %}
     {{ interactive_chart(source.figure, source.plot, source.side ~ ' generating reference and retained observations', source.side ~ ' time', 'Analyzed response', source.identifier) }}
     <details data-combined-source-details="{{ source.identifier }}">
         <summary>{{ source.side }} reference details, parameters, and response scale</summary>
         <p class="design-help">Mode: {{ source.mode }}. Generating source: {{ source.source_kind }}. Source model: {{ source.model_label }} ({{ source.model }}).</p>
+        {% if source.model_reference %}
+        <div class="design-preview-table"><table data-combined-reference-model-fit>
+            <caption>In vivo reference-model trajectory fits</caption>
+            <tbody>
+                <tr><th scope="row">Usable / requested positive-weight trajectories</th><td>{{ source.model_reference.successful }} / {{ source.model_reference.requested }}</td></tr>
+                <tr><th scope="row">Unavailable fitted trajectories</th><td>{{ source.model_reference.failed }}</td></tr>
+                {% if source.model_reference.failed_fits is not none %}<tr><th scope="row">Model fits that failed</th><td>{{ source.model_reference.failed_fits }}</td></tr>{% endif %}
+                {% if source.model_reference.nonfinite_evaluations is not none %}<tr><th scope="row">Fitted trajectories nonfinite in the requested range</th><td>{{ source.model_reference.nonfinite_evaluations }}</td></tr>{% endif %}
+                <tr><th scope="row">Original reference weight excluded</th><td>{{ source.model_reference.lost_weight }}</td></tr>
+            </tbody>
+        </table></div>
+        <p class="design-help">Surviving trajectories retain their relative weights. Each original trajectory is fitted once without drawing new coefficients from a covariance estimate. Failures include unsuccessful fits and fitted curves that are nonfinite within the requested range.</p>
+        {% if source.model_reference.fit_messages %}<ul>{% for message in source.model_reference.fit_messages %}<li>{{ message }}</li>{% endfor %}</ul>{% endif %}
+        <div class="design-preview-table"><table data-combined-reference-model-parameters>
+            <caption>Model fitted to the central IVIVC prediction</caption>
+            <thead><tr><th scope="col">Parameter</th><th scope="col">Central fitted value</th></tr></thead>
+            <tbody>{% for parameter in source.model_reference.parameters %}<tr><th scope="row">{{ parameter.name }}</th><td>{{ parameter.value }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% endif %}
         {% if source.derived %}{{ source_diagnostics([], source.provenance) }}{% endif %}
         {% if source.updated %}
         <p class="design-help">The cumulative retained observations update the original prior once. Complete trajectory shapes stay fixed; their weights change. The shaded range uses the updated weights. Effective trajectory counts describe weight concentration, not independent experiments or evidence of a credible reference.</p>

@@ -20,7 +20,7 @@ from .design_calibration import (
     _prepare_calibration_environment, _seed,
 )
 from .design_planning import (
-    PlanningInputError, _number, _prepare_completed, _update_reference,
+    PlanningInputError, _checked, _number, _prepare_completed, _update_reference,
 )
 from .design_reference_sources import build_ivivc_reference, build_scaling_reference
 
@@ -40,6 +40,8 @@ def _combined_reference_field(field, side, form):
         'normalization': 'combined_normalization',
         'first_time': 'combined_reference_first_time',
         'last_time': 'combined_reference_last_time',
+        'reference_model_name': 'combined_in_vivo_model',
+        'reference_allow_extrapolation': 'combined_in_vivo_allow_extrapolation',
     }
     if field in roles:
         return roles[field]
@@ -117,8 +119,14 @@ def _derived_environment(form, canonical, settings, candidates, *, existing=None
             raise PlanningInputError(
                 'Target prediction measurements with SD/SEM must be independent of calibration measurements.',
                 'combined-reference-target-file')
+        reference_model_name = form.get('combined_in_vivo_model', 'exponential')
+        if reference_model_name is None:
+            raise PlanningInputError('Choose a registered in vivo reference model.',
+                                     'combined_in_vivo_model')
         inputs = build_ivivc_reference(reference_in_vitro, reference_in_vivo,
-                                      reference_prediction, controls, source_settings, grid)
+            reference_prediction, controls, source_settings, grid,
+            reference_model_name=reference_model_name,
+            allow_reference_extrapolation=_checked(form, 'combined_in_vivo_allow_extrapolation'))
     else:
         _course(scaling_source, 'combined-scaling-source-file')
         if not isinstance(distribution, EmpiricalTimeScaleDistribution):
