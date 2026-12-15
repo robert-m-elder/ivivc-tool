@@ -14,6 +14,7 @@
     {{ source_diagnostics(source.diagnostics, source.provenance if not source.derived else []) }}
     {% if source.model_reference %}
     <p class="design-help" data-combined-model-reference>IVIVC prediction trajectories were fitted with {{ source.model_reference.label }} over in vivo times {{ source.model_reference.fit_range }}. These fitted curves supply the generating reference throughout the requested range, including inside the original prediction range. The dashed original IVIVC prediction is shown only over its supported times.</p>
+    <p class="design-help">Predicted in vivo points show the central IVIVC prediction at the original target-data points, before interpolation. They are predicted values rather than retained in vivo measurements.</p>
     <p class="design-help">Fitted-reference extrapolation: {{ 'allowed' if source.model_reference.allow_extrapolation else 'not allowed' }}; {{ 'used outside the original prediction range' if source.model_reference.extrapolated else 'not used' }}. Fitting can smooth or change the original predictions. Existing uncertainty trajectories are reused; no extra parameter draws or future measurement noise are added.</p>
     {% endif %}
     {% if source.has_reference %}<p class="design-help">Generating source: {{ source.source_kind }}. Reference time range: {{ source.range }}. Usable reference draws: {{ source.draws }}.</p>

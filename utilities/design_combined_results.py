@@ -396,6 +396,13 @@ def _combined_sources(result, *, source_summaries=None):
                 label='Original IVIVC prediction', color='#8b641c', dash='6 4', join=True,
                 meta=dict(role='ivivc_prediction'),
                 values=list(zip(prediction.time_grid, prediction.central_curve)))]
+            points = prediction.metadata.get('ivivc_prediction_points')
+            if points is not None:
+                prediction_series[side].append(dict(
+                    label='Predicted in vivo points',
+                    color='#7550a2', dash='', join=False,
+                    meta=dict(role='ivivc_prediction_points'),
+                    values=list(zip(points['time'], points['value']))))
     previews = _source_previews(result, identifier_prefix='combined-source-',
         retained_label='Retained observations',
         title_suffix='generating reference and retained observations',

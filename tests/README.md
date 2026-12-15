@@ -97,6 +97,16 @@ colors, reserved plot heights through resize/replacement, and unavailable-value
 handling. They do not establish visual alignment or live-browser behavior; the
 manual recovery sizing and legend checks are in `docs/design_frontend.md`.
 
+For the predicted in vivo points shown with IVIVC-derived references:
+
+```bash
+python -m pytest -q tests/test_design_ivivc_prediction_points.py tests/test_design_combined_model_reference_presentation.py
+```
+
+These checks retain the actual nominal prediction coordinates through reference
+fitting and updating, and keep markers separate from interpolation knots,
+extrapolated curves, and retained measurements.
+
 For a change to the shared routes or controls, include the planning and
 calibration route tests:
 

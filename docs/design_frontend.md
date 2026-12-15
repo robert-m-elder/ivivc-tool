@@ -793,7 +793,14 @@ retained-observation updating reweights these fitted reference curves afterward.
 
 The reference plot compares the original IVIVC prediction with the fitted
 generating reference. The original line stays on its original supported times;
-only the fitted reference can extend beyond them. The settings record the model,
+only the fitted reference can extend beyond them. A separate marker series,
+**Predicted in vivo points**, retains the finite nominal
+prediction coordinates before common-grid interpolation. The points use the
+central prediction, with no randomly selected realization or extra measurement
+noise. They remain separate from retained observations and keep their original
+coordinates when the fitted reference is extrapolated or reweighted. Hover and
+legend controls apply to this series, which also appears in the static fallback.
+The settings record the model,
 fit range, extrapolation permission and actual use, and trajectory availability.
 Downstream evaluations keep the existing interpolation between reference-grid
 points; this change introduces no new simulation or prediction engine.

@@ -156,6 +156,13 @@ Fitting can smooth or change the reference inside the original prediction range
 as well as outside it. Compare the original prediction and fitted reference in
 **References and source data**.
 
+The reference plot also shows **Predicted in vivo points** at
+the original predicted coordinates, before interpolation. These points describe
+the central prediction from the target in vitro data; they are not retained
+in vivo measurements. Hover to inspect their values, or use the legend to hide
+or restore them. They also appear in the static plot when interaction is
+unavailable. Extending the fitted reference does not add prediction points.
+
 **Allow fitted reference extrapolation** starts unchecked. Leave it unchecked
 to keep the requested range within the original IVIVC prediction times. Enable
 it to evaluate the fitted in vivo model over a longer requested range, including

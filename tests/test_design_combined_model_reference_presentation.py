@@ -78,6 +78,67 @@ class CombinedModelReferencePresentation(unittest.TestCase):
                          ', '.join(f'{value:.8g}' for value in result.source_details['in_vivo'][
                              'reference_source']['reference_model_fit_range']))
 
+    def test_predicted_points_keep_the_original_coordinates_without_extrapolated_markers(self):
+        for result in (self.within, self.extended):
+            with self.subTest(extended=result is self.extended):
+                preview, = _combined_sources(result)
+                natural = result.source_details['in_vivo']['reference_source']['ivivc_prediction_reference']
+                points = natural.metadata['ivivc_prediction_points']
+                trace, = [trace for trace in preview['figure']['data']
+                          if trace.get('meta', {}).get('role') == 'ivivc_prediction_points']
+                np.testing.assert_array_equal(trace['x'], points['time'])
+                np.testing.assert_array_equal(trace['y'], points['value'])
+                np.testing.assert_array_equal(trace['x'], self.inputs['reference_prediction'].time)
+                self.assertEqual(len(trace['x']), len(self.inputs['reference_prediction'].time))
+                self.assertEqual(trace['mode'], 'markers')
+                original, = [line for line in preview['figure']['data']
+                             if line.get('meta', {}).get('role') == 'ivivc_prediction']
+                self.assertNotEqual(trace['legendgroup'], original['legendgroup'])
+                self.assertIn('%{x', trace['hovertemplate'])
+                self.assertIn('%{y', trace['hovertemplate'])
+                self.assertNotIn('error_y', trace)
+                static, = [line for line in preview['plot']['series']
+                           if line.get('meta', {}).get('role') == 'ivivc_prediction_points']
+                self.assertFalse(static['join'])
+                self.assertEqual(len(static['circles']), len(points['time']))
+                if result is self.extended:
+                    self.assertLess(max(trace['x']), result.references['in_vivo'].time_grid[-1])
+                json.dumps(preview['figure'], allow_nan=False)
+
+    def test_prediction_markers_preserve_repeats_and_skip_nonfinite_pairs_without_refitting(self):
+        result = deepcopy(self.extended)
+        source = result.source_details['in_vivo']['reference_source']
+        points = dict(time=np.array([0., 0., 2.375, np.nan, 6.1, 99.]),
+                      value=np.array([.9, .8, .4, .3, np.inf, 0.]))
+        source['ivivc_prediction_reference'].metadata['ivivc_prediction_points'] = points
+        before = {key: value.copy() for key, value in points.items()}
+        with patch('study_design_core.information.fit_model_once',
+                   side_effect=AssertionError('Presentation must not fit.')), \
+             patch('study_design_core.ivivc_reference.generate_trajectory_ensembles',
+                   side_effect=AssertionError('Presentation must not draw trajectories.')):
+            preview, = _combined_sources(result)
+        trace, = [trace for trace in preview['figure']['data']
+                  if trace.get('meta', {}).get('role') == 'ivivc_prediction_points']
+        self.assertEqual(trace['x'], [0., 0., 2.375, None, None, 99.])
+        self.assertEqual(trace['y'], [.9, .8, .4, None, None, 0.])
+        static, = [line for line in preview['plot']['series']
+                   if line.get('meta', {}).get('role') == 'ivivc_prediction_points']
+        self.assertEqual(len(static['circles']), 4)
+        for name, value in points.items():
+            np.testing.assert_array_equal(value, before[name])
+        json.dumps(preview['figure'], allow_nan=False)
+
+    def test_missing_original_points_do_not_turn_reference_grid_knots_into_markers(self):
+        result = deepcopy(self.within)
+        prediction = result.source_details['in_vivo']['reference_source']['ivivc_prediction_reference']
+        del prediction.metadata['ivivc_prediction_points']
+        preview, = _combined_sources(result)
+        self.assertFalse(any(trace.get('meta', {}).get('role') == 'ivivc_prediction_points'
+                             for trace in preview['figure']['data']))
+        original, = [trace for trace in preview['figure']['data']
+                     if trace.get('meta', {}).get('role') == 'ivivc_prediction']
+        np.testing.assert_array_equal(original['x'], prediction.time_grid)
+
     def test_report_reads_fit_counts_weights_and_central_parameters_without_refitting(self):
         result = deepcopy(self.extended)
         source = result.source_details['in_vivo']['reference_source']
@@ -115,6 +176,15 @@ class CombinedModelReferencePresentation(unittest.TestCase):
         self.assertIn('Updated generating reference', names)
         self.assertIn('Original prior reference', names)
         self.assertIn('Original IVIVC prediction', names)
+        points = result.source_details['in_vivo']['reference_source']['ivivc_prediction_reference'].metadata[
+            'ivivc_prediction_points']
+        predicted, = [trace for trace in preview['figure']['data']
+                      if trace.get('meta', {}).get('role') == 'ivivc_prediction_points']
+        retained, = [trace for trace in preview['figure']['data'] if trace['name'] == 'Retained observations']
+        np.testing.assert_array_equal(predicted['x'], points['time'])
+        np.testing.assert_array_equal(predicted['y'], points['value'])
+        np.testing.assert_array_equal(retained['x'], result.analyzed_existing['in_vivo'].time)
+        self.assertNotEqual(predicted['marker']['color'], retained['marker']['color'])
         self.assertTrue(preview['updated'])
         np.testing.assert_array_equal(before, result.references['in_vivo'].draw_weights)
 
@@ -137,6 +207,10 @@ class CombinedModelReferencePresentation(unittest.TestCase):
                              for parent in node['ancestors'])
                       and 'Original IVIVC prediction' in node['text']]
         self.assertTrue(any(node['tag'] == 'svg' and fallback in node['ancestors'] for node in tree.nodes))
+        source, = context['source_previews']
+        predicted, = [trace for trace in source['figure']['data']
+                      if trace.get('meta', {}).get('role') == 'ivivc_prediction_points']
+        self.assertIn(predicted['name'], fallback['text'])
 
 
 if __name__ == '__main__':

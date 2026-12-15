@@ -63,6 +63,8 @@ def reference_from_ivivc(
     Mixed calibration pairs retain both component identities in
     ``ivivc_calibration_model_pair`` metadata. Identical pairs retain the
     existing common ``ivivc_calibration_model`` name and metadata shape.
+    ``ivivc_prediction_points`` retains the original nominal in vivo time/value
+    pairs before common-grid interpolation, separately from sampled curves.
     """
     if not isinstance(analysis, IVIVCAnalysis):
         raise TypeError('analysis must be an IVIVCAnalysis.')
@@ -158,6 +160,11 @@ def reference_from_ivivc(
         'ivivc_prediction_key': key,
         'ivivc_prediction_status': deepcopy(central.status),
         'ivivc_prediction_supported_points': central_supported.copy(),
+        # Keep nominal prediction points separate from the interpolated grid.
+        'ivivc_prediction_points': {
+            'time': central.in_vivo_time.copy(),
+            'value': central.in_vivo_value.copy(),
+        },
         'ivivc_prediction_auxiliary': deepcopy(central.auxiliary),
         'ivivc_preprocessing': {
             'applied_scalings': tuple(preprocessing.applied_scalings),
