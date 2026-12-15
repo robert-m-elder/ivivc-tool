@@ -376,6 +376,12 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             const recovery = controls.recovery[side] = field("combined_recover_" + side, "on", group, "input", "checkbox");
             recovery.checked = side === "in_vivo";
         }
+        const endpoints = controls.endpoints = {panel: element("details", {"data-combined-recovery-endpoints": ""}, group)};
+        endpoints.present = field("combined_recovery_endpoints_present", "1", endpoints.panel, "input", "hidden");
+        endpoints.t50 = field("combined_recovery_t50", "on", endpoints.panel, "input", "checkbox");
+        endpoints.t90 = field("combined_recovery_t90", "on", endpoints.panel, "input", "checkbox");
+        endpoints.t50.checked = endpoints.t90.checked = true;
+        endpoints.custom = field("combined_recovery_tx_custom", "", endpoints.panel);
         controls.ivivc = field("combined_ivivc", "on", group, "input", "checkbox");
         controls.ivivc.checked = false;
         controls.normalization = field("combined_normalization", "none", group, "select");
@@ -417,7 +423,8 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             const historyGroup = element("div", {"data-combined-historical": side}, group);
             const history = field(prefix + "historical_error", "supplied", historyGroup, "select");
             const samplingPanel = element("fieldset", {"data-combined-sampling-side": side}, group);
-            const constraints = field(prefix + "constraints", "on", samplingPanel, "input", "checkbox");
+            const manualConstraints = element("div", {"data-combined-manual-constraints": side}, samplingPanel);
+            const constraints = field(prefix + "constraints", "on", manualConstraints, "input", "checkbox");
             constraints.checked = false;
             const samplingControls = element("div", {"data-combined-sampling-controls": side}, samplingPanel);
             const retainedSampling = element("div", {"data-combined-retained-sampling": side}, samplingControls);
@@ -427,13 +434,15 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             const first = field(prefix + "first_time", "0", specified);
             const last = field(prefix + "last_time", "52", samplingControls);
             const step = field(prefix + "time_step", "2", samplingControls);
-            const fixed = field(prefix + "fixed_times", "", samplingControls);
-            const excluded = field(prefix + "excluded_times", "", samplingControls);
-            const baseline = field(prefix + "baseline_time", "0", samplingControls);
+            const timeOptions = element("details", {"data-combined-time-options": side}, samplingPanel);
+            const timeInclusion = element("div", {"data-combined-time-inclusion": side}, timeOptions);
+            const fixed = field(prefix + "fixed_times", "", timeInclusion);
+            const excluded = field(prefix + "excluded_times", "", timeInclusion);
+            const baseline = field(prefix + "baseline_time", "0", timeOptions);
             const timing = timingEditor(samplingControls, {prefix: prefix + "timing_",
                 id: "combined-" + side + "-timing-requirements", task: "combined", side});
             const sampling = {panel: samplingPanel, controls: samplingControls, constraints,
-                firstMode, first, last, step, fixed, excluded, baseline, futurePolicy, timing};
+                firstMode, first, last, step, fixed, excluded, baseline, timeOptions, futurePolicy, timing};
             controls.sides[side] = {container, mode, existing, source, sourceFile, model, scaleHelp, update,
                 extrapolation, recoveryModel, observation, value, minimum, profile, history, sampling};
         }
@@ -2392,6 +2401,59 @@ test("combined task submits only selected assessments and retains files and valu
     assert.equal(controls.sides.in_vitro.mode.disabled, false);
     assert.equal(vivo.mode.disabled, true);
     assert.equal(page.requests.length, 1);
+});
+
+test("combined endpoint choices and each recovery baseline survive task and assessment switches", async () => {
+    const page = fixture({planning: true, combined: true});
+    const controls = page.combined, endpoints = controls.endpoints;
+    const vivo = controls.sides.in_vivo.sampling, vitro = controls.sides.in_vitro.sampling;
+    assert.equal(endpoints.panel.hidden, true);
+    assert.equal(endpoints.custom.disabled, true);
+    page.task.value = "combined";
+    await page.emit(page.task, "change");
+    assert.equal(endpoints.panel.hidden, false);
+    assert.equal(vivo.baseline.disabled, false);
+    assert.equal(vivo.last.disabled, true);
+    assert.equal(vivo.fixed.disabled, true);
+    assert.equal(vitro.baseline.disabled, true);
+    vivo.baseline.value = "2";
+    endpoints.custom.value = "25, 75";
+    endpoints.t50.checked = false;
+    controls.recovery.in_vitro.checked = true;
+    controls.sides.in_vitro.mode.value = "fixed";
+    await page.emit(controls.sides.in_vitro.mode, "change");
+    assert.equal(vitro.panel.hidden, false);
+    assert.equal(vitro.timeOptions.hidden, false);
+    assert.equal(vitro.baseline.disabled, false);
+    assert.equal(vitro.constraints.disabled, true);
+    assert.equal(vitro.fixed.disabled, true);
+    vitro.baseline.value = "1";
+    let values = page.submitted();
+    assert.equal(values.get("combined_recovery_endpoints_present"), "1");
+    assert.equal(values.get("combined_recovery_tx_custom"), "25, 75");
+    assert(!values.has("combined_recovery_t50"));
+    assert.equal(values.get("combined_recovery_t90"), "on");
+    assert.equal(values.get("combined_in_vivo_baseline_time"), "2");
+    assert.equal(values.get("combined_in_vitro_baseline_time"), "1");
+    assert(!values.has("combined_in_vitro_fixed_times"));
+    controls.recovery.in_vitro.checked = controls.recovery.in_vivo.checked = false;
+    controls.ivivc.checked = true;
+    await page.emit(controls.ivivc, "change");
+    assert.equal(endpoints.panel.hidden, true);
+    assert.equal(endpoints.custom.disabled, true);
+    assert.equal(vitro.panel.hidden, true);
+    assert.equal(vivo.baseline.disabled, true);
+    assert(!page.submitted().has("combined_recovery_endpoints_present"));
+    page.task.value = "study";
+    await page.emit(page.task, "change");
+    page.task.value = "combined";
+    controls.recovery.in_vivo.checked = true;
+    await page.emit(page.task, "change");
+    values = page.submitted();
+    assert.equal(values.get("combined_recovery_tx_custom"), "25, 75");
+    assert.equal(values.get("combined_in_vivo_baseline_time"), "2");
+    assert.equal(endpoints.t50.checked, false);
+    assert.equal(page.requests.length, 0);
 });
 
 test("combined data modes and future-error choices submit only applicable data roles", async () => {

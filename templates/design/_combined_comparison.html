@@ -42,11 +42,12 @@
             <tbody>{% for candidate in comparison_overview.candidates %}
                 {% set value = candidate.metrics[screening.metric.key] if screening.metric is not none else none %}
                 {% set available = candidate.simulated and value is not none and value.value is not none and value.count > 0 %}
+                {% set beyond = candidate.simulated and value is not none and value.get('status') == 'beyond_horizon' and value.count > 0 %}
                 {% set complete = available and value.total > 0 and value.count == value.total %}
-                {% set state = 'not_simulated' if not candidate.simulated else ('complete' if complete else ('partial' if available else 'unavailable')) %}
-                {% set value_text = value.display if available else '—' %}
+                {% set state = 'not_simulated' if not candidate.simulated else ('beyond_horizon' if beyond else ('complete' if complete else ('partial' if available else 'unavailable'))) %}
+                {% set value_text = 'Beyond horizon' if beyond else (value.display if available else '—') %}
                 {% set count_text = (value.count ~ ' / ' ~ value.total ~ ' ' ~ screening.metric.denominator) if value is not none else '' %}
-                {% set description = candidate.name ~ ': ' ~ (screening.metric.label ~ ' (' ~ screening.metric.quantity_label ~ '); ' if screening.metric is not none else '') ~ value_text ~ ('; ' ~ count_text if count_text else '') ~ ('; Not simulated' if not candidate.simulated else ('; Unavailable' if not available else '')) %}
+                {% set description = candidate.name ~ ': ' ~ (screening.metric.label ~ ' (' ~ screening.metric.quantity_label ~ '); ' if screening.metric is not none else '') ~ value_text ~ ('; ' ~ count_text if count_text else '') ~ ('; Not simulated' if not candidate.simulated else ('; Unavailable' if not available and not beyond else '')) %}
                 <tr data-combined-screening-row="{{ candidate.id }}" data-combined-availability-state="{{ state }}">
                     <td><label class="design-schedule-checkbox" for="combined-inspect-{{ candidate.id }}">
                         <input id="combined-inspect-{{ candidate.id }}" type="checkbox" data-combined-inspection-select="{{ candidate.id }}" aria-label="Inspect {{ candidate.name }}" aria-describedby="combined-inspection-help" disabled>
@@ -61,7 +62,7 @@
                     <td class="design-combined-screening-effort">{% if effort is not none %}{% if effort.measurements == 0 %}Retained observations only<br>0 new measurements{% else %}{{ effort.additional }} additional{% if effort.get('replicates') is not none %} · {{ effort.replicates }} reps/time{% endif %}<br>{{ effort.measurements }} new measurements{% if effort.repeated %}<br>{{ effort.repeated }} repeated existing {% if effort.repeated == 1 %}time{% else %}times{% endif %}{% endif %}{% endif %}{% else %}—{% endif %}</td>
                     {% endfor %}
                     <td data-combined-screening-value title="{{ description }}" aria-label="{{ description }}">{{ value_text }}</td>
-                    <td data-combined-screening-availability title="{{ description }}" aria-label="{{ description }}"{% if screening.all_complete %} hidden{% endif %}>{% if not candidate.simulated %}Not simulated{% elif complete %}{% elif available %}{{ count_text }}{% else %}Unavailable{% if value is not none and value.total > 0 %} · {{ count_text }}{% endif %}{% endif %}</td>
+                    <td data-combined-screening-availability title="{{ description }}" aria-label="{{ description }}"{% if screening.all_complete %} hidden{% endif %}>{% if not candidate.simulated %}Not simulated{% elif complete %}{% elif available or beyond %}{{ count_text }}{% else %}Unavailable{% if value is not none and value.total > 0 %} · {{ count_text }}{% endif %}{% endif %}</td>
                 </tr>
             {% endfor %}</tbody>
         </table>

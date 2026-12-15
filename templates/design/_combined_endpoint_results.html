@@ -1,0 +1,37 @@
+<details class="design-recovery-values">
+    <summary>{{ endpoint_section.label }} endpoint recovery</summary>
+    <p class="design-help">Tx is the first time a curve reaches an x% decrease from its own positive response at milestone baseline {{ endpoint_section.baseline_time }}. The search ends at {{ endpoint_section.horizon }}. Times and timing errors use {{ endpoint_section.label|lower }} time units. These reporting choices do not change schedules or model fits.</p>
+    {% if not endpoint_section.baseline_available %}<p class="design-notice">Endpoint times are unavailable because the milestone baseline is outside the assessment domain ({{ endpoint_section.support_start }} to {{ endpoint_section.horizon }}). Choose a baseline within the supported reference range, or within the retained observation range when no reference is available.</p>{% endif %}
+    {% if endpoint_section.reference_rows %}
+    <div class="design-preview-table"><table>
+        <caption>{{ endpoint_section.label }} generating-reference endpoint times</caption>
+        <thead><tr><th scope="col">Endpoint</th><th scope="col">Reference median time</th><th scope="col">Central 95% reference range</th><th scope="col">Reference weight reaching endpoint</th><th scope="col">Invalid reference weight</th></tr></thead>
+        <tbody>{% for row in endpoint_section.reference_rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.median }}</td><td>{{ row.range_95 }}</td><td>{{ row.reached }}</td><td>{{ row.invalid }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="design-help">Reference summaries use retained trajectory weights. A reference range needs multiple trajectories. Any positive invalid reference weight makes its quantiles and reached-weight summary unavailable.</p>
+    {% else %}
+    <p class="design-help">No generating reference is available. Recovered endpoint times can still be reported; true endpoint times and timing errors are unavailable.</p>
+    {% endif %}
+    {% for candidate in endpoint_section.candidates %}
+    <div data-combined-inspection-candidate="{{ candidate.id }}">
+        <h4><span class="design-schedule-swatch" data-combined-inspection-swatch="{{ candidate.id }}" aria-hidden="true" hidden></span>{{ candidate.name }}</h4>
+        <div class="design-preview-table"><table>
+            <caption>{{ endpoint_section.label }} endpoints for {{ candidate.name }}</caption>
+            <thead><tr><th scope="col">Endpoint</th><th scope="col">Recovered time: median and central 95% range</th><th scope="col">Recovered endpoint reached / studies</th><th scope="col">Absolute time error: median / 90th percentile</th><th scope="col">Finite true–recovered pairs / studies</th></tr></thead>
+            <tbody>{% for row in candidate.rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.median }}<br><span class="design-help">{{ row.range_95 }}</span></td><td>{{ row.recovered.n_reached }} / {{ row.n_simulations }}</td><td>{{ row.median_absolute_error }} / {{ row.p90_absolute_error }}</td><td>{{ row.paired.n_finite }} / {{ row.n_simulations }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <details>
+            <summary>Endpoint availability and crossing outcomes</summary>
+            <ul>{% for row in candidate.rows %}<li><strong>{{ row.name }}:</strong>
+                {% if row.truth_available %}True curves: {{ row.truth.n_reached }} reached, {{ row.truth.n_beyond }} beyond horizon, {{ row.truth.n_invalid }} invalid.
+                {% else %}Assumed truth is unavailable.{% endif %}
+                Recovered curves: {{ row.recovered.n_reached }} reached, {{ row.recovered.n_beyond }} beyond horizon, {{ row.recovered.n_invalid }} invalid despite a successful fit, {{ row.recovered.n_failed }} failed fits.
+                {% if row.truth_available %}Among valid endpoint pairs: {{ row.paired.true_only }} true only reached, {{ row.paired.recovered_only }} recovered only reached, {{ row.paired.neither }} neither reached. Median signed time error (recovered minus true): {{ row.median_signed_error }}.{% endif %}
+            </li>{% endfor %}</ul>
+        </details>
+    </div>
+    {% endfor %}
+    {% if not endpoint_section.candidates %}<p>No candidate was simulated.</p>{% endif %}
+    <p class="design-help">Recovered times summarize endpoints calculated separately for each simulated curve, rather than the endpoint of a median curve. Simulated studies have equal weights. Failed fits and invalid curves are excluded from time quantiles; valid curves that do not reach the threshold retain their mass beyond the horizon. The central 95% range is the empirical 2.5th–97.5th percentile range across studies, requiring at least two valid outcomes. Counts retain all simulated studies as their denominator.</p>
+    <p class="design-help">Timing errors use only finite true–recovered pairs from the same study. Two unreached endpoints do not imply zero error. Crossings are linearly interpolated on the assessment grid with exact baseline and horizon evaluations; no curve is extended beyond its assessment horizon. A dash means unavailable. Read timing errors together with the pair counts and crossing outcomes.</p>
+</details>

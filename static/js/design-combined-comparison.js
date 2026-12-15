@@ -27,14 +27,15 @@
     function metricResult(candidate, metric) {
         const value = candidate.metrics[metric.key];
         const available = candidate.simulated && finite(value?.value) && value.count > 0;
+        const beyond = candidate.simulated && value?.status === 'beyond_horizon' && value.count > 0;
         const complete = available && value.total > 0 && value.count === value.total;
         const state = !candidate.simulated ? 'not_simulated' :
-            !available ? 'unavailable' : complete ? 'complete' : 'partial';
-        const result = available ? (value.display ?? number(value.value)) : '—';
+            beyond ? 'beyond_horizon' : !available ? 'unavailable' : complete ? 'complete' : 'partial';
+        const result = beyond ? 'Beyond horizon' : available ? (value.display ?? number(value.value)) : '—';
         const counts = candidate.simulated ?
             (value?.count ?? '—') + ' / ' + (value?.total ?? '—') + ' ' + metric.denominator : 'Not simulated';
         const note = state === 'not_simulated' ? 'Not simulated' :
-            state === 'unavailable' ? 'Unavailable' + (value?.total > 0 ? ' · ' + counts : '') :
+            beyond ? counts : state === 'unavailable' ? 'Unavailable' + (value?.total > 0 ? ' · ' + counts : '') :
                 complete ? '' : counts;
         const details = [candidate.name, candidate.status,
             ...(candidate.problems || []).map(problem => problem.side + ': ' + (problem.message || problem.status))];

@@ -126,6 +126,8 @@ class CombinedIntegratedComparison(unittest.TestCase):
         self.assertEqual({metric['key'] for metric in overview['metrics']}, {
             'recovery.in_vivo.integrated_rmse', 'recovery.in_vivo.normalized_integrated_rmse',
             'recovery.in_vivo.maximum_absolute_error', 'recovery.in_vivo.mean_curve_interval_width',
+            'recovery.in_vivo.endpoint-0.time', 'recovery.in_vivo.endpoint-0.absolute_time_error',
+            'recovery.in_vivo.endpoint-1.time', 'recovery.in_vivo.endpoint-1.absolute_time_error',
             'ivivc.relationship.rmse', 'ivivc.relationship.mean_interval_width',
             'ivivc.prediction.rmse', 'ivivc.prediction.mean_interval_width',
         })

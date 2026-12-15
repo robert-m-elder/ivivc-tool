@@ -343,6 +343,40 @@ tables retain the sampling times and counts for the selected designs.
 | Variation across simulated studies | Variation arising from the reference draws and simulated measurements under the supplied assumptions. |
 | Error or coverage without assumed truth | Unavailable; a narrow interval alone cannot establish accuracy. |
 
+**Recovery endpoints** adds one shared T50/T90/custom-Tx selection for the
+environments selected for independent curve recovery. Tx is the first x%
+decrease from each individual curve's own positive response at that
+environment's milestone baseline. Use percentages strictly between 0 and 100;
+up to 20 distinct endpoints can be selected. Clearing all choices omits endpoint
+reporting. These choices do not change schedules, fits, reference draws, or
+simulated measurements.
+
+The comparison outcome selector includes median recovered endpoint times and
+median absolute timing errors, separately for each environment and its time
+units. Open **In vitro endpoint recovery** or **In vivo endpoint recovery**
+beneath the corresponding plot for the weighted reference summary, selected
+designs' recovered medians and across-study central 95% ranges, 90th-percentile
+absolute errors, signed errors, and crossing/availability counts. These tables
+remain usable without interactive plotting and follow the shared design
+selection. Complete settings record the selected endpoints, baseline, and
+assessment horizon.
+
+Each simulated study's recovered endpoint is compared with that same study's
+generating trajectory. Timing errors use only pairs of finite crossing times;
+two unreached endpoints do not imply zero error. With no generating reference,
+recovered endpoint times can be available while timing errors remain
+unavailable. Valid rising curves that never attain a percentage decrease stay
+beyond the horizon. Noncrossings retain their probability mass in time
+quantiles; failed fits and invalid curves are excluded and counted separately.
+A range needs at least two valid outcomes. Reference summaries retain the
+original trajectory weights; simulated-study summaries use equal study weights.
+Crossings use linear interpolation on the retained assessment grid with exact
+baseline and horizon evaluations where needed. Endpoints are never capped to
+the horizon or extrapolated beyond the assessment domain. The milestone baseline
+must lie within the supported reference range, or within the retained observation
+range when no reference is available; an out-of-range baseline leaves endpoint
+times unavailable and is explained beside the endpoint tables.
+
 Metric summaries use available calculations. Review any incomplete availability
 and the full counts in **All outcomes**: a smaller error based on a few successful calculations may not be
 preferable to a slightly larger error with reliable availability. Recovery

@@ -1,10 +1,12 @@
-"""Join Combined sampling effort and separate outcomes without recalculation."""
+"""Join Combined sampling effort and separate outcomes without refitting."""
 
 from __future__ import annotations
 
 import math
 
 from .design_calibration_results import SIDE_LABELS, _quantity_labels
+from .design_combined_endpoints import build_combined_endpoint_inspection
+from .design_endpoints import endpoint_definitions
 from .design_planning_results import _number
 
 
@@ -67,6 +69,27 @@ def _definitions(settings, summaries):
                                 quantity_label=quantity_label,
                                 denominator='studies'))
         groups.append(dict(key=group, label=group_label, metric_keys=keys))
+        endpoint_keys = []
+        endpoint_group = group + '.endpoints'
+        for index, definition in enumerate(endpoint_definitions(settings)):
+            label = definition['label']
+            for name, metric_label, denominator in (
+                ('time', 'Median ' + label + ' time', 'studies with valid endpoint outcomes'),
+                ('absolute_time_error', 'Median ' + label + ' absolute time error',
+                 'finite true–recovered pairs'),
+            ):
+                key = group + f'.endpoint-{index}.' + name
+                endpoint_keys.append(key)
+                metrics.append(dict(key=key, label=SIDE_LABELS[side] + ' — ' + metric_label,
+                                    short_label=metric_label,
+                                    axis_label=('Median ' + label + ' time' if name == 'time' else
+                                                'Median |' + label + ' error|'),
+                                    group=endpoint_group,
+                                    quantity_label=SIDE_LABELS[side] + ' time units',
+                                    denominator=denominator))
+        if endpoint_keys:
+            groups.append(dict(key=endpoint_group, label=SIDE_LABELS[side] + ' recovery endpoints',
+                               metric_keys=endpoint_keys))
     if settings['assess_ivivc']:
         for output, selected, label in (
             ('relationship', settings['relationship'], 'IVIVC relationship'),
@@ -87,7 +110,7 @@ def _definitions(settings, summaries):
     return metrics, groups
 
 
-def _candidate_metrics(candidate, summary, settings):
+def _candidate_metrics(candidate, summary, settings, endpoints):
     values = {}
     for side in settings['recovery_models']:
         item = summary.get('recovery', {}).get(side, {})
@@ -96,6 +119,21 @@ def _candidate_metrics(candidate, summary, settings):
             metric = item.get('metrics', {}).get(name, {})
             values['recovery.' + side + '.' + name] = _metric(
                 metric.get('mean'), metric.get('n_available', 0), total)
+        side_endpoints = endpoints.get(side, {}).get('endpoints', [])
+        for index, _ in enumerate(endpoint_definitions(settings)):
+            endpoint = side_endpoints[index] if index < len(side_endpoints) else {}
+            recovered, paired = endpoint.get('recovered', {}), endpoint.get('paired', {})
+            quantiles = recovered.get('quantiles', [])
+            median = quantiles[1] if len(quantiles) == 3 else {}
+            endpoint_total = endpoint.get('n_simulations', total)
+            prefix = 'recovery.' + side + f'.endpoint-{index}.'
+            time = _metric(median.get('value'), recovered.get('n_valid', 0), endpoint_total)
+            time['status'] = median.get('status', 'unavailable')
+            if time['status'] == 'beyond_horizon':
+                time['display'] = 'Beyond horizon'
+            values[prefix + 'time'] = time
+            values[prefix + 'absolute_time_error'] = _metric(
+                paired.get('median_absolute_error'), paired.get('n_finite', 0), endpoint_total)
     if settings['assess_ivivc']:
         for output, selected in (('relationship', settings['relationship']),
                                  ('prediction', settings['assess_target'])):
@@ -121,7 +159,7 @@ def _default_metric_key(metrics, candidates):
     return (usable or metrics)[0]['key'] if metrics else None
 
 
-def build_combined_comparison(result):
+def build_combined_comparison(result, *, endpoint_inspection=None):
     """Return JSON-safe candidate data in requested order, including exclusions.
 
     Recovery summaries count studies. IVIVC widths and errors pool the existing
@@ -131,6 +169,11 @@ def build_combined_comparison(result):
     settings = result.settings
     compared = {} if result.comparison is None else result.comparison.results
     summaries = {} if result.comparison is None else result.comparison.summaries
+    if endpoint_inspection is None:
+        endpoint_inspection = build_combined_endpoint_inspection(result)
+    endpoint_candidates = {side: {candidate['name']: candidate
+                                 for candidate in data['candidates']}
+                           for side, data in endpoint_inspection.items()}
     environments = [dict(key=side, label=SIDE_LABELS[side]) for side in settings['active_sides']]
     metrics, groups = _definitions(settings, summaries)
     variants = settings.get('candidate_manifest', {}).get('variants') or {
@@ -156,7 +199,9 @@ def build_combined_comparison(result):
                          message=outcome.get('message', ''))
                     for outcome in result.generation_outcomes
                     if outcome['candidate'] == name and outcome['status'] != 'available']
-        values = (_candidate_metrics(candidate, summaries[name], settings) if simulated else
+        endpoints = {side: candidates.get(name, {})
+                     for side, candidates in endpoint_candidates.items()}
+        values = (_candidate_metrics(candidate, summaries[name], settings, endpoints) if simulated else
                   {metric['key']: _metric(None, 0, 0) for metric in metrics})
         fits = None
         if simulated and settings['assess_ivivc']:

@@ -20,7 +20,7 @@ from .design_calibration import (
     SIDES, CalibrationComparisonResult, _assessment_options,
     _build_calibration_candidates, _seed, _settings as _calibration_settings,
 )
-from .design_planning import PlanningInputError, _checked, _number
+from .design_planning import PlanningInputError, _checked, _number, _recovery_endpoints
 from .design_combined_references import prepare_combined_environments
 from .design_combined_candidates import discover_generated_sides, expand_combined_candidates
 from .design_combined_schedules import parse_combined_sampling, generate_combined_schedules
@@ -141,6 +141,23 @@ def _settings(form, canonical, choices):
             generation_models[side] = model
     settings['recovery_models'] = recovery_models
     settings['generation_models'] = generation_models
+    # Endpoint reporting reuses the planning definitions, without accepting
+    # response thresholds shared across different environment response scales.
+    endpoint_fields = ('recovery_endpoints_present', 'recovery_t50',
+                       'recovery_t90', 'recovery_tx_custom')
+    if recovery_models:
+        endpoint_form = {name: form['combined_' + name] for name in endpoint_fields
+                         if 'combined_' + name in form}
+        try:
+            settings['recovery_endpoints'] = _recovery_endpoints(endpoint_form)
+        except PlanningInputError as error:
+            raise PlanningInputError(str(error), 'combined_' + error.field_id) from error
+        settings['recovery_baselines'] = {
+            side: _number(form, 'combined_' + side + '_baseline_time', 0., minimum=0.)
+            for side in recovery_models
+        } if settings['recovery_endpoints'] else {}
+    else:
+        settings['recovery_endpoints'], settings['recovery_baselines'] = [], {}
     return settings
 
 

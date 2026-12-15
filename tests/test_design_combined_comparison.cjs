@@ -247,6 +247,40 @@ test('fixed zero-effort candidates retain usable precision without inventing an 
     assert.equal(JSON.parse(f.encoded.textContent).candidates.length, 1);
 });
 
+test('noncrossing endpoint medians remain explicit in tables and gaps in the effort plot', async () => {
+    const data = independentPayload();
+    const metric = {key: 'recovery.in_vivo.endpoint-1.time', label: 'In vivo — Median T90 time',
+        quantity_label: 'In vivo time units', denominator: 'studies with valid endpoint outcomes'};
+    data.metrics.push(metric);
+    data.default_metric_key = metric.key;
+    for (const candidate of data.candidates) candidate.metrics[metric.key] = {
+        value: 12, display: '12', status: 'resolved', count: 4, total: 4};
+    const beyond = data.candidates[0], invalid = data.candidates[1];
+    beyond.metrics[metric.key] = {value: null, display: 'Beyond horizon',
+        status: 'beyond_horizon', count: 3, total: 4};
+    invalid.metrics[metric.key] = {value: null, display: '—',
+        status: 'unavailable', count: 0, total: 4};
+    const before = JSON.stringify(data), f = fixture(data);
+    await settle();
+    const beyondRow = f.screeningRows.get(beyond.id), invalidRow = f.screeningRows.get(invalid.id);
+    assert.equal(beyondRow.value.textContent, 'Beyond horizon');
+    assert.equal(beyondRow.row.getAttribute('data-combined-availability-state'), 'beyond_horizon');
+    assert.match(beyondRow.availability.textContent, /3\s*\/\s*4/);
+    assert.doesNotMatch(beyondRow.availability.textContent, /unavailable/i);
+    assert.equal(invalidRow.value.textContent, '—');
+    assert.equal(invalidRow.row.getAttribute('data-combined-availability-state'), 'unavailable');
+    assert.match(invalidRow.availability.textContent, /unavailable/i);
+    const cell = f.matrixTable.innerHTML.match(new RegExp('<td data-combined-matrix-candidate="' +
+        beyond.id + '"[^>]*>(.*?)</td>'))[1];
+    assert.match(cell, /Beyond horizon/);
+    assert.match(cell, /3 \/ 4/);
+    assert.equal(f.points().some(point => (point[0] === beyond.id || point[0] === invalid.id) &&
+        point[2] !== null), false);
+    assert.ok(f.points().some(point => point[2] === 12));
+    assert.equal(JSON.stringify(data), before);
+    assert.equal(f.encoded.textContent, before);
+});
+
 test('unavailable generated candidates never become zero effort or zero error markers', async () => {
     const data = payload();
     data.candidates = [data.candidates[2]];

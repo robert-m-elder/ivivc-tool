@@ -27,6 +27,24 @@
     </fieldset>
     {% endfor %}
     <p id="combined-recovery-model-help" class="design-help">This model guides generated schedules and refits each simulated study when its curve-recovery assessment is selected. Selecting a generated schedule also makes this model available. Expected-behavior and IVIVC models have separate selections.</p>
+    <details class="design-advanced design-sampling-options design-input-box design-input-subframe" data-combined-recovery-endpoints>
+        <summary id="combined-recovery-endpoints-heading">Recovery endpoints</summary>
+        <div class="design-sampling-content" aria-labelledby="combined-recovery-endpoints-heading">
+            <input type="hidden" name="combined_recovery_endpoints_present" value="1">
+            <p class="design-help">Apply one selection separately to each environment selected for curve recovery. These reporting choices do not change schedules, simulated measurements, or timing requirements.</p>
+            <div class="design-action-row">
+                <label class="design-checkbox-label" for="combined_recovery_t50"><input id="combined_recovery_t50" name="combined_recovery_t50" type="checkbox" value="on" checked> T50 — 50% decrease</label>
+                <label class="design-checkbox-label" for="combined_recovery_t90"><input id="combined_recovery_t90" name="combined_recovery_t90" type="checkbox" value="on" checked> T90 — 90% decrease</label>
+            </div>
+            <div class="design-field">
+                <label for="combined_recovery_tx_custom">Additional percentage decreases, Tx</label>
+                <input id="combined_recovery_tx_custom" name="combined_recovery_tx_custom" type="text" value="" placeholder="For example: 25, 75" aria-describedby="combined-recovery-tx-help">
+                <p id="combined-recovery-tx-help" class="design-help">Comma-separated percentages, 0 &lt; x &lt; 100; at most 20 unique endpoints including T50/T90. Each curve uses its own positive response at its environment's milestone baseline. Times use that environment's units.</p>
+                {{ field_error('combined_recovery_tx_custom') }}
+            </div>
+            <p class="design-help">Searches run from each environment's milestone baseline through its assessment horizon. Unreached endpoints remain beyond the horizon. Set each baseline under that environment's advanced time inclusion/exclusion options; a baseline setting does not add a measurement.</p>
+        </div>
+    </details>
     <div class="design-field">
         <label class="design-checkbox-label" for="combined_ivivc"><input id="combined_ivivc" name="combined_ivivc" type="checkbox" value="on"> Assess an IVIVC relationship or independent target predictions</label>
         {{ field_error('combined_ivivc') }}
@@ -284,7 +302,7 @@
 {% set prefix = 'combined_' ~ side ~ '_' %}
 <fieldset class="design-comparison-options design-input-box design-environment-group design-input-frame" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sampling-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
     <legend>{{ title }} sampling opportunities and timing</legend>
-    <div class="design-field">
+    <div class="design-field" data-combined-manual-constraints="{{ side }}">
         <label class="design-checkbox-label" for="{{ prefix }}constraints"><input id="{{ prefix }}constraints" name="{{ prefix }}constraints" type="checkbox" value="on"> Apply sampling constraints to manually specified schedules</label>
         {{ field_error(prefix ~ 'constraints') }}
         <p class="design-help">Generated schedules always use these rules. Select this option to constrain manually specified measurement times and inspect their timing requirements.</p>
@@ -315,10 +333,11 @@
             {{ number_field(prefix ~ 'time_step', 'Step between opportunities', 2, 0, 'any') }}
         </div>
         <p class="design-help">Use the elapsed-time units and origin for this environment. The grid starts at the first opportunity and stops at its last point at or before the last bound, with at most 500 opportunities. Retained times stay fixed and are excluded from generated additions.</p>
-        <details id="combined-{{ side }}-time-options" class="design-advanced design-sampling-options design-input-box design-input-subframe">
+    </div>
+        <details id="combined-{{ side }}-time-options" class="design-advanced design-sampling-options design-input-box design-input-subframe" data-combined-time-options="{{ side }}">
             <summary>Advanced time inclusion/exclusion options</summary>
             <div class="design-sampling-content">
-                <div class="design-field-grid">
+                <div class="design-field-grid" data-combined-time-inclusion="{{ side }}">
                     <div class="design-field">
                         <label for="{{ prefix }}fixed_times">Required proposed times</label>
                         <input id="{{ prefix }}fixed_times" name="{{ prefix }}fixed_times" type="text" value="" aria-describedby="{{ prefix }}fixed_times-help">
@@ -332,9 +351,10 @@
                         {{ field_error(prefix ~ 'excluded_times') }}
                     </div>
                 </div>
-                {{ number_field(prefix ~ 'baseline_time', 'Milestone baseline time', 0, 0, 'any', 'Defines the response decrease for milestone bounds. This setting does not add a measurement; include a required baseline above if needed. An observation with the fixed timing-baseline role is excluded from window coverage counts.') }}
+                {{ number_field(prefix ~ 'baseline_time', 'Milestone baseline time', 0, 0, 'any', 'Defines percentage decreases for milestone bounds and recovery endpoints. This setting does not add a measurement; include a required baseline above if needed. An observation with the fixed timing-baseline role is excluded from window coverage counts.') }}
             </div>
         </details>
+    <div data-combined-sampling-controls="{{ side }}" hidden>
         {{ timing_inputs(prefix ~ 'timing_', 'combined-' ~ side ~ '-timing-requirements', 'combined', side) }}
     </div>
 </fieldset>

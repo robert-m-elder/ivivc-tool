@@ -14,9 +14,14 @@ from .design_calibration_results import (
 )
 from .design_candidate_results import _times_text
 from .design_combined_comparison import build_combined_comparison
+from .design_combined_endpoints import build_combined_endpoint_inspection
 from .design_combined_timeline import build_combined_timelines
+from .design_endpoints import endpoint_definitions
 from .design_ivivc_reference import central_generating_relation
-from .design_planning_results import _number, _plot, _timing_flag, _timing_presentation
+from .design_planning_results import (
+    _endpoint_time, _number, _plot, _recovery_endpoint_presentation,
+    _timing_flag, _timing_presentation,
+)
 from .design_plotly import make_figure
 from .design_recovery_inspection import _pointwise_summary
 from .design_result_details import build_result_details
@@ -71,6 +76,33 @@ def _candidate_ids(result):
     if variants:
         return {name: str(variant['variant_id']) for name, variant in variants.items()}
     return {name: 'candidate-' + str(index) for index, name in enumerate(result.designs)}
+
+
+def _endpoint_sections(inspection):
+    """Format the shared endpoint summaries with each environment's own units."""
+    sections = {}
+    for side, data in inspection.items():
+        reference_rows = []
+        for endpoint in data['reference']:
+            summary = endpoint['summary']
+            lower, median, upper = summary['quantiles']
+            reference_rows.append(dict(
+                name=endpoint['definition']['label'], median=_endpoint_time(median),
+                range_95=(f'{_endpoint_time(lower)} to {_endpoint_time(upper)}'
+                          if summary['range_available'] else '—'),
+                reached=('—' if summary['reached_weight'] is None else
+                         f"{100 * summary['reached_weight']:.1f}%"),
+                invalid=('—' if summary['invalid_weight'] is None else
+                         f"{100 * summary['invalid_weight']:.1f}%")))
+        sections[side] = dict(
+            label=SIDE_LABELS[side], baseline_time=_number(data['baseline_time']),
+            horizon=_number(data['horizon']), reference_rows=reference_rows,
+            support_start=_number(data['support_start']),
+            baseline_available=(data['support_start'] is not None and
+                                data['support_start'] <= data['baseline_time'] <= data['horizon']),
+            has_reference=data['has_reference'],
+            candidates=_recovery_endpoint_presentation({'schedules': data['candidates']}))
+    return sections
 
 
 def _recovery_band(recovery, name, candidate_id, color):
@@ -585,6 +617,9 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
                     ('Response preprocessing', normalization),
                     ('Requested source parameter draws (per ratio for time scaling)', str(settings['reference_draws'])),
                     ('Random seed', str(settings['random_seed']))]
+    if settings['recovery_models']:
+        setting_rows.append(('Recovery endpoints', '; '.join(
+            item['label'] for item in endpoint_definitions(settings)) or 'None selected'))
     if manifest.get('systematic_candidate_count'):
         setting_rows.insert(2, ('Systematic sweep candidates', str(manifest['systematic_candidate_count'])))
     workload = settings.get('workload')
@@ -607,14 +642,21 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
     fit_rows, outputs = _ivivc_sections(result)
     labels = {SIDE_LABELS[side] for side in settings['active_sides']}
     result_details = build_result_details(result, 'combined')
+    endpoint_inspection = build_combined_endpoint_inspection(result)
+    for side, data in endpoint_inspection.items():
+        setting_rows.extend([
+            (SIDE_LABELS[side] + ' endpoint baseline time', _number(data['baseline_time'])),
+            (SIDE_LABELS[side] + ' endpoint assessment horizon', _number(data['horizon'])),
+        ])
     return dict(**result_details,
                 result_context=build_result_context(result, 'combined', result_details['model_descriptions']),
                 settings_rows=setting_rows, schedules=schedules,
                 has_comparison=bool(compared), schedule_sections=_schedule_sections(result),
                 schedule_timelines=build_combined_timelines(result, candidate_ids),
-                comparison_overview=build_combined_comparison(result),
+                comparison_overview=build_combined_comparison(result, endpoint_inspection=endpoint_inspection),
                 candidate_specifications=_candidate_specifications(result),
                 recovery_sections=_recovery_sections(result),
+                endpoint_sections=_endpoint_sections(endpoint_inspection),
                 assess_ivivc=settings['assess_ivivc'], ivivc_fit_rows=fit_rows, output_sections=outputs,
                 source_previews=_combined_sources(result),
                 existing_rows=[row for row in _existing_rows(result.analyzed_existing) if row['side'] in labels],

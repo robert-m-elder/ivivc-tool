@@ -48,6 +48,10 @@
             <p class="design-help" data-combined-inspection-chart-status role="status" aria-live="polite"></p>
         </div>
         {{ availability_notices(section.rows) }}
+        {% if section.side in endpoint_sections %}
+        {% set endpoint_section = endpoint_sections[section.side] %}
+        {% include 'design/_combined_endpoint_results.html' %}
+        {% endif %}
         <p class="design-help"><a href="#{{ section.identifier }}-details-heading" data-design-result-link>Selected recovery values and diagnostics</a></p>
         {% endfor %}
     </section>

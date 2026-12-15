@@ -789,6 +789,8 @@
 
         function syncCombined(available) {
             root.querySelectorAll('[data-combined-candidates]').forEach(group => setActive(group, available));
+            const endpoints = available && Object.values(combinedRecovery).some(field => field && field.checked);
+            root.querySelectorAll('[data-combined-recovery-endpoints]').forEach(group => setActive(group, endpoints));
             syncCombinedSweep(available);
             for (const side of ['in_vitro', 'in_vivo']) {
                 const selected = available && combinedSideActive(side);
@@ -803,6 +805,7 @@
                 const varied = available && combinedSideVaries(side);
                 const generated = available && combinedHasGenerated(side);
                 const constrained = available && combinedConstraintsEnabled(side);
+                const recovery = available && Boolean(combinedRecovery[side] && combinedRecovery[side].checked);
                 syncVariabilityLabels(prefix);
                 if (sourceMode && mode) {
                     if (!combinedSourceChoices.has(side)) combinedSourceChoices.set(side, {previous: null, choices: new Map()});
@@ -833,8 +836,11 @@
                     ['data-combined-historical', selected && retained && (!fixed || updating)],
                     ['data-combined-fallback-only', fallbackOnly],
                     ['data-combined-fixed', selected && fixed],
-                    ['data-combined-sampling-side', varied],
+                    ['data-combined-sampling-side', varied || recovery],
+                    ['data-combined-manual-constraints', varied],
                     ['data-combined-sampling-controls', constrained],
+                    ['data-combined-time-options', constrained || recovery],
+                    ['data-combined-time-inclusion', constrained],
                     ['data-combined-retained-sampling', constrained && retained],
                 ]) {
                     root.querySelectorAll('[' + attribute + '="' + side + '"]').forEach(group => setActive(group, shown));
