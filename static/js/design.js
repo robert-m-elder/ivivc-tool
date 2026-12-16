@@ -736,6 +736,7 @@
                     'The complete point-draw total is checked during calculation, including imported target observations. Settings are not reduced automatically.' :
                     'Counts describe requested work, not a runtime estimate. Reference preparation and schedule generation also take time.';
             });
+            return workload;
         }
 
         function combinedHasGenerated(side) {
@@ -784,7 +785,8 @@
                 summary.dataset.expandedCount = state.sweep.count ?? '';
                 summary.textContent = state.sweep.valid ? state.sweep.count + ' generated candidates. Each environment uses its own sampling opportunities and timing requirements.' : state.sweep.error;
             });
-            if (combinedAvailable()) updateCombinedWorkload(state);
+            const workload = combinedAvailable() ? updateCombinedWorkload(state) : null;
+            return {...state, workload};
         }
 
         function syncCombined(available) {
@@ -997,7 +999,13 @@
         }
 
         function updateDraftStatus() {
-            syncCombinedReplicates();
+            const combinedCounts = syncCombinedReplicates();
+            try { window.DesignCombinedOverview?.update(root, combinedCounts, document); }
+            catch (error) {
+                // An optional explanation cannot block input editing or calculations.
+                const overview = root.querySelector('[data-combined-setup-overview]');
+                if (overview) overview.hidden = true;
+            }
             updateSamplingSummaries();
             updateCalculationSummaries();
             updateGenerationStatus();

@@ -1117,6 +1117,21 @@ the actual comparison. Retained-row counts do not infer historical replicate
 totals. The server renders this completed overview without client-side state or
 additional calculations, and inspection selection does not filter it.
 
+`DesignCombinedOverview` provides the separate **Current calculation setup**
+disclosure above the Combined controls. `design.js` supplies the existing
+candidate-expansion and workload records after input synchronization. The
+overview reads enabled controls in active groups, including closed disclosures
+and the input workspace when it is temporarily hidden by the results view.
+It uses selected option labels for model names and keeps reference-building,
+generation/recovery, and assessed IVIVC roles separate. It does not fetch,
+interpret uploads, generate schedules, or change form values. Upload descriptions
+use current file selections and mapping controls, never retained preview rows.
+Missing inputs and existing count/workload issues appear in a polite status
+region; no readiness or feasibility determination is made. Text is inserted
+with native text nodes, preserving file controls, focus, and disclosure state.
+An unavailable optional renderer cannot block editing or calculation. Completed
+result markup and its captured inputs remain separate from this live record.
+
 Combined results follow this order: **Calculation used for these results**, a closed
 **Complete settings used** disclosure immediately below, expanded **References
 and source data**, systematic matrix and

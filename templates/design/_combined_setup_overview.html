@@ -1,0 +1,14 @@
+<details class="design-section design-setup-overview-panel" data-combined-setup-overview open hidden>
+    <summary id="combined-setup-overview-heading">Current calculation setup</summary>
+    <p class="design-help">This overview describes the active inputs. It updates as you edit; completed results keep their original calculation overview.</p>
+    <dl class="design-result-context-choices design-setup-overview">
+        {% for key, label in [
+            ('purpose', 'Purpose'), ('expected_behavior', 'Expected behavior'),
+            ('retained_measurements', 'Retained measurements'), ('compared_designs', 'Compared designs'),
+            ('study_analysis', 'Analysis within each simulated study'), ('calculated_results', 'Results to calculate')
+        ] %}
+        <dt>{{ label }}</dt><dd data-combined-setup-section="{{ key }}"></dd>
+        {% endfor %}
+    </dl>
+    <p class="design-help" data-combined-setup-status role="status" aria-live="polite"></p>
+</details>

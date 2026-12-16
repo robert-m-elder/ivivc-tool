@@ -8,10 +8,11 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../static/js/design.js"), "utf8");
 const combinedInputsSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-inputs.js"), "utf8");
+const combinedOverviewSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-overview.js"), "utf8");
 
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
-function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations,
+function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations, overview,
                   mountPrefix = ""} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
@@ -381,6 +382,12 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     if (combined) {
         const group = element("div", {"data-design-task": "combined"}, inputs);
         const controls = combinedControls = {group, sides: {}, recovery: {}, candidates: []};
+        const overview = controls.overview = {panel: element("details", {"data-combined-setup-overview": "", hidden: ""}, group), sections: {}};
+        overview.panel.open = true;
+        for (const key of ['purpose', 'expected_behavior', 'retained_measurements', 'compared_designs', 'study_analysis', 'calculated_results']) {
+            overview.sections[key] = element("dd", {"data-combined-setup-section": key}, overview.panel);
+        }
+        overview.status = element("p", {"data-combined-setup-status": "", role: "status", "aria-live": "polite"}, overview.panel);
         const field = (id, value, parent, tag = "input", type, name = id) =>
             element(tag, {id, name, value, ...(type ? {type} : {})}, parent);
         controls.heading = element("h3", {id: "combined-candidates-heading", tabindex: "-1"}, group);
@@ -659,6 +666,8 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         },
     });
     vm.runInContext(combinedInputsSource, context, {filename: "design-combined-inputs.js"});
+    vm.runInContext(combinedOverviewSource, context, {filename: "design-combined-overview.js"});
+    if (overview !== undefined) context.window.DesignCombinedOverview = overview;
     vm.runInContext(source, context, {filename: "design.js"});
 
     async function emit(node, type, extra = {}) {
@@ -3969,4 +3978,260 @@ test('every task can navigate from its concise summary into closed complete sett
         assert.equal(page.document.activeElement, interpretationHeading);
         assert.equal(page.requests.length, count);
     }
+});
+
+test('live Combined overview describes active inputs and shared counts without requests or form changes', async () => {
+    const page = fixture({planning: true, combined: true, sweeps: true});
+    const panel = page.combined.overview;
+    assert.equal(panel.panel.hidden, true);
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    assert.equal(panel.panel.hidden, false);
+    assert.equal(Object.keys(panel.sections).length, 6);
+    assert.match(panel.sections.purpose.textContent, /in vivo curve recovery/);
+    assert.doesNotMatch(panel.panel.textContent, /In vitro source model|Assessed IVIVC/);
+    assert.match(panel.sections.calculated_results.textContent, /9 candidate designs requested/);
+    assert.match(panel.sections.calculated_results.textContent, /checked during preview or calculation/);
+    assert.match(panel.status.textContent, /Select in vivo measured source data/);
+    const before = Array.from(page.submitted().entries());
+    page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.deepEqual(Array.from(page.submitted().entries()), before);
+    assert.equal(page.requests.length, 0);
+    page.task.value = 'study'; await page.emit(page.task, 'change');
+    assert.equal(panel.panel.hidden, true);
+});
+
+test('live overview preserves selected files, disclosure state, focus, and registered display names', async () => {
+    const page = fixture({combined: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const vivo = page.combined.sides.in_vivo, panel = page.combined.overview;
+    const option = page.document.createElement('option');
+    option.value = 'exponential'; option.textContent = 'Exponential display name'; vivo.model.append(option);
+    const file = {name: '<source>&.csv', size: 77, lastModified: 4};
+    vivo.sourceFile.files = [file];
+    panel.panel.open = false;
+    vivo.value.focus();
+    await page.emit(vivo.sourceFile, 'change');
+    assert.match(panel.sections.expected_behavior.textContent, /Exponential display name/);
+    assert.ok(panel.sections.expected_behavior.textContent.includes(file.name));
+    assert.equal(panel.sections.expected_behavior.querySelector('source'), null);
+    assert.equal(vivo.sourceFile.files[0], file);
+    assert.equal(page.document.activeElement, vivo.value);
+    assert.equal(panel.panel.open, false);
+    assert.equal(page.requests.length, 0);
+    assert.equal(page.submitted().get('combined_in_vivo_source_file'), file);
+});
+
+test('live overview keeps reference IVIVC, fitted reference, recovery, assessed IVIVC, and target roles separate', async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo, vitro = controls.sides.in_vitro;
+    page.task.value = 'combined'; controls.ivivc.checked = true; controls.target.checked = true;
+    vivo.mode.value = 'additions'; vivo.source.value = 'ivivc'; vitro.mode.value = 'fixed'; vitro.source.value = 'none';
+    controls.reference.pair.in_vitro.value = 'exponential_normalized';
+    vivo.model.value = 'exponential'; vivo.recoveryModel.value = 'linear';
+    controls.pair.in_vivo.value = 'stretched_exponential';
+    controls.reference.targetFile.files = [{name: 'reference-target.csv'}];
+    controls.targetFile.files = [{name: 'assessment-target.csv'}];
+    await page.emit(page.task, 'change');
+    const parts = controls.overview.sections;
+    assert.match(parts.expected_behavior.textContent, /Generating-reference IVIVC — in vitro model: exponential_normalized/);
+    assert.match(parts.expected_behavior.textContent, /In vivo fitted generating-reference model: exponential/);
+    assert.match(parts.expected_behavior.textContent, /reference-target.csv/);
+    assert.doesNotMatch(parts.expected_behavior.textContent, /assessment-target.csv|Assessed IVIVC/);
+    assert.match(parts.study_analysis.textContent, /In vivo recovery model: linear/);
+    assert.match(parts.study_analysis.textContent, /Assessed IVIVC — in vivo model: stretched_exponential/);
+    assert.match(parts.study_analysis.textContent, /assessment-target.csv/);
+    assert.doesNotMatch(parts.study_analysis.textContent, /reference-target.csv/);
+    assert.match(parts.compared_designs.textContent, /In vitro: Retained observations only/);
+    assert.match(parts.retained_measurements.textContent, /responses and precision on the analyzed scale/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('fixed-only overview ignores dormant future allocation but describes an explicit historical-precision fallback', async () => {
+    const page = fixture({combined: true});
+    page.task.value = 'combined';
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    vivo.mode.value = 'fixed'; vivo.source.value = 'none';
+    vivo.value.value = 'unused future error'; vivo.recoveryModel.value = 'linear';
+    await page.emit(page.task, 'change');
+    const parts = controls.overview.sections;
+    assert.match(parts.purpose.textContent, /No new measurements are proposed/);
+    assert.match(parts.expected_behavior.textContent, /errors and coverage requiring assumed truth will be unavailable/);
+    assert.doesNotMatch(parts.compared_designs.textContent, /future individual variability|n =|unused future error/);
+    assert.match(parts.study_analysis.textContent, /In vivo recovery model: linear/);
+    vivo.source.value = 'scaling'; vivo.update.value = 'reweight_prior'; vivo.history.value = 'future_model';
+    vivo.observation.value = 'constant_cv'; vivo.value.value = '.1';
+    await page.emit(vivo.source, 'change');
+    assert.match(parts.compared_designs.textContent, /historical-precision fallback: CV/);
+    assert.doesNotMatch(parts.compared_designs.textContent, /future individual variability|n =/);
+    assert.match(parts.expected_behavior.textContent, /prior trajectory weights once/);
+    assert.match(parts.retained_measurements.textContent, /supplied SD\/SEM takes precedence/);
+    assert.match(parts.purpose.textContent, /No new measurements are proposed/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('empty additions remain a retained baseline while incomplete new studies require sampling inputs', async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    page.task.value = 'combined'; vivo.mode.value = 'additions'; vivo.source.value = 'existing';
+    controls.candidates[0].sides.in_vivo.times.value = '';
+    await page.emit(page.task, 'change');
+    assert.match(controls.overview.sections.purpose.textContent, /No new measurements are proposed/);
+    assert.match(controls.overview.sections.compared_designs.textContent, /no proposed measurements/);
+    assert.doesNotMatch(controls.overview.sections.compared_designs.textContent, /n =/);
+    vivo.mode.value = 'prospective'; await page.emit(vivo.mode, 'change');
+    assert.doesNotMatch(controls.overview.sections.purpose.textContent, /No new measurements are proposed/);
+    assert.match(controls.overview.status.textContent, /Enter in vivo sampling times or select generation/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('live independent counts, named designs, endpoints, and invalid workloads follow existing helpers', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined;
+    page.task.value = 'combined'; controls.recovery.in_vitro.checked = true;
+    controls.sweep.mode.value = 'independent'; await page.emit(page.task, 'change');
+    controls.sweep.sides.in_vitro.times.value = '2,4'; controls.sweep.sides.in_vitro.replicates.value = '1';
+    controls.sweep.sides.in_vivo.times.value = '3'; controls.sweep.sides.in_vivo.replicates.value = '2,3';
+    await page.emit(controls.sweep.sides.in_vivo.replicates, 'input');
+    const parts = controls.overview.sections;
+    assert.match(parts.compared_designs.textContent, /Independent counts/);
+    assert.match(parts.compared_designs.textContent, /In vitro: New study; requested generated N = 2, 4; n = 1 /);
+    assert.match(parts.compared_designs.textContent, /In vivo: New study; requested generated N = 3; n = 2, 3 /);
+    assert.match(parts.calculated_results.textContent, /4 candidate designs requested/);
+    await page.emit(controls.add, 'click');
+    assert.match(parts.calculated_results.textContent, new RegExp(controls.expansionSummary.dataset.expandedCount + ' candidate designs requested'));
+    controls.candidates[0].sides.in_vitro.kind.value = 'generated'; controls.candidates[0].sides.in_vitro.count.value = '2';
+    await page.emit(controls.candidates[0].sides.in_vitro.kind, 'change');
+    assert.doesNotMatch(parts.compared_designs.textContent, /generated N = 2, 4, 2/);
+    controls.endpoints.t50.checked = controls.endpoints.t90.checked = false; controls.endpoints.custom.value = '75';
+    await page.emit(controls.endpoints.custom, 'input');
+    assert.match(parts.calculated_results.textContent, /Recovery endpoints: custom Tx: 75/);
+    assert.doesNotMatch(parts.calculated_results.textContent, /T50|T90/);
+    controls.sweep.sides.in_vitro.replicates.value = ''; await page.emit(controls.sweep.sides.in_vitro.replicates, 'input');
+    assert.match(parts.calculated_results.textContent, /Candidate count is unresolved/);
+    assert.match(controls.overview.status.textContent, /whole counts/);
+    controls.sweep.sides.in_vitro.replicates.value = '1'; page.simulations.value = '1e2';
+    await page.emit(page.simulations, 'input');
+    assert.match(parts.calculated_results.textContent, /review the simulated-study count/);
+    assert.match(controls.overview.status.textContent, /whole simulated studies/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('live file descriptions track current mapping availability without borrowing stale preview data', async () => {
+    const page = fixture({combined: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const input = page.combined.sides.in_vivo.sourceFile, parent = input.parentElement;
+    const dataset = page.document.createElement('fieldset'); dataset.setAttribute('data-design-dataset', input.id);
+    parent.children.splice(parent.children.indexOf(input), 1); parent.append(dataset); dataset.append(input);
+    const columns = page.document.createElement('div'); columns.setAttribute('data-column-fields', '');
+    const time = page.document.createElement('select'); time.setAttribute('id', input.id + '__course__time_column');
+    dataset.append(time);
+    input.files = [{name: 'source.csv', size: 1, lastModified: 1}];
+    await page.emit(input, 'change');
+    assert.match(page.combined.overview.status.textContent, /Load columns and check the mapping/);
+    dataset.append(columns);
+    page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.match(page.combined.overview.status.textContent, /Complete the column mapping/);
+    time.value = 'Time'; page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.doesNotMatch(page.combined.overview.status.textContent, /column mapping/);
+    const preview = page.document.createElement('div'); preview.textContent = 'Stale preview: 999 rows from another file'; dataset.append(preview);
+    dataset.children.splice(dataset.children.indexOf(columns), 1);
+    input.files = [{name: 'source.csv', size: 2, lastModified: 2}]; await page.emit(input, 'change');
+    assert.match(page.combined.overview.status.textContent, /Load columns and check the mapping/);
+    assert.doesNotMatch(page.combined.overview.panel.textContent, /999|another file|Stale preview/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('live draft edits during calculation leave the completed overview and submitted settings frozen', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const original = page.simulations.value;
+    const pending = page.emit(page.form, 'submit', {submitter: page.calculate});
+    const submitted = new Map(page.requests[0].options.body.entries());
+    page.simulations.value = '7'; await page.emit(page.simulations, 'input');
+    assert.match(page.combined.overview.sections.calculated_results.textContent, /7 simulated studies/);
+    assert.equal(submitted.get('n_simulations'), original);
+    const completed = '<section>Calculation used for these results: original settings</section>';
+    page.requests[0].resolve({ok: true, json: async () => ({ok: true, html: completed})}); await pending;
+    assert.equal(page.content.innerHTML, completed);
+    assert.equal(page.comparisonStatus.dataset.state, 'stale');
+    const vivo = page.combined.sides.in_vivo;
+    vivo.recoveryModel.value = 'linear'; await page.emit(vivo.recoveryModel, 'change');
+    assert.match(page.combined.overview.sections.study_analysis.textContent, /In vivo recovery model: linear/);
+    assert.equal(page.content.innerHTML, completed);
+    assert.equal(page.requests.length, 1);
+});
+
+test('missing or failing optional setup explanations cannot block calculations', async () => {
+    for (const overview of [null, {update() { throw new Error('Optional explanation failed'); }}]) {
+        const page = fixture({combined: true, overview});
+        page.task.value = 'combined'; await page.emit(page.task, 'change');
+        assert.equal(page.combined.overview.panel.hidden, true);
+        await page.successfulCalculation();
+        assert.equal(page.requests.length, 1);
+        assert.equal(page.summary.hidden, true);
+        assert.equal(page.comparisonStatus.dataset.state, 'current');
+    }
+});
+
+test('live generation-only models and deterministic reference IVIVC do not acquire unselected fitting roles', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined;
+    page.task.value = 'combined'; controls.recovery.in_vivo.checked = false; controls.ivivc.checked = true;
+    controls.sides.in_vivo.recoveryModel.value = 'linear';
+    await page.emit(page.task, 'change');
+    const parts = controls.overview.sections;
+    assert.match(parts.compared_designs.textContent, /In vivo schedule-generation model: linear/);
+    assert.doesNotMatch(parts.study_analysis.textContent, /recovery model/);
+    assert.doesNotMatch(parts.purpose.textContent, /curve recovery/);
+    assert.doesNotMatch(parts.calculated_results.textContent, /Recovery endpoints/);
+    controls.sides.in_vivo.source.value = 'ivivc'; controls.reference.approach.value = 'approach3';
+    await page.emit(controls.sides.in_vivo.source, 'change');
+    assert.match(parts.expected_behavior.textContent, /Generating-reference IVIVC: approach3/);
+    assert.match(parts.expected_behavior.textContent, /In vivo fitted generating-reference model/);
+    assert.doesNotMatch(parts.expected_behavior.textContent, /Generating-reference IVIVC — .* model/);
+    assert.doesNotMatch(controls.overview.status.textContent, /generating-reference ivivc — .* model/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('live time policies and profile variability use active sampling controls without inventing observations', async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo, sampling = vivo.sampling;
+    page.task.value = 'combined'; vivo.mode.value = 'additions'; vivo.source.value = 'existing';
+    controls.candidates[0].sides.in_vivo.kind.value = 'generated';
+    sampling.futurePolicy.value = 'gap_fill'; sampling.firstMode.value = 'latest_completed';
+    sampling.fixed.value = '4'; sampling.excluded.value = '6'; sampling.baseline.value = '2';
+    vivo.observation.value = 'time_profile_sd'; vivo.profile.files = [{name: 'future-profile.csv'}];
+    vivo.value.value = 'inactive error';
+    await page.emit(page.task, 'change');
+    const text = controls.overview.sections.compared_designs.textContent;
+    assert.match(text, /opportunity range: latest retained time/);
+    assert.match(text, /earlier unmeasured times allowed/);
+    assert.match(text, /required proposed times: 4/);
+    assert.match(text, /unavailable proposed times: 6/);
+    assert.match(text, /milestone baseline: 2; this does not add a measurement/);
+    assert.match(text, /future individual variability: time-dependent individual SD/);
+    assert.match(text, /future-profile.csv/);
+    assert.doesNotMatch(text, /inactive error|prefer time zero/);
+    sampling.futurePolicy.value = 'future_only'; await page.emit(sampling.futurePolicy, 'change');
+    assert.match(controls.overview.sections.compared_designs.textContent, /future times only/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('live overview excludes unused baseline settings and replicate counts from zero-addition designs', async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    page.task.value = 'combined'; vivo.mode.value = 'additions'; vivo.source.value = 'existing';
+    controls.candidates[0].sides.in_vivo.times.value = ''; controls.candidates[0].sides.in_vivo.replicates.value = '99';
+    controls.endpoints.t50.checked = controls.endpoints.t90.checked = false; vivo.sampling.baseline.value = '';
+    await page.emit(page.task, 'change');
+    await page.emit(controls.add, 'click');
+    const parts = controls.overview.sections;
+    assert.match(parts.compared_designs.textContent, /n = 3 independent replicates/);
+    assert.doesNotMatch(parts.compared_designs.textContent, /99|milestone baseline/);
+    assert.doesNotMatch(controls.overview.status.textContent, /milestone baseline/);
+    assert.doesNotMatch(parts.calculated_results.textContent, /Generated times/);
+    controls.endpoints.t50.checked = true; vivo.sampling.baseline.value = '4';
+    await page.emit(controls.endpoints.t50, 'change');
+    assert.match(parts.compared_designs.textContent, /milestone baseline: 4/);
+    assert.equal(page.requests.length, 0);
 });

@@ -1,0 +1,70 @@
+"""The live explanation has a read-only owner separate from completed results."""
+from pathlib import Path
+import unittest
+
+from utilities.design_calibration import calibration_options
+from utilities.design_planning import model_options
+from utilities.design_reference_sources import reference_options
+from utilities.design_uploads import DATASETS
+from test_design_combined import course, run
+from test_design_navigation_markup import ShellElements
+from test_design_result_context import context
+
+try:
+    from jinja2 import Environment, FileSystemLoader, StrictUndefined
+except ImportError:
+    Environment = None
+
+
+@unittest.skipIf(Environment is None, 'Setup overview markup checks require Jinja2.')
+class CombinedSetupOverviewMarkup(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        result = run(in_vivo_source=course())
+        cls.keys = tuple(section['key'] for section in context(result, 'combined')['overview']['sections'])
+        cls.pages = []
+        for prefix in ('', '/tools/design'):
+            environment = Environment(loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
+                                      autoescape=True, undefined=StrictUndefined)
+            environment.globals['url_for'] = lambda endpoint, filename=None, **values: prefix + (
+                '/static/' + filename if endpoint == 'static' else '/' + endpoint)
+            for task in ('study', 'calibration', 'combined'):
+                page = ShellElements()
+                page.feed(environment.get_template('design/index.html').render(
+                    settings=dict(task=task, reference_source='measured', varied_environment='in_vivo',
+                                  n_simulations=2, random_seed=123), datasets=DATASETS,
+                    planning_models=model_options(), reference_options=reference_options(),
+                    cal_options=calibration_options()))
+                cls.pages.append(page)
+
+    def test_setup_shares_completed_section_keys_without_adding_submitted_fields(self):
+        for page in self.pages:
+            with self.subTest(page=self.pages.index(page)):
+                owner, = [(tag, attrs, parents) for tag, attrs, parents in page.elements
+                          if 'data-combined-setup-overview' in attrs]
+                self.assertEqual(owner[0], 'details')
+                self.assertIn('open', owner[1])
+                self.assertIn('hidden', owner[1])  # Revealed only by the live renderer.
+                self.assertTrue(any(row.get('data-design-task') == 'combined' for _, row in owner[2]))
+                self.assertTrue(any(row.get('id') == 'design-setup-form' for _, row in owner[2]))
+                children = [(tag, attrs, parents) for tag, attrs, parents in page.elements
+                            if any('data-combined-setup-overview' in row for _, row in parents)]
+                self.assertEqual(tuple(attrs['data-combined-setup-section'] for _, attrs, _ in children
+                                       if 'data-combined-setup-section' in attrs), self.keys)
+                self.assertFalse(any(tag in ('input', 'select', 'textarea') for tag, _, _ in children))
+                status, = [attrs for _, attrs, _ in children if 'data-combined-setup-status' in attrs]
+                self.assertEqual((status['role'], status['aria-live']), ('status', 'polite'))
+                identifiers = [attrs['id'] for _, attrs, _ in page.elements if 'id' in attrs]
+                self.assertEqual(len(identifiers), len(set(identifiers)))
+
+    def test_optional_overview_loads_before_the_controller_at_standalone_and_mounted_urls(self):
+        for page in self.pages:
+            scripts = [attrs['src'] for tag, attrs, _ in page.elements if tag == 'script' and 'src' in attrs]
+            overview, = [name for name in scripts if name.endswith('/js/design-combined-overview.js')]
+            controller, = [name for name in scripts if name.endswith('/js/design.js')]
+            self.assertLess(scripts.index(overview), scripts.index(controller))
+            self.assertEqual(overview.split('/static/')[0], controller.split('/static/')[0])
+
+
+if __name__ == '__main__':
+    unittest.main()

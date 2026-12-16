@@ -238,9 +238,19 @@ completed assessment. Selected endpoints and outcome-availability guidance stay
 visible. Brief interpretation remains alongside the overview.
 
 This overview uses the completed calculation's retained records. Editing the
-inputs or changing which designs are inspected does not rewrite it. A live
-setup overview, guided starting points, and a calculation map are separate
-planned interface work.
+inputs or changing which designs are inspected does not rewrite it.
+
+Above the Combined inputs, **Current calculation setup** describes the active
+choices using the same six-part structure, with **Results to calculate** for
+the prospective outputs. It updates locally as assessments, source/model roles,
+retained-data modes, variability, allocations, timing controls, and endpoints
+change. Selected files are identified by role; missing files or column mappings
+are called out without reading row counts from earlier previews. Counts and
+workload messages reuse the existing request helpers. Generated times, fitting
+success, data interpretation, and outcome availability still require preview or
+calculation. The overview does not certify that a calculation is ready or feasible.
+It can be collapsed while editing and retains that choice when its text updates.
+Guided starting points and a calculation map remain planned interface work.
 
 **Complete settings used** is immediately below and starts collapsed. Expand it
 to inspect all settings, model roles/equations, and candidate-count combinations.

@@ -341,9 +341,14 @@
 }
 .design-page .design-result-context-choices dt { font-weight: 600; }
 .design-page .design-result-context-choices dd { margin: 0; overflow-wrap: anywhere; }
-.design-page .design-completed-overview { row-gap: .7rem; }
-.design-page [data-combined-overview-section] > p { margin: 0; }
-.design-page [data-combined-overview-section] > p + p { margin-top: .25rem; }
+.design-page .design-completed-overview,
+.design-page .design-setup-overview { row-gap: .7rem; }
+.design-page [data-combined-overview-section] > p,
+.design-page [data-combined-setup-section] > p { margin: 0; }
+.design-page [data-combined-overview-section] > p + p,
+.design-page [data-combined-setup-section] > p + p { margin-top: .25rem; }
+.design-page .design-setup-overview-panel > summary { font-weight: 600; cursor: pointer; }
+.design-page .design-setup-overview-panel[open] > summary { margin-bottom: .65rem; }
 .design-page .design-overview-models { margin: .25rem 0 0; padding-inline-start: 1.2rem; }
 .design-page [data-design-complete-settings] > summary { cursor: pointer; font-weight: 600; }
 .design-page [data-design-complete-settings][open] > summary { margin-bottom: .8rem; }

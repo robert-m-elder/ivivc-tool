@@ -26,6 +26,7 @@
     <script src="{{ url_for('static', filename='js/design-combined-inspection.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/design-schedule-inspection.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/design-combined-inputs.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/design-combined-overview.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/design.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/design-data.js') }}" defer></script>
 </head>
@@ -210,6 +211,7 @@
                 </div>
 
                 <div data-design-task="combined"{% if settings.task != 'combined' %} hidden{% endif %}>
+                    {% include 'design/_combined_setup_overview.html' %}
                     <section class="design-section design-input-box" data-input-environment="paired" data-input-purpose="assessment" aria-labelledby="combined-assessment-heading">
                         <h3 id="combined-assessment-heading" tabindex="-1">1 · Assessments</h3>
                         {{ combined_assessments(planning_models, cal_options, datasets) }}
