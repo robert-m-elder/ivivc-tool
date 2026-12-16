@@ -5,6 +5,8 @@ not infer observations from reference curves or treat assessed fits as successes
 """
 from __future__ import annotations
 
+from .design_combined_overview import completed_combined_overview
+
 
 _SIDES = ('in_vitro', 'in_vivo')
 _LABELS = {'in_vitro': 'In vitro', 'in_vivo': 'In vivo'}
@@ -206,9 +208,12 @@ def _comparison(result, task, descriptions):
         choices.append(('Assessed IVIVC models', assessed_models))
     choices.append(('Assessments', _join(outcomes)))
     requested = settings.get('requested_candidate_count', len(result.designs))
-    return dict(narrative=narrative, choices=choices,
-                interpretation=_interpretation(missing_truth=missing_truth),
-                calculation=_calculation(result, requested))
+    context = dict(narrative=narrative, choices=choices,
+                   interpretation=_interpretation(missing_truth=missing_truth),
+                   calculation=_calculation(result, requested))
+    if combined:
+        context['overview'] = completed_combined_overview(result, descriptions, context)
+    return context
 
 
 def build_result_context(result, task, model_descriptions):

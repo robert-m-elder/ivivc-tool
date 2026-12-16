@@ -341,6 +341,10 @@
 }
 .design-page .design-result-context-choices dt { font-weight: 600; }
 .design-page .design-result-context-choices dd { margin: 0; overflow-wrap: anywhere; }
+.design-page .design-completed-overview { row-gap: .7rem; }
+.design-page [data-combined-overview-section] > p { margin: 0; }
+.design-page [data-combined-overview-section] > p + p { margin-top: .25rem; }
+.design-page .design-overview-models { margin: .25rem 0 0; padding-inline-start: 1.2rem; }
 .design-page [data-design-complete-settings] > summary { cursor: pointer; font-weight: 600; }
 .design-page [data-design-complete-settings][open] > summary { margin-bottom: .8rem; }
 @media (max-width: 40rem) {

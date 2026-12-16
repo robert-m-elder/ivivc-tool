@@ -225,11 +225,22 @@ retained in the file-mapping descriptions. Inactive choices are omitted;
 missing historical counts or precision are not inferred. Active variability
 assumptions remain available even if no generated candidate can be assessed.
 
-Results begin with **Inputs and interpretation**: a short description of what
-was done, the main source/model choices, and the calculation context. The
-wording distinguishes assumed references, retained observations, and simulated
-measurements. It also identifies when requested designs could not be assessed.
-Brief interpretation remains visible alongside these choices.
+Results begin with **Calculation used for these results**. Six labeled items
+describe the purpose, expected behavior, retained measurements, compared designs,
+analysis within each simulated study, and results calculated. Model names appear
+beside their roles: reference-building IVIVCs and fitted references are separate
+from schedule-generation, recovery, and assessed IVIVC models. The overview
+identifies named and systematic allocations, requested generated time counts and
+replicate choices, and requested versus assessed designs. Retained rows are not
+treated as independent replicate totals. No new measurements are claimed for a
+retained-only comparison, and a failed generation request does not become a
+completed assessment. Selected endpoints and outcome-availability guidance stay
+visible. Brief interpretation remains alongside the overview.
+
+This overview uses the completed calculation's retained records. Editing the
+inputs or changing which designs are inspected does not rewrite it. A live
+setup overview, guided starting points, and a calculation map are separate
+planned interface work.
 
 **Complete settings used** is immediately below and starts collapsed. Expand it
 to inspect all settings, model roles/equations, and candidate-count combinations.

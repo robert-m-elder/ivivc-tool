@@ -1105,7 +1105,19 @@ was completed. Requested design counts remain separate from assessed counts,
 including planning sizes omitted by timing feasibility. The common simulation
 count uses the retained comparison results.
 
-Combined results follow this order: **Inputs and interpretation**, a closed
+Combined adds a six-part **Calculation used for these results** overview through
+`utilities/design_combined_overview.py`. It reads only the retained context,
+model descriptions, candidate manifest, generation outcomes, and analyzed
+observations. Its ordered sections describe purpose, expected behavior,
+retained measurements, compared designs, repeated study analysis, and calculated
+results. Model rows preserve roles even when several roles use the same family;
+generation-only models are not presented as recovery fits. Requested count
+choices include unavailable generated designs, while assessed counts come from
+the actual comparison. Retained-row counts do not infer historical replicate
+totals. The server renders this completed overview without client-side state or
+additional calculations, and inspection selection does not filter it.
+
+Combined results follow this order: **Calculation used for these results**, a closed
 **Complete settings used** disclosure immediately below, expanded **References
 and source data**, systematic matrix and
 performance plot, compact **Designs and selected outcome** table, selected sampling and

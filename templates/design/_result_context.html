@@ -1,11 +1,26 @@
-<h3 id="{{ context_prefix }}-context-heading" tabindex="-1">Inputs and interpretation</h3>
+{% set overview = result_context.overview|default(none) %}
+<h3 id="{{ context_prefix }}-context-heading" tabindex="-1">{{ overview.heading if overview else 'Inputs and interpretation' }}</h3>
 <div data-design-result-context>
+{% if overview %}
+<dl class="design-result-context-choices design-completed-overview" data-combined-calculation-overview>
+    {% for section in overview.sections %}
+    <dt>{{ section.label }}</dt>
+    <dd data-combined-overview-section="{{ section.key }}">
+        {% for line in section.lines %}<p>{{ line }}</p>{% endfor %}
+        {% if section.models %}<ul class="design-overview-models">
+            {% for model in section.models %}<li>{{ model.role }}: {{ model.label }}</li>{% endfor %}
+        </ul>{% endif %}
+    </dd>
+    {% endfor %}
+</dl>
+{% else %}
 {% for paragraph in result_context.narrative %}<p>{{ paragraph }}</p>{% endfor %}
 {% if result_context.choices %}
 <dl class="design-result-context-choices">
     {% for label, value in result_context.choices %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}
 </dl>
 {% endif %}
+{% endif %}
 {% for paragraph in result_context.interpretation %}<p class="design-help">{{ paragraph }}</p>{% endfor %}
-{% if result_context.calculation %}<p class="design-help">{{ result_context.calculation }}</p>{% endif %}
+{% if not overview and result_context.calculation %}<p class="design-help">{{ result_context.calculation }}</p>{% endif %}
 </div>
