@@ -1145,11 +1145,31 @@ It uses selected option labels for model names and keeps reference-building,
 generation/recovery, and assessed IVIVC roles separate. It does not fetch,
 interpret uploads, generate schedules, or change form values. Upload descriptions
 use current file selections and mapping controls, never retained preview rows.
-Missing inputs and existing count/workload issues appear in a polite status
-region; no readiness or feasibility determination is made. Text is inserted
+Missing inputs and existing count/workload issues appear beside their setup
+entries; no readiness or feasibility determination is made. Text is inserted
 with native text nodes, preserving file controls, focus, and disclosure state.
 An unavailable optional renderer cannot block editing or calculation. Completed
 result markup and its captured inputs remain separate from this live record.
+
+The descriptor retains structured `entries`, destinations, and issues alongside
+the text/model records used by the map. Issue identities use setting IDs and
+codes, including exact dynamically loaded column controls with their file input
+as a fallback. Entry ownership uses those identities, without parsing displayed
+messages. Missing files and models retain visible placeholders. Labels and amber
+highlighting apply to the issue text at its entry, leaving neighboring settings
+unmarked. A shared issue affecting several model roles counts once. Intentional
+no-reference or zero-addition choices remain informational. The existing polite
+status announces a compact count; an initially closed linked checklist and a
+count beside the overview title support scanning when details are collapsed.
+
+Ordinary entries also expose contextual editing links. The controller handles
+them as input navigation: recheck the destination, fall back to its file or
+section if it has disappeared or become inactive, open ancestor disclosures,
+and focus/scroll to the control. Navigation updates the navigation revision,
+preserving the user's location when an in-flight calculation returns, without
+changing form values or the draft revision. Refreshed links preserve focus when
+their destination remains represented. The setup and checklist keep their native
+disclosure state, and the rendering adds no submitted fields or import requests.
 
 `DesignCombinedMap` renders the separate **Current calculation map** from the
 overview's normalized `flow` records. The overview resolves active controls once

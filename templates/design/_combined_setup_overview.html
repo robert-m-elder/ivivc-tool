@@ -1,5 +1,5 @@
 <details class="design-section design-setup-overview-panel" data-combined-setup-overview open hidden>
-    <summary id="combined-setup-overview-heading">Current calculation setup</summary>
+    <summary id="combined-setup-overview-heading">Current calculation setup <span class="design-option-summary" data-combined-setup-count hidden></span></summary>
     <p class="design-help">This overview describes the active inputs. It updates as you edit; completed results keep their original calculation overview.</p>
     <dl class="design-result-context-choices design-setup-overview">
         {% for key, label in [
@@ -11,4 +11,8 @@
         {% endfor %}
     </dl>
     <p class="design-help" data-combined-setup-status role="status" aria-live="polite"></p>
+    <details class="design-setup-issue-list" data-combined-setup-issues hidden>
+        <summary>Items to review</summary>
+        <ul data-combined-setup-issue-list></ul>
+    </details>
 </details>

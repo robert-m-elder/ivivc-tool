@@ -295,6 +295,21 @@ success, data interpretation, and outcome availability still require preview or
 calculation. The overview does not certify that a calculation is ready or feasible.
 It can be collapsed while editing and retains that choice when its text updates.
 
+Missing information appears beside the relevant setup entry, with a text label
+such as **Missing file**, **Missing input**, **Check mapping**, or **Check value**
+and an amber highlight on the attention message. Surrounding descriptions keep
+their normal appearance. Missing files and models stay visible as unselected
+entries. Intentional choices such as omitting a generating reference or making
+no additions do not become missing-input warnings. A compact count and the
+expandable **Items to review** checklist summarize the same issues.
+
+Use the links beside entries to choose files, review mappings, change models,
+or edit other settings, including settings that are already complete. Links
+open the containing disclosures and focus the relevant control. Mapping links
+use the current column controls, falling back to the file input when mappings
+have been replaced. Following a link preserves entered values and does not
+start a calculation or change the recorded inputs of completed results.
+
 **Current calculation map**, just below the live overview, shows these draft
 choices as expandable stages. Its paths update with active environments,
 reference sources, retained-data modes, selected assessments, allocations,

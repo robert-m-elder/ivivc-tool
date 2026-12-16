@@ -1216,6 +1216,29 @@
                 candidate.dataset.designSection === sectionSelect.value);
             if (button) navigateSection(button);
         });
+        root.addEventListener('click', event => {
+            const link = event.target.closest('[data-combined-setup-link]');
+            if (!link || !link.closest('[data-combined-setup-overview]') || task.value !== 'combined') return;
+            event.preventDefault();
+            const active = id => {
+                const target = document.getElementById(id);
+                if (!target || !root.contains(target) || target.disabled) return null;
+                for (let node = target; node && node !== root; node = node.parentElement) {
+                    if (node.hidden && node !== inputs) return null;
+                }
+                return target;
+            };
+            const target = active(link.dataset.setupTarget) || active(link.dataset.setupFallback) || active(link.dataset.setupSection);
+            if (!target) return;
+            navigationRevision++;
+            showView('inputs');
+            activeSection = link.dataset.setupSection;
+            syncNavigation();
+            if (target.getAttribute('tabindex') === null && !/^(INPUT|SELECT|TEXTAREA|BUTTON|A|SUMMARY)$/.test(target.tagName)) {
+                target.setAttribute('tabindex', '-1');
+            }
+            focusTarget(target);
+        });
         content.addEventListener('click', event => {
             const link = event.target.closest('[data-design-result-link]');
             if (!link) return;

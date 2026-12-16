@@ -353,6 +353,12 @@
 .design-page .design-starting-point-controls .design-field { flex: 1 1 18rem; min-width: 0; margin: 0; }
 .design-page .design-starting-point-controls button { flex: 0 1 auto; }
 .design-page .design-overview-models { margin: .25rem 0 0; padding-inline-start: 1.2rem; }
+.design-page .design-setup-links { font-size: .85rem; }
+.design-page .design-setup-links > a,
+.design-page .design-setup-entry-issue > a { margin-inline-start: .55rem; white-space: normal; }
+.design-page .design-setup-entry-issue { display: block; margin-top: .15rem; font-size: .9rem; }
+.design-page .design-setup-attention { background: var(--app-warning-surface); color: var(--design-text); padding: .05rem .2rem; border-bottom: 2px solid var(--app-warning); box-decoration-break: clone; }
+.design-page .design-setup-issue-list { margin-top: .45rem; }
 .design-page .design-calculation-map-panel { margin: .8rem 0; }
 .design-page .design-calculation-map-panel > summary { font-weight: 600; cursor: pointer; }
 .design-page .design-calculation-map { margin-top: .75rem; }

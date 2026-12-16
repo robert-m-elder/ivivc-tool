@@ -65,6 +65,20 @@ class CombinedSetupOverviewMarkup(unittest.TestCase):
             self.assertLess(scripts.index(overview), scripts.index(controller))
             self.assertEqual(overview.split('/static/')[0], controller.split('/static/')[0])
 
+    def test_attention_summary_and_checklist_add_no_fields_or_extra_live_regions(self):
+        for page in self.pages:
+            children = [(tag, attrs, parents) for tag, attrs, parents in page.elements
+                        if any('data-combined-setup-overview' in row for _, row in parents)]
+            badge, = [attrs for _, attrs, _ in children if 'data-combined-setup-count' in attrs]
+            self.assertIn('hidden', badge)
+            checklist, = [(tag, attrs) for tag, attrs, _ in children if 'data-combined-setup-issues' in attrs]
+            self.assertEqual(checklist[0], 'details')
+            self.assertNotIn('open', checklist[1])
+            self.assertIn('hidden', checklist[1])
+            self.assertEqual(len([attrs for _, attrs, _ in children if 'aria-live' in attrs]), 1)
+            self.assertEqual(len([attrs for _, attrs, _ in children if 'data-combined-setup-issue-list' in attrs]), 1)
+            self.assertFalse(any(tag in ('input', 'select', 'textarea', 'button') for tag, _, _ in children))
+
     def test_live_map_has_an_independent_closed_owner_and_no_submitted_fields(self):
         for page in self.pages:
             owner, = [(tag, attrs, parents) for tag, attrs, parents in page.elements
