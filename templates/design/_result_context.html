@@ -13,6 +13,7 @@
     </dd>
     {% endfor %}
 </dl>
+{% include 'design/_combined_calculation_map.html' %}
 {% else %}
 {% for paragraph in result_context.narrative %}<p>{{ paragraph }}</p>{% endfor %}
 {% if result_context.choices %}

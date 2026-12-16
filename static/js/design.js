@@ -1000,6 +1000,7 @@
 
         function updateDraftStatus() {
             const combinedCounts = syncCombinedReplicates();
+            refreshStartingPoints();
             try { window.DesignCombinedOverview?.update(root, combinedCounts, document); }
             catch (error) {
                 // An optional explanation cannot block input editing or calculations.
@@ -1027,6 +1028,14 @@
                 comparisonStatus.title = 'Configure the inputs, then choose Calculate.';
             }
             measureChrome();
+        }
+
+        function refreshStartingPoints() {
+            try { window.DesignCombinedStartingPoints?.refresh(root, document); }
+            catch (error) {
+                const panel = root.querySelector('[data-combined-starting-points]');
+                if (panel) panel.hidden = true;
+            }
         }
 
         function updateSamplingSummaries() {
@@ -1432,8 +1441,23 @@
             noteInputChange();
         });
         source.addEventListener('change', syncInputs);
-        form.addEventListener('input', noteInputChange);
-        form.addEventListener('change', () => { syncInputs(); noteInputChange(); });
+        root.addEventListener('click', event => {
+            const button = event.target.closest('[data-apply-combined-starting-point]');
+            if (!button || button.disabled || task.value !== 'combined') return;
+            event.preventDefault();
+            if (window.DesignCombinedStartingPoints?.apply(root, document, syncInputs)) {
+                clearErrors();
+                noteInputChange();
+            }
+        });
+        form.addEventListener('input', event => {
+            if (event.target.closest('[data-combined-starting-points]')) refreshStartingPoints();
+            else noteInputChange();
+        });
+        form.addEventListener('change', event => {
+            if (event.target.closest('[data-combined-starting-points]')) { refreshStartingPoints(); return; }
+            syncInputs(); noteInputChange();
+        });
 
         form.addEventListener('submit', async event => {
             event.preventDefault();

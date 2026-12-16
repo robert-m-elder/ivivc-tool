@@ -6,6 +6,8 @@ even when no complete candidate could be assessed.
 """
 from __future__ import annotations
 
+from .design_combined_map import completed_calculation_map
+
 
 _SIDES = ('in_vitro', 'in_vivo')
 _LABELS = {'in_vitro': 'In vitro', 'in_vivo': 'In vivo'}
@@ -124,7 +126,7 @@ def completed_combined_overview(result, descriptions, context):
         calculated.append('Selected recovery endpoints: ' + (endpoints or 'none') + '.')
     if assessed:
         calculated.append('Outcome availability and fit failures are reported with each assessment.')
-    return dict(heading='Calculation used for these results', sections=[
+    overview = dict(heading='Calculation used for these results', sections=[
         dict(key='purpose', label='Purpose', lines=purpose, models=[]),
         dict(key='expected_behavior', label='Expected behavior', lines=reference,
              models=_model_rows(descriptions, 'reference')),
@@ -136,3 +138,5 @@ def completed_combined_overview(result, descriptions, context):
              models=_model_rows(descriptions, 'analysis')),
         dict(key='calculated_results', label='Results calculated', lines=calculated, models=[]),
     ])
+    overview['map'] = completed_calculation_map(result, overview)
+    return overview

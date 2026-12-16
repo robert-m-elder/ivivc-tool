@@ -9,10 +9,11 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "../static/js/design.js"), "utf8");
 const combinedInputsSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-inputs.js"), "utf8");
 const combinedOverviewSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-overview.js"), "utf8");
+const startingPointsSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-starting-points.js"), "utf8");
 
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
-function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations, overview,
+function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations, overview, startingPoints,
                   mountPrefix = ""} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
@@ -382,6 +383,12 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     if (combined) {
         const group = element("div", {"data-design-task": "combined"}, inputs);
         const controls = combinedControls = {group, sides: {}, recovery: {}, candidates: []};
+        const starting = controls.startingPoints = {panel: element("section", {"data-combined-starting-points": "", hidden: ""}, group)};
+        starting.choice = element("select", {id: "combined-starting-point"}, starting.panel);
+        const placeholder = element("option", {value: ""}, starting.choice); placeholder.textContent = "Choose a starting point";
+        starting.apply = element("button", {type: "button", "data-apply-combined-starting-point": "", disabled: ""}, starting.panel);
+        starting.description = element("p", {"data-combined-starting-point-description": ""}, starting.panel);
+        starting.status = element("p", {"data-combined-starting-point-status": "", role: "status", "aria-live": "polite"}, starting.panel);
         const overview = controls.overview = {panel: element("details", {"data-combined-setup-overview": "", hidden: ""}, group), sections: {}};
         overview.panel.open = true;
         for (const key of ['purpose', 'expected_behavior', 'retained_measurements', 'compared_designs', 'study_analysis', 'calculated_results']) {
@@ -667,7 +674,9 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     });
     vm.runInContext(combinedInputsSource, context, {filename: "design-combined-inputs.js"});
     vm.runInContext(combinedOverviewSource, context, {filename: "design-combined-overview.js"});
+    vm.runInContext(startingPointsSource, context, {filename: "design-combined-starting-points.js"});
     if (overview !== undefined) context.window.DesignCombinedOverview = overview;
+    if (startingPoints !== undefined) context.window.DesignCombinedStartingPoints = startingPoints;
     vm.runInContext(source, context, {filename: "design.js"});
 
     async function emit(node, type, extra = {}) {
@@ -4234,4 +4243,214 @@ test('live overview excludes unused baseline settings and replicate counts from 
     await page.emit(controls.endpoints.t50, 'change');
     assert.match(parts.compared_designs.textContent, /milestone baseline: 4/);
     assert.equal(page.requests.length, 0);
+});
+
+async function chooseStartingPoint(page, id, apply = true) {
+    const controls = page.combined.startingPoints;
+    controls.choice.value = id;
+    await page.emit(controls.choice, 'input');
+    await page.emit(controls.choice, 'change');
+    if (apply) await page.emit(controls.apply, 'click');
+}
+
+test('starting-point previews are display-only and do not replace a current calculation', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const controls = page.combined.startingPoints;
+    assert.equal(controls.panel.hidden, false);
+    assert.equal(controls.apply.disabled, true);
+    assert.equal(controls.choice.querySelectorAll('option').length, 6);
+    await page.successfulCalculation('<section>Original completed calculation</section>');
+    await page.emit(page.inputsButton, 'click');
+    const before = Array.from(page.submitted().entries());
+    await chooseStartingPoint(page, 'balance-effort', false);
+    assert.match(controls.description.textContent, /independent time-point and replicate-count grids/);
+    assert.match(controls.status.textContent, /no starting point applied/);
+    assert.equal(controls.apply.disabled, false);
+    assert.deepEqual(Array.from(page.submitted().entries()), before);
+    assert.equal(page.comparisonStatus.dataset.state, 'current');
+    assert.equal(page.content.innerHTML, '<section>Original completed calculation</section>');
+    assert.equal(page.requests.length, 1);
+    await chooseStartingPoint(page, '', false);
+    assert.equal(controls.apply.disabled, true);
+});
+
+test('all five starting points populate their stated workflow through the ordinary Combined controls', async () => {
+    for (const [id, vivoMode, vitroMode, recovery, ivivc, sweep] of [
+        ['new-in-vivo', 'prospective', null, [false, true], false, 'matched'],
+        ['extend-in-vivo', 'additions', null, [false, true], false, 'matched'],
+        ['calibration', 'prospective', 'fixed', [false, false], true, 'matched'],
+        ['balance-effort', 'prospective', 'prospective', [true, true], false, 'independent'],
+        ['retained-only', 'fixed', 'fixed', [false, true], false, null],
+    ]) {
+        const page = fixture({combined: true, sweeps: true});
+        page.task.value = 'combined'; await page.emit(page.task, 'change');
+        await chooseStartingPoint(page, id);
+        const combined = page.combined, data = page.submitted();
+        assert.equal(combined.sides.in_vivo.mode.value, vivoMode, id);
+        if (vitroMode) assert.equal(combined.sides.in_vitro.mode.value, vitroMode, id);
+        assert.deepEqual(['in_vitro', 'in_vivo'].map(side => combined.recovery[side].checked), recovery, id);
+        assert.equal(combined.ivivc.checked, ivivc, id);
+        assert.equal(combined.sweep.enabled.checked, Boolean(sweep), id);
+        if (sweep) assert.equal(data.get('combined_sweep_mode'), sweep, id);
+        assert.doesNotMatch(combined.startingPoints.status.textContent, /Customized|no starting point applied/, id);
+        if (id === 'calibration') {
+            assert.equal(data.get('combined_relationship'), 'on');
+            assert.equal(data.has('combined_assess_target'), false);
+            assert.equal(combined.sides.in_vitro.existing.disabled, false);
+        }
+        if (id === 'retained-only') {
+            assert.equal(data.has('combined_sweep_enabled'), false);
+            assert.equal(data.has('combined_candidate_0_name'), true);
+            assert.equal(data.has('combined_candidate_0_in_vivo_times'), false);
+            assert.match(combined.overview.sections.purpose.textContent, /No new measurements are proposed/);
+        }
+        assert.equal(page.requests.length, 0);
+    }
+});
+
+test('starting-point labels follow controlled choices while scientific edits stay authoritative', async () => {
+    const page = fixture({planning: true, combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    await chooseStartingPoint(page, 'new-in-vivo');
+    const vivo = page.combined.sides.in_vivo, status = page.combined.startingPoints.status;
+    vivo.value.value = '.08'; await page.emit(vivo.value, 'input');
+    vivo.model.value = 'linear'; await page.emit(vivo.model, 'change');
+    assert.equal(status.textContent, 'Current setup: Plan an in vivo study.');
+    vivo.mode.value = 'additions'; await page.emit(vivo.mode, 'change');
+    assert.match(status.textContent, /Customized from Plan an in vivo study/);
+    await chooseStartingPoint(page, 'balance-effort', false);
+    assert.match(status.textContent, /Customized from Plan an in vivo study/);
+    assert.equal(vivo.mode.value, 'additions');
+    vivo.mode.value = 'prospective'; await page.emit(vivo.mode, 'change');
+    assert.equal(status.textContent, 'Current setup: Plan an in vivo study.');
+    assert.equal(page.combined.startingPoints.choice.value, 'balance-effort');
+    page.task.value = 'study'; await page.emit(page.task, 'change');
+    assert.equal(page.combined.startingPoints.panel.hidden, true);
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    assert.equal(status.textContent, 'Current setup: Plan an in vivo study.');
+    assert.equal(vivo.model.value, 'linear');
+});
+
+test('applying a starting point preserves files, compatible references, model choices, noise, and named designs', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    vivo.source.value = 'ivivc'; vivo.model.value = 'linear'; vivo.observation.value = 'constant_cv';
+    vivo.value.value = '.12'; vivo.minimum.value = '.007'; vivo.extrapolation.checked = true;
+    controls.reference.pair.in_vitro.value = 'exponential_normalized';
+    controls.pair.in_vivo.value = 'stretched_exponential';
+    page.simulations.value = '19'; controls.referenceDraws.value = '47'; controls.normalization.value = 'initial_value';
+    const calibration = {name: 'source-pair.csv', size: 9, lastModified: 1};
+    const target = {name: 'reference-target.csv', size: 6, lastModified: 2};
+    const retained = {name: 'retained.csv', size: 4, lastModified: 3};
+    controls.reference.calibrationFile.files = [calibration]; controls.reference.targetFile.files = [target]; vivo.existing.files = [retained];
+    await page.emit(vivo.source, 'change'); await page.emit(controls.add, 'click');
+    const named = controls.candidates[0];
+    named.name.value = 'My entered design'; named.sides.in_vivo.times.value = '0,3,9'; named.sides.in_vivo.replicates.value = '2,4';
+    await page.emit(named.name, 'input');
+    named.name.focus(); controls.overview.panel.open = false;
+    await chooseStartingPoint(page, 'extend-in-vivo');
+    assert.equal(vivo.source.value, 'ivivc'); assert.equal(vivo.model.value, 'linear');
+    assert.equal(vivo.observation.value, 'constant_cv'); assert.equal(vivo.value.value, '.12'); assert.equal(vivo.minimum.value, '.007');
+    assert.equal(vivo.extrapolation.checked, true);
+    assert.equal(controls.reference.calibrationFile.files[0], calibration);
+    assert.equal(controls.reference.targetFile.files[0], target); assert.equal(vivo.existing.files[0], retained);
+    assert.equal(controls.reference.pair.in_vitro.value, 'exponential_normalized');
+    assert.equal(controls.pair.in_vivo.value, 'stretched_exponential');
+    assert.equal(page.simulations.value, '19'); assert.equal(controls.referenceDraws.value, '47');
+    assert.equal(controls.normalization.value, 'initial_value');
+    assert.equal(named.row.dataset.combinedActive, 'true'); assert.equal(named.name.value, 'My entered design');
+    assert.equal(named.sides.in_vivo.times.value, '0,3,9'); assert.equal(named.sides.in_vivo.replicates.value, '2,4');
+    assert.equal(controls.overview.panel.open, false); assert.equal(page.document.activeElement, named.name);
+    assert.equal(page.requests.length, 0);
+});
+
+test('starting-point switches retain independent and matched count entries through existing caches', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    await chooseStartingPoint(page, 'balance-effort');
+    const sweep = page.combined.sweep;
+    sweep.sides.in_vitro.times.value = '3,5'; sweep.sides.in_vitro.replicates.value = '2';
+    sweep.sides.in_vivo.times.value = '4'; sweep.sides.in_vivo.replicates.value = '1,3';
+    await page.emit(sweep.sides.in_vivo.replicates, 'input');
+    await chooseStartingPoint(page, 'new-in-vivo');
+    sweep.times.value = '3,4'; sweep.replicates.value = '1,2'; await page.emit(sweep.times, 'input');
+    await chooseStartingPoint(page, 'balance-effort');
+    assert.equal(sweep.sides.in_vitro.times.value, '3,5'); assert.equal(sweep.sides.in_vitro.replicates.value, '2');
+    assert.equal(sweep.sides.in_vivo.times.value, '4'); assert.equal(sweep.sides.in_vivo.replicates.value, '1,3');
+    assert.equal(sweep.times.value, '3,4'); assert.equal(sweep.replicates.value, '1,2');
+    assert.match(page.combined.overview.sections.calculated_results.textContent, /4 candidate designs requested/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('retained-only starting point reuses stored named data and tracks an available baseline', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const controls = page.combined;
+    await page.emit(controls.add, 'click');
+    const stored = controls.candidates[0];
+    stored.name.value = 'Retained analysis'; stored.sides.in_vivo.times.value = '2,9'; stored.sides.in_vivo.replicates.value = '4';
+    await page.emit(stored.remove, 'click');
+    assert.equal(stored.row.dataset.combinedActive, 'false');
+    await chooseStartingPoint(page, 'retained-only');
+    assert.equal(stored.row.dataset.combinedActive, 'true'); assert.equal(stored.name.value, 'Retained analysis');
+    assert.equal(stored.sides.in_vivo.times.value, '2,9'); assert.equal(stored.sides.in_vivo.replicates.value, '4');
+    assert.equal(page.submitted().has('combined_candidate_0_in_vivo_times'), false);
+    assert.match(controls.overview.sections.calculated_results.textContent, /1 candidate designs requested/);
+    await page.emit(controls.add, 'click');
+    const second = controls.candidates[1]; second.name.value = 'Another retained label';
+    await chooseStartingPoint(page, 'retained-only');
+    assert.equal(second.row.dataset.combinedActive, 'true'); assert.equal(second.name.value, 'Another retained label');
+    await page.emit(second.remove, 'click'); await page.emit(stored.remove, 'click');
+    assert.match(controls.startingPoints.status.textContent, /Customized from Assess existing measurements/);
+    await page.emit(controls.add, 'click');
+    assert.equal(controls.startingPoints.status.textContent, 'Current setup: Assess existing measurements.');
+    assert.equal(page.requests.length, 0);
+});
+
+test('applying a starting point during calculation preserves its submitted inputs and completed result', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const pending = page.emit(page.form, 'submit', {submitter: page.calculate});
+    const submitted = new Map(page.requests[0].options.body.entries());
+    await chooseStartingPoint(page, 'extend-in-vivo');
+    assert.equal(submitted.get('combined_in_vivo_mode'), 'prospective');
+    assert.equal(page.submitted().get('combined_in_vivo_mode'), 'additions');
+    const completed = '<section>Original completed overview</section>';
+    page.requests[0].resolve({ok: true, json: async () => ({ok: true, html: completed})}); await pending;
+    assert.equal(page.content.innerHTML, completed); assert.equal(page.comparisonStatus.dataset.state, 'stale');
+    assert.match(page.combined.startingPoints.status.textContent, /Add measurements to an ongoing study/);
+    await page.emit(page.form, 'submit', {submitter: page.combined.startingPoints.apply});
+    assert.equal(page.requests.length, 1);
+});
+
+test('previewing a starting point during calculation does not count as a draft edit', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const pending = page.emit(page.form, 'submit', {submitter: page.calculate});
+    await chooseStartingPoint(page, 'balance-effort', false);
+    page.requests[0].resolve({ok: true, json: async () => ({ok: true, html: '<section>Current result</section>'})}); await pending;
+    assert.equal(page.comparisonStatus.dataset.state, 'current');
+    assert.equal(page.results.hidden, false); assert.equal(page.inputs.hidden, true);
+    assert.equal(page.combined.recovery.in_vitro.checked, false);
+    assert.equal(page.requests.length, 1);
+});
+
+test('unsupported or unavailable starting-point controls cannot partially change a working form', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const before = Array.from(page.submitted().entries());
+    await chooseStartingPoint(page, 'unknown-starting-point');
+    assert.equal(page.combined.startingPoints.apply.disabled, true);
+    assert.deepEqual(Array.from(page.submitted().entries()), before);
+    page.combined.sweep.mode.setAttribute('id', 'unavailable-sweep-mode');
+    await chooseStartingPoint(page, 'balance-effort');
+    assert.equal(page.combined.startingPoints.apply.disabled, true);
+    assert.match(page.combined.startingPoints.description.textContent, /required controls are unavailable/);
+    assert.equal(page.combined.recovery.in_vitro.checked, false);
+    const ordinary = fixture({combined: true, startingPoints: null});
+    ordinary.task.value = 'combined'; await ordinary.emit(ordinary.task, 'change');
+    assert.equal(ordinary.combined.startingPoints.panel.hidden, true);
+    await ordinary.successfulCalculation(); assert.equal(ordinary.summary.hidden, true);
 });

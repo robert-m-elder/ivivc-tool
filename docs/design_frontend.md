@@ -1117,6 +1117,26 @@ the actual comparison. Retained-row counts do not infer historical replicate
 totals. The server renders this completed overview without client-side state or
 additional calculations, and inspection selection does not filter it.
 
+`utilities/design_combined_map.py` extends that retained overview with a
+completed calculation map. `_combined_calculation_map.html` renders native,
+initially closed disclosures for the map and its stages. Responsive CSS grids
+and decorative connectors show proposed versus retained observations, recovery
+and IVIVC branches, and their separate outcomes. Reference-construction steps
+keep source/calibration/target data, fitted reference models, and one-time
+weight updates distinct from the study assessments. The map lists only selected
+analyses and outputs; assumed truth never becomes a study measurement.
+
+Requested future paths come from retained modes and generation outcomes, while
+actual simulation comes from assessed candidates' new-measurement counts.
+Assessment state comes from the comparison itself. These separate records
+handle partial failures and a retained baseline assessed after every proposed
+generated schedule failed. Stage status describes execution, not fit success;
+per-outcome availability remains in the existing results. The map stays within
+the shared completed context, outside candidate filtering, and reads neither
+the editable form nor generation previews. It adds no JavaScript dependency,
+fitting, schedule generation, or simulation. The separate editable-setup map
+remains future work.
+
 `DesignCombinedOverview` provides the separate **Current calculation setup**
 disclosure above the Combined controls. `design.js` supplies the existing
 candidate-expansion and workload records after input synchronization. The
@@ -1131,6 +1151,25 @@ region; no readiness or feasibility determination is made. Text is inserted
 with native text nodes, preserving file controls, focus, and disclosure state.
 An unavailable optional renderer cannot block editing or calculation. Completed
 result markup and its captured inputs remain separate from this live record.
+
+`DesignCombinedStartingPoints` adds five optional workflow starting points above
+the live overview. Its picker has no submitted name and previews changes until
+the explicit **Apply starting point** action. The controller applies the
+selected assessment/mode/sweep fields, invokes the existing `syncInputs()` path
+once, and records one draft edit. It preserves scientific inputs and existing
+named designs, enabling a named baseline only when the retained-only starting
+point needs one. Source and count caches keep their existing switching rules.
+All target controls are checked before mutation; an incomplete or unavailable
+optional component leaves ordinary calculation available.
+
+The applied label tracks only the structural fields set by that starting point
+and, where required, the presence of a named baseline. Subsequent changes to
+those fields display **Customized from…**; model, source, and numeric edits stay
+authoritative without resetting the form. Picker input/change events update
+only the preview, so they do not alter freshness or count as edits during a
+pending calculation. Applying does change the current draft, and an in-flight
+comparison still retains its submitted inputs and completed overview. No
+starting-point identifier or label is submitted as a second configuration.
 
 Combined results follow this order: **Calculation used for these results**, a closed
 **Complete settings used** disclosure immediately below, expanded **References

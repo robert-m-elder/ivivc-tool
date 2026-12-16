@@ -40,6 +40,33 @@ whose performance you want to assess. It stays the same across candidates. It
 is separate from any target used to generate an in vivo reference and from the
 calibration observations simulated for each candidate.
 
+## Start with a common question
+
+The optional **Guided starting points** panel appears above the live setup
+overview. Choosing an item previews its changes; **Apply starting point** sets
+those workflow choices in the ordinary controls. Selecting an item alone does
+not change inputs or make completed results out of date.
+
+| Starting point | Initial workflow |
+| --- | --- |
+| Plan an in vivo study | New in vivo study, in vivo recovery, matched count sweep. |
+| Add measurements to an ongoing study | Retained in vivo observations plus additions, in vivo recovery, matched count sweep. |
+| Compare IVIVC calibration plans | New in vivo calibration measurements, retained in vitro observations, IVIVC relationship assessment, matched count sweep; independent target assessment starts off. |
+| Balance in vitro and in vivo effort | New studies and curve recovery in both environments, independent count grids; IVIVC assessment can be added afterward. |
+| Assess existing measurements | Both study modes set to retained-only, in vivo recovery, no systematic sweep; a named baseline row is enabled if needed. |
+
+Uploads, source/model choices, variability, preprocessing, numeric entries, and
+named-design values remain available. Compatible references and existing named
+designs remain selected; the normal source controls resolve an incompatible
+reference choice when study mode changes. Review the expected-behavior source,
+required uploads, and live overview before calculating. A starting point does
+not establish that the data, requested workload, or study design are feasible.
+
+The **Current setup** label identifies the applied starting point. Editing a
+workflow choice set by that starting point changes the label to **Customized
+from…**. Model, source, and numeric edits do not reapply or reset the starting
+point. Selecting a different item previews another option until Apply is used.
+
 ## Set up a comparison
 
 1. **Select the assessments.** Choose curve recovery in either environment,
@@ -240,6 +267,23 @@ visible. Brief interpretation remains alongside the overview.
 This overview uses the completed calculation's retained records. Editing the
 inputs or changing which designs are inspected does not rewrite it.
 
+The collapsed **Calculation map** beneath the overview shows the completed
+data paths. Expand it, then open individual stages to inspect their inputs,
+models, and options. Proposed measurements pass through reference preparation,
+candidate allocations, and future-measurement simulation. Retained observations
+follow a separate path and stay fixed. Recovery and IVIVC assessment branches
+share each study's observations; assumed truth is used for outcome evaluation.
+Reference-building IVIVCs and their target data remain separate from the
+assessed IVIVC and independent assessment targets.
+
+Stage labels distinguish prepared references, requested allocations, stages
+that ran, and stages that did not run. They do not certify successful fits or
+complete outcome availability; those counts remain beside the results. A
+retained-only comparison omits new-measurement simulation. If proposed schedule
+generation fails but a retained baseline can be assessed, the map shows those
+execution states separately. The map uses captured records and performs no
+additional fitting or simulation.
+
 Above the Combined inputs, **Current calculation setup** describes the active
 choices using the same six-part structure, with **Results to calculate** for
 the prospective outputs. It updates locally as assessments, source/model roles,
@@ -250,7 +294,7 @@ workload messages reuse the existing request helpers. Generated times, fitting
 success, data interpretation, and outcome availability still require preview or
 calculation. The overview does not certify that a calculation is ready or feasible.
 It can be collapsed while editing and retains that choice when its text updates.
-Guided starting points and a calculation map remain planned interface work.
+A live map of the editable setup remains planned interface work.
 
 **Complete settings used** is immediately below and starts collapsed. Expand it
 to inspect all settings, model roles/equations, and candidate-count combinations.

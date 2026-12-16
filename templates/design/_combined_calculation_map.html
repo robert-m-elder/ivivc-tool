@@ -1,0 +1,63 @@
+{% macro models(rows) -%}
+{% if rows %}<ul class="design-overview-models">{% for model in rows %}<li>{{ model.role }}: {{ model.label }}</li>{% endfor %}</ul>{% endif %}
+{%- endmacro %}
+{% macro node(item) -%}
+<details class="design-calculation-node" data-calculation-map-node="{{ item.key }}" data-calculation-map-state="{{ item.state }}">
+    <summary><span class="design-calculation-node-title">{{ item.title }}</span> <span class="design-calculation-node-state">{{ item.status }}</span><span class="design-calculation-node-summary">{{ item.summary }}</span></summary>
+    <div class="design-calculation-node-body">
+        {% for line in item.lines %}<p>{{ line }}</p>{% endfor %}
+        {{ models(item.models) }}
+        {% if item.steps %}<ol class="design-calculation-path">{% for step in item.steps %}<li>{{ step.title }}{{ models(step.models) }}</li>{% endfor %}</ol>{% endif %}
+        {% for reference in item.references %}{{ node(reference) }}{% endfor %}
+    </div>
+</details>
+{%- endmacro %}
+{% macro connector(label) -%}
+<div class="design-calculation-connector"><span aria-hidden="true"></span><p class="design-help">{{ label }}</p></div>
+{%- endmacro %}
+{% set calculation_map = overview.map %}
+<details class="design-calculation-map-panel" data-combined-calculation-map>
+    <summary id="combined-calculation-map-heading">Calculation map</summary>
+    <p class="design-help">This map describes the completed calculation. Open a stage to inspect its data and model roles. Prepared references supply assumptions; they do not count as study measurements. Stage labels describe execution, with individual outcome availability reported below.</p>
+    <div class="design-calculation-map" data-calculation-map-phase="{{ calculation_map.phase }}">
+        <div class="design-calculation-map-inputs">
+            {% if calculation_map.proposed %}
+            <section class="design-calculation-lane">
+                <h4>Proposed measurements</h4>
+                {% for reference in calculation_map.references %}{{ node(reference) }}{% endfor %}
+                {{ connector('Reference and sampling assumptions') }}
+                {{ node(calculation_map.allocations) }}
+                {{ connector('Proposed times, replicates, and future variability') }}
+                {{ node(calculation_map.simulation) }}
+                {% if calculation_map.simulated %}{{ connector('New study observations') }}{% else %}<p class="design-help">No new observations entered from this branch.</p>{% endif %}
+            </section>
+            {% endif %}
+            {% if calculation_map.retained %}
+            <section class="design-calculation-lane">
+                <h4>Retained measurements</h4>
+                {% for retained in calculation_map.retained %}{{ node(retained) }}{% endfor %}
+                {% if calculation_map.assessed %}{{ connector('Unchanged study observations') }}{% else %}<p class="design-help">Retained for the requested assessment; no complete candidate was assessed.</p>{% endif %}
+            </section>
+            {% endif %}
+        </div>
+        {% if not calculation_map.proposed %}{{ node(calculation_map.allocations) }}{% endif %}
+        <div class="design-calculation-map-inputs">
+            {{ node(calculation_map.observations) }}
+            {{ node(calculation_map.truth) }}
+        </div>
+        {% if calculation_map.assessed %}{{ connector('Fit the study observations; compare with assumed truth where available') }}{% else %}<p class="design-help">The requested analysis branches below did not run.</p>{% endif %}
+        <div class="design-calculation-map-analyses">
+            {% for branch in calculation_map.analyses %}
+            <section class="design-calculation-lane" data-calculation-map-analysis="{{ branch.kind }}">
+                {{ node(branch.fit) }}
+                {% for output in branch.outputs %}
+                    {% if calculation_map.assessed %}{{ connector('Assessment summaries') }}{% endif %}
+                    {{ node(output) }}
+                {% endfor %}
+            </section>
+            {% endfor %}
+        </div>
+        {% if calculation_map.assessed %}{{ connector('Separate outcomes and their availability counts') }}{% endif %}
+        {{ node(calculation_map.results) }}
+    </div>
+</details>
