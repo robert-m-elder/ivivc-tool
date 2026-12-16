@@ -65,6 +65,31 @@ class CombinedSetupOverviewMarkup(unittest.TestCase):
             self.assertLess(scripts.index(overview), scripts.index(controller))
             self.assertEqual(overview.split('/static/')[0], controller.split('/static/')[0])
 
+    def test_live_map_has_an_independent_closed_owner_and_no_submitted_fields(self):
+        for page in self.pages:
+            owner, = [(tag, attrs, parents) for tag, attrs, parents in page.elements
+                      if 'data-combined-setup-map' in attrs]
+            self.assertEqual(owner[0], 'details')
+            self.assertNotIn('open', owner[1])
+            self.assertIn('hidden', owner[1])
+            self.assertTrue(any(row.get('data-design-task') == 'combined' for _, row in owner[2]))
+            self.assertFalse(any('data-combined-setup-overview' in row for _, row in owner[2]))
+            children = [(tag, attrs) for tag, attrs, parents in page.elements
+                        if any('data-combined-setup-map' in row for _, row in parents)]
+            summary, = [attrs for tag, attrs in children if tag == 'summary']
+            self.assertNotEqual(summary.get('tabindex'), '-1')
+            self.assertEqual(len([row for _, row in children if 'data-combined-setup-map-body' in row]), 1)
+            self.assertFalse(any(tag in ('input', 'select', 'textarea', 'button') for tag, _ in children))
+            self.assertFalse(any('aria-live' in attrs for _, attrs in children))
+
+    def test_map_script_uses_the_same_mount_prefix_and_loads_before_the_controller(self):
+        for page in self.pages:
+            scripts = [attrs['src'] for tag, attrs, _ in page.elements if tag == 'script' and 'src' in attrs]
+            renderer, = [name for name in scripts if name.endswith('/js/design-combined-map.js')]
+            controller, = [name for name in scripts if name.endswith('/js/design.js')]
+            self.assertLess(scripts.index(renderer), scripts.index(controller))
+            self.assertEqual(renderer.split('/static/')[0], controller.split('/static/')[0])
+
 
 if __name__ == '__main__':
     unittest.main()

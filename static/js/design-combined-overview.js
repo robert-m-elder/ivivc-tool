@@ -16,6 +16,10 @@
     const rendered = new WeakMap();
     const join = values => values.length < 2 ? values.join('') : values.slice(0, -1).join(', ') + ' and ' + values.at(-1);
     const choices = values => [...new Set(values.map(String))].join(', ');
+    const record = () => ({lines: [], models: [], inputs: []});
+    const append = (target, source) => {
+        for (const key of ['lines', 'models', 'inputs']) target[key].push(...source[key]);
+    };
 
     function describe(root, counts, document) {
         const selectedFields = new Map();
@@ -39,7 +43,7 @@
         };
         if (value('task') !== 'combined') return null;
 
-        const parts = Object.fromEntries(keys.map(key => [key, {key, lines: [], models: []}]));
+        const parts = Object.fromEntries(keys.map(key => [key, {key, ...record()}]));
         const notes = [];
         const need = (id, description) => {
             const text = value(id);
@@ -52,13 +56,17 @@
         }
         function dataset(section, id, role) {
             const input = field(id), file = input?.files?.[0];
+            const description = {role, filename: file?.name || null, needsMapping: false};
+            section.inputs.push(description);
             if (!file) { notes.push('Select ' + role.toLowerCase() + '.'); return; }
             section.lines.push(role + ': ' + file.name + ' (selected).');
             const container = input.closest('[data-design-dataset]');
             if (container && !container.querySelector('[data-column-fields]')) {
+                description.needsMapping = true;
                 notes.push('Load columns and check the mapping for ' + role.toLowerCase() + '.');
             } else if (container && Array.from(container.querySelectorAll('select')).some(node =>
                 field(node.id) && /__(time_column|response_column|ratio_column|sd_column)$/.test(node.id) && !node.value)) {
+                description.needsMapping = true;
                 notes.push('Complete the column mapping for ' + role.toLowerCase() + '.');
             }
         }
@@ -78,6 +86,7 @@
 
         const assessIVIVC = checked('combined_ivivc');
         const active = sides.filter(side => assessIVIVC || checked('combined_recover_' + side));
+        const flow = {sides: [], allocations: [], ivivc: null, relationship: null, target: null, endpoints: [], preprocessing: ''};
         const named = Array.from(root.querySelectorAll('[data-combined-candidate]')).filter(row =>
             row.dataset.combinedActive === 'true' && field('combined_candidate_' + row.dataset.combinedCandidate + '_name'));
         const sweep = checked('combined_sweep_enabled') && active.some(side => value('combined_' + side + '_mode') !== 'fixed');
@@ -97,7 +106,13 @@
         for (const side of active) {
             const title = labels[side], prefix = 'combined_' + side + '_';
             const mode = value(prefix + 'mode'), source = value(prefix + 'source');
-            const retained = ['additions', 'fixed'].includes(mode), reference = parts.expected_behavior;
+            const retained = ['additions', 'fixed'].includes(mode), reference = record();
+            const path = {side, label: title, mode, source, reference, retained: retained ? record() : null,
+                proposed: mode === 'prospective' || (mode !== 'fixed' && proposed(side)),
+                reweight: value(prefix + 'reference_update') === 'reweight_prior',
+                referenceApproach: source === 'ivivc' ? value('combined_reference_ivivc_approach') : '',
+                recovery: checked('combined_recover_' + side) ? record() : null, variability: record()};
+            flow.sides.push(path);
             if (source === 'file') {
                 reference.lines.push(title + ': fit a separate measured source to construct the assumed reference.');
                 dataset(reference, 'combined-' + side.replaceAll('_', '-') + '-source-file', title + ' measured source data');
@@ -125,11 +140,13 @@
             const permission = source === 'scaling' ? 'combined_reference_scaling_allow_extrapolation' : prefix + 'allow_extrapolation';
             if (field(permission)) reference.lines.push(title + ': fitted ' + (source === 'ivivc' ? 'reference' : 'source') +
                 ' extrapolation ' + (checked(permission) ? 'allowed; actual use will be checked.' : 'not allowed.'));
+            append(parts.expected_behavior, reference);
             if (retained) {
-                dataset(parts.retained_measurements, 'combined-existing-' + side.replaceAll('_', '-') + '-file', title + ' retained observations');
-                parts.retained_measurements.lines.push(title + ': retain the responses and precision on the analyzed scale; new replicates will not change historical precision.');
-                if (value(prefix + 'historical_error') === 'future_model') parts.retained_measurements.lines.push(
+                dataset(path.retained, 'combined-existing-' + side.replaceAll('_', '-') + '-file', title + ' retained observations');
+                path.retained.lines.push(title + ': retain the responses and precision on the analyzed scale; new replicates will not change historical precision.');
+                if (value(prefix + 'historical_error') === 'future_model') path.retained.lines.push(
                     title + ': use the selected variability model only where historical precision is missing; supplied SD/SEM takes precedence.');
+                append(parts.retained_measurements, path.retained);
             } else parts.retained_measurements.lines.push(title + ': no retained observations in this new study.');
 
             const allocations = counts?.sweep?.valid ? counts.sweep.variants.map(row => row.allocation[side]).filter(Boolean) : [];
@@ -138,6 +155,10 @@
             for (const row of named) {
                 const index = row.dataset.combinedCandidate, current = 'combined_candidate_' + index + '_' + side + '_';
                 const kind = value(current + 'kind'), times = kind === 'manual' ? value(current + 'times') : '';
+                if (kind === 'generated' || times) flow.allocations.push(title + ' — ' +
+                    (value('combined_candidate_' + index + '_name') || 'Unnamed design') + ': ' +
+                    (kind === 'generated' ? 'request N = ' + (value(current + 'number_of_times') || 'not supplied') + ' generated times' :
+                        'entered times = ' + times) + '; proposed replicates per time = ' + (value(current + 'replicates') || 'not supplied') + '.');
                 if (kind === 'generated') sizes.push(need(current + 'number_of_times', title.toLowerCase() + ' generated time count'));
                 if (kind === 'manual') {
                     entered = entered || Boolean(times);
@@ -183,16 +204,20 @@
                 let description = title + ' ' + role + ': ';
                 if (noise === 'time_profile_sd') {
                     description += 'time-dependent individual SD.';
-                    dataset(parts.compared_designs, 'combined-' + side.replaceAll('_', '-') + '-sd-profile-file', title + ' individual-SD profile');
+                    dataset(path.variability, 'combined-' + side.replaceAll('_', '-') + '-sd-profile-file', title + ' individual-SD profile');
                 } else {
                     description += (noise === 'constant_cv' ? 'CV (fraction) = ' : 'SD = ') +
                         need(prefix + 'observation_value', title.toLowerCase() + ' variability');
                     if (noise === 'constant_cv') description += '; minimum SD = ' + need(prefix + 'minimum_sd', title.toLowerCase() + ' minimum SD');
                     description += '.';
                 }
-                parts.compared_designs.lines.push(description);
+                path.variability.lines.push(description);
+                append(parts.compared_designs, path.variability);
             }
-            if (checked('combined_recover_' + side)) model(parts.study_analysis, title + ' recovery model', prefix + 'recovery_model');
+            if (path.recovery) {
+                model(path.recovery, title + ' recovery model', prefix + 'recovery_model');
+                append(parts.study_analysis, path.recovery);
+            }
         }
         if (active.length && active.every(side => value('combined_' + side + '_mode') === 'fixed' ||
                 (value('combined_' + side + '_mode') === 'additions' && !proposed(side)))) {
@@ -200,20 +225,35 @@
         } else if (active.length) parts.study_analysis.lines.push('Only proposed measurements will be simulated; selected assessments will share the same study observations.');
         if (active.some(generated)) parts.compared_designs.lines.push(
             'Generated N counts new distinct times, including a proposed zero when present; retained times are separate. Generation uses a local curve-recovery criterion.');
-        if (active.length && value('combined_normalization')) parts.expected_behavior.lines.push('Selected response preprocessing: ' +
-            label('combined_normalization') + (checked('combined_one_minus') ? '; then one minus response.' : '.'));
+        if (active.length && value('combined_normalization')) {
+            flow.preprocessing = 'Selected response preprocessing: ' + label('combined_normalization') +
+                (checked('combined_one_minus') ? '; then one minus response.' : '.');
+            parts.expected_behavior.lines.push(flow.preprocessing);
+        }
         if (active.includes('in_vivo') && ['ivivc', 'scaling'].includes(value('combined_in_vivo_source'))) {
-            parts.expected_behavior.lines.push('Requested in vivo reference range: ' + need('combined_reference_first_time', 'reference start time') +
-                ' to ' + need('combined_reference_last_time', 'reference end time') + '.');
+            const range = 'Requested in vivo reference range: ' + need('combined_reference_first_time', 'reference start time') +
+                ' to ' + need('combined_reference_last_time', 'reference end time') + '.';
+            parts.expected_behavior.lines.push(range);
+            flow.sides.find(path => path.side === 'in_vivo').reference.lines.push(range);
         }
         if (assessIVIVC) {
-            ivivc(parts.study_analysis, false);
+            flow.ivivc = record();
+            ivivc(flow.ivivc, false);
+            if (value('combined_approach') === 'approach1') flow.ivivc.lines.push(
+                'Calibration interpolation: ' + label('combined_interpolation') + '.');
+            append(parts.study_analysis, flow.ivivc);
             if (checked('combined_relationship')) {
+                flow.relationship = record();
                 for (const [name, caption] of [['evaluation_times', 'Relationship evaluation times'], ['response_levels', 'Relationship response levels']]) {
-                    if (field('combined_' + name)) parts.study_analysis.lines.push(caption + ': ' + need('combined_' + name, caption.toLowerCase()) + '.');
+                    if (field('combined_' + name)) flow.relationship.lines.push(caption + ': ' + need('combined_' + name, caption.toLowerCase()) + '.');
                 }
+                append(parts.study_analysis, flow.relationship);
             }
-            if (checked('combined_assess_target')) dataset(parts.study_analysis, 'combined-target-file', 'Independent assessment target in vitro data');
+            if (checked('combined_assess_target')) {
+                flow.target = record();
+                dataset(flow.target, 'combined-target-file', 'Independent assessment target in vitro data');
+                append(parts.study_analysis, flow.target);
+            }
         }
         if (active.length) {
             const workload = counts?.workload;
@@ -234,13 +274,14 @@
                 if (checked('combined_recovery_t50')) endpoints.push('T50');
                 if (checked('combined_recovery_t90')) endpoints.push('T90');
                 if (value('combined_recovery_tx_custom')) endpoints.push('custom Tx: ' + value('combined_recovery_tx_custom'));
+                flow.endpoints = endpoints;
                 parts.calculated_results.lines.push('Recovery endpoints: ' + (endpoints.join(', ') || 'none selected') + '.');
             }
         }
         parts.calculated_results.lines.push(active.some(generated) ?
             'Generated times, fitting success, and outcome availability will be checked during preview or calculation.' :
             'Data interpretation, fitting success, and outcome availability will be checked during calculation.');
-        return {sections: keys.map(key => parts[key]), notes: [...new Set(notes)]};
+        return {sections: keys.map(key => parts[key]), notes: [...new Set(notes)], flow};
     }
 
     function update(root, counts, document) {

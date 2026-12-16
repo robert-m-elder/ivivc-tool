@@ -294,7 +294,24 @@ workload messages reuse the existing request helpers. Generated times, fitting
 success, data interpretation, and outcome availability still require preview or
 calculation. The overview does not certify that a calculation is ready or feasible.
 It can be collapsed while editing and retains that choice when its text updates.
-A live map of the editable setup remains planned interface work.
+
+**Current calculation map**, just below the live overview, shows these draft
+choices as expandable stages. Its paths update with active environments,
+reference sources, retained-data modes, selected assessments, allocations,
+variability, and endpoints. Expand **Candidate allocations** to inspect entered
+times and requested generated counts for named designs. Applying a guided
+starting point updates the map through the ordinary controls. Missing files,
+mapping work, and count issues
+appear in **Input and workload notes**; selected files are identified by role
+without interpreting their contents or borrowing earlier preview data.
+
+The live map labels stages **Planned**. It describes the intended calculation;
+preview or calculation must establish schedule feasibility, fitting success,
+and outcome availability. Retained-only setups omit new-measurement simulation,
+and no-reference setups identify truth-dependent outcomes as unavailable.
+Open stages and the map's expanded/collapsed state are preserved as inputs
+change. The map performs no calculation and leaves completed maps tied to their
+original inputs.
 
 **Complete settings used** is immediately below and starts collapsed. Expand it
 to inspect all settings, model roles/equations, and candidate-count combinations.

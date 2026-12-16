@@ -1134,8 +1134,7 @@ generated schedule failed. Stage status describes execution, not fit success;
 per-outcome availability remains in the existing results. The map stays within
 the shared completed context, outside candidate filtering, and reads neither
 the editable form nor generation previews. It adds no JavaScript dependency,
-fitting, schedule generation, or simulation. The separate editable-setup map
-remains future work.
+fitting, schedule generation, or simulation.
 
 `DesignCombinedOverview` provides the separate **Current calculation setup**
 disclosure above the Combined controls. `design.js` supplies the existing
@@ -1151,6 +1150,25 @@ region; no readiness or feasibility determination is made. Text is inserted
 with native text nodes, preserving file controls, focus, and disclosure state.
 An unavailable optional renderer cannot block editing or calculation. Completed
 result markup and its captured inputs remain separate from this live record.
+
+`DesignCombinedMap` renders the separate **Current calculation map** from the
+overview's normalized `flow` records. The overview resolves active controls once
+for both views, retaining per-environment source/recovery roles, selected files
+and mapping notes, variability, IVIVC outputs, and endpoints. The map reuses the
+completed map's stage/connector CSS and native disclosures, with `draft` phase
+and **Planned** execution labels. It never infers readiness or successful
+generation from the form. Fixed and empty-addition paths omit new-measurement
+simulation; missing truth remains explicit. No-reference, reference-building,
+recovery, and assessed IVIVC roles remain distinct.
+
+The optional renderer reads neither form controls nor result/preview markup and
+adds no network requests or submitted fields. Input and workload notes reuse
+the overview's existing diagnostics without adding a second live-announcement
+region. Text uses native text nodes. Updates preserve the outer disclosure and
+each stage's open state, restore focus within a refreshed stage when necessary,
+and skip redraws for unchanged map descriptions. Applying starting points uses
+the normal synchronization path. Missing/failing explanation components cannot
+block editing or calculation, and live updates never rewrite completed maps.
 
 `DesignCombinedStartingPoints` adds five optional workflow starting points above
 the live overview. Its picker has no submitted name and previews changes until

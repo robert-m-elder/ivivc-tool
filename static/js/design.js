@@ -1001,11 +1001,17 @@
         function updateDraftStatus() {
             const combinedCounts = syncCombinedReplicates();
             refreshStartingPoints();
-            try { window.DesignCombinedOverview?.update(root, combinedCounts, document); }
+            let description = null;
+            try { description = window.DesignCombinedOverview?.update(root, combinedCounts, document); }
             catch (error) {
                 // An optional explanation cannot block input editing or calculations.
                 const overview = root.querySelector('[data-combined-setup-overview]');
                 if (overview) overview.hidden = true;
+            }
+            try { window.DesignCombinedMap?.update(root, description, document); }
+            catch (error) {
+                const map = root.querySelector('[data-combined-setup-map]');
+                if (map) map.hidden = true;
             }
             updateSamplingSummaries();
             updateCalculationSummaries();

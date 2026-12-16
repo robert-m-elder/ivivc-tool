@@ -9,11 +9,12 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "../static/js/design.js"), "utf8");
 const combinedInputsSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-inputs.js"), "utf8");
 const combinedOverviewSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-overview.js"), "utf8");
+const combinedMapSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-map.js"), "utf8");
 const startingPointsSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-starting-points.js"), "utf8");
 
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
-function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations, overview, startingPoints,
+function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations, overview, calculationMap, startingPoints,
                   mountPrefix = ""} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
@@ -395,6 +396,9 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             overview.sections[key] = element("dd", {"data-combined-setup-section": key}, overview.panel);
         }
         overview.status = element("p", {"data-combined-setup-status": "", role: "status", "aria-live": "polite"}, overview.panel);
+        const map = controls.map = {panel: element("details", {"data-combined-setup-map": "", hidden: ""}, group)};
+        map.heading = element("summary", {id: "combined-setup-map-heading"}, map.panel);
+        map.body = element("div", {"data-combined-setup-map-body": ""}, map.panel);
         const field = (id, value, parent, tag = "input", type, name = id) =>
             element(tag, {id, name, value, ...(type ? {type} : {})}, parent);
         controls.heading = element("h3", {id: "combined-candidates-heading", tabindex: "-1"}, group);
@@ -674,8 +678,10 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     });
     vm.runInContext(combinedInputsSource, context, {filename: "design-combined-inputs.js"});
     vm.runInContext(combinedOverviewSource, context, {filename: "design-combined-overview.js"});
+    vm.runInContext(combinedMapSource, context, {filename: "design-combined-map.js"});
     vm.runInContext(startingPointsSource, context, {filename: "design-combined-starting-points.js"});
     if (overview !== undefined) context.window.DesignCombinedOverview = overview;
+    if (calculationMap !== undefined) context.window.DesignCombinedMap = calculationMap;
     if (startingPoints !== undefined) context.window.DesignCombinedStartingPoints = startingPoints;
     vm.runInContext(source, context, {filename: "design.js"});
 
@@ -4175,6 +4181,7 @@ test('missing or failing optional setup explanations cannot block calculations',
         const page = fixture({combined: true, overview});
         page.task.value = 'combined'; await page.emit(page.task, 'change');
         assert.equal(page.combined.overview.panel.hidden, true);
+        assert.equal(page.combined.map.panel.hidden, true);
         await page.successfulCalculation();
         assert.equal(page.requests.length, 1);
         assert.equal(page.summary.hidden, true);
@@ -4243,6 +4250,249 @@ test('live overview excludes unused baseline settings and replicate counts from 
     await page.emit(controls.endpoints.t50, 'change');
     assert.match(parts.compared_designs.textContent, /milestone baseline: 4/);
     assert.equal(page.requests.length, 0);
+});
+
+const liveMapStage = (page, key) => page.combined.map.body.querySelector('[data-calculation-map-node="' + key + '"]');
+
+test('live calculation map describes planned paths locally without changing submitted inputs', async () => {
+    const page = fixture({planning: true, combined: true, sweeps: true});
+    const map = page.combined.map;
+    assert.equal(map.panel.hidden, true);
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const before = Array.from(page.submitted().entries());
+    assert.equal(map.panel.hidden, false); assert.equal(map.panel.open, false);
+    assert.equal(map.body.querySelector('[data-calculation-map-phase]').dataset.calculationMapPhase, 'draft');
+    assert.match(liveMapStage(page, 'results').textContent, /9 candidate designs requested/);
+    assert.match(liveMapStage(page, 'reference-in_vivo').textContent, /Separate measured source data/);
+    assert.match(liveMapStage(page, 'simulation').textContent, /SD = .05/);
+    assert.ok(liveMapStage(page, 'recovery-in_vivo'));
+    assert.equal(liveMapStage(page, 'recovery-in_vitro'), null);
+    assert.equal(liveMapStage(page, 'assessed-ivivc'), null);
+    assert.ok(map.body.querySelectorAll('[data-calculation-map-node]').every(node =>
+        ['planned', 'needs_input'].includes(node.dataset.calculationMapState)));
+    page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.deepEqual(Array.from(page.submitted().entries()), before);
+    assert.equal(page.requests.length, 0);
+    page.task.value = 'study'; await page.emit(page.task, 'change');
+    assert.equal(map.panel.hidden, true);
+});
+
+test('live map keeps reference IVIVC, fitted reference, recovery, assessed IVIVC and both targets distinct', async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    page.task.value = 'combined'; controls.ivivc.checked = true; controls.target.checked = true;
+    controls.sides.in_vitro.mode.value = 'fixed'; controls.sides.in_vitro.source.value = 'none';
+    vivo.mode.value = 'additions'; vivo.source.value = 'ivivc'; vivo.update.value = 'reweight_prior';
+    vivo.model.value = 'exponential'; vivo.recoveryModel.value = 'linear';
+    controls.reference.pair.in_vitro.value = 'exponential_normalized';
+    controls.pair.in_vivo.value = 'stretched_exponential';
+    controls.reference.targetFile.files = [{name: 'reference-target.csv'}];
+    controls.targetFile.files = [{name: 'assessment-target.csv'}];
+    await page.emit(page.task, 'change');
+    const reference = liveMapStage(page, 'reference-in_vivo').textContent;
+    assert.match(reference, /Generating-reference IVIVC — in vitro model: exponential_normalized/);
+    assert.match(reference, /In vivo fitted generating-reference model: exponential/);
+    assert.match(reference, /reference-target.csv/); assert.doesNotMatch(reference, /assessment-target.csv/);
+    assert.match(reference, /weights once/);
+    assert.match(liveMapStage(page, 'recovery-in_vivo').textContent, /In vivo recovery model: linear/);
+    assert.match(liveMapStage(page, 'assessed-ivivc').textContent, /Assessed IVIVC — in vivo model: stretched_exponential/);
+    assert.match(liveMapStage(page, 'target-output').textContent, /assessment-target.csv/);
+    assert.doesNotMatch(liveMapStage(page, 'target-output').textContent, /reference-target.csv/);
+    assert.ok(liveMapStage(page, 'relationship-output'));
+    assert.match(liveMapStage(page, 'retained-in_vivo').textContent, /new replicates will not change historical precision/);
+    assert.match(liveMapStage(page, 'truth').textContent, /In vitro: errors and coverage .* unavailable/);
+    const keys = controls.map.body.querySelectorAll('[data-calculation-map-node]').map(node => node.dataset.calculationMapNode);
+    assert.equal(keys.length, new Set(keys).size);
+    assert.equal(page.requests.length, 0);
+});
+
+test('fixed and empty-addition live maps omit simulation and distinguish missing truth from a fitted retained reference', async () => {
+    const page = fixture({combined: true});
+    const vivo = page.combined.sides.in_vivo;
+    page.task.value = 'combined'; vivo.mode.value = 'fixed'; vivo.source.value = 'none';
+    vivo.value.value = 'dormant future variability';
+    await page.emit(page.task, 'change');
+    assert.equal(liveMapStage(page, 'simulation'), null);
+    assert.ok(liveMapStage(page, 'retained-in_vivo'));
+    assert.equal(liveMapStage(page, 'truth').dataset.calculationMapState, 'unavailable');
+    assert.match(liveMapStage(page, 'recovery-output-in_vivo').textContent, /Curve errors will be unavailable/);
+    assert.doesNotMatch(page.combined.map.body.textContent, /dormant future variability/);
+    vivo.mode.value = 'additions'; vivo.source.value = 'existing';
+    page.combined.candidates[0].sides.in_vivo.times.value = '';
+    await page.emit(vivo.mode, 'change');
+    assert.equal(liveMapStage(page, 'simulation'), null);
+    assert.ok(liveMapStage(page, 'reference-in_vivo'));
+    assert.equal(liveMapStage(page, 'truth').dataset.calculationMapState, 'planned');
+    assert.match(liveMapStage(page, 'observations').textContent, /Retained observations only/);
+    vivo.mode.value = 'prospective'; await page.emit(vivo.mode, 'change');
+    assert.ok(liveMapStage(page, 'simulation')); // The incomplete new study still proposes simulation.
+    assert.match(liveMapStage(page, 'input-notes').textContent, /sampling times or select generation/);
+});
+
+test('fixed empirical live references keep historical variability out of a simulation path', async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    page.task.value = 'combined'; vivo.mode.value = 'fixed'; vivo.source.value = 'scaling';
+    vivo.update.value = 'reweight_prior'; vivo.history.value = 'future_model';
+    vivo.observation.value = 'constant_cv'; vivo.value.value = '.1';
+    controls.reference.scalingFile.files = [{name: 'vitro.csv'}];
+    controls.reference.ratioFile.files = [{name: 'ratios.csv'}];
+    await page.emit(page.task, 'change');
+    assert.equal(liveMapStage(page, 'simulation'), null);
+    const reference = liveMapStage(page, 'reference-in_vivo').textContent;
+    assert.match(reference, /In vitro time-scaling source model/);
+    assert.match(reference, /ratios.csv/); assert.match(reference, /weights once/);
+    assert.match(liveMapStage(page, 'retained-in_vivo').textContent, /historical-precision fallback: CV/);
+    assert.doesNotMatch(liveMapStage(page, 'allocations').textContent, /future individual variability|n =/);
+});
+
+test('generation-only models and deterministic reference paths do not acquire recovery assessments', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined;
+    page.task.value = 'combined'; controls.recovery.in_vivo.checked = false; controls.ivivc.checked = true;
+    controls.approach.value = 'approach1'; controls.model.value = 'linear';
+    controls.relationship.checked = false; controls.target.checked = true;
+    controls.sides.in_vivo.source.value = 'ivivc'; controls.sides.in_vivo.recoveryModel.value = 'linear';
+    controls.reference.approach.value = 'approach3';
+    await page.emit(page.task, 'change');
+    assert.match(liveMapStage(page, 'allocations').textContent, /In vivo schedule-generation model: linear/);
+    assert.match(liveMapStage(page, 'assessed-ivivc').textContent, /Assessed IVIVC — time-mapping model: linear/);
+    assert.equal(liveMapStage(page, 'recovery-in_vivo'), null);
+    assert.equal(liveMapStage(page, 'relationship-output'), null);
+    assert.ok(liveMapStage(page, 'target-output'));
+    assert.doesNotMatch(liveMapStage(page, 'results').textContent, /T50|T90/);
+    const reference = liveMapStage(page, 'reference-in_vivo').textContent;
+    assert.match(reference, /deterministic IVIVC prediction/);
+    assert.match(reference, /In vivo fitted generating-reference model/);
+    assert.doesNotMatch(reference, /Generating-reference IVIVC — .* model/);
+});
+
+test('live map follows independent counts, timing, profile inputs and endpoints using current controls', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    page.task.value = 'combined'; controls.recovery.in_vitro.checked = true;
+    controls.sweep.mode.value = 'independent';
+    await page.emit(page.task, 'change');
+    controls.sweep.sides.in_vitro.times.value = '2,4'; controls.sweep.sides.in_vitro.replicates.value = '1';
+    controls.sweep.sides.in_vivo.times.value = '3'; controls.sweep.sides.in_vivo.replicates.value = '2,3';
+    vivo.observation.value = 'time_profile_sd'; vivo.profile.files = [{name: 'profile.csv'}];
+    vivo.sampling.fixed.value = '4'; vivo.sampling.excluded.value = '6';
+    controls.endpoints.t50.checked = controls.endpoints.t90.checked = false; controls.endpoints.custom.value = '75';
+    await page.emit(vivo.profile, 'change');
+    assert.match(liveMapStage(page, 'allocations').textContent, /Independent counts/);
+    assert.match(liveMapStage(page, 'allocations').textContent, /required proposed times: 4/);
+    assert.match(liveMapStage(page, 'allocations').textContent, /unavailable proposed times: 6/);
+    assert.match(liveMapStage(page, 'simulation').textContent, /profile.csv/);
+    for (const side of ['in_vitro', 'in_vivo']) {
+        assert.match(liveMapStage(page, 'recovery-output-' + side).textContent, /custom Tx: 75/);
+        assert.doesNotMatch(liveMapStage(page, 'recovery-output-' + side).textContent, /T50|T90/);
+    }
+    assert.match(liveMapStage(page, 'results').textContent, /4 candidate designs requested/);
+    controls.sweep.sides.in_vitro.replicates.value = '';
+    await page.emit(controls.sweep.sides.in_vitro.replicates, 'input');
+    assert.match(liveMapStage(page, 'results').textContent, /Candidate count is unresolved/);
+    assert.match(liveMapStage(page, 'input-notes').textContent, /whole counts/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('live map preserves disclosures, current focus, files and escaped text across updates and task switches', async () => {
+    const page = fixture({combined: true});
+    const vivo = page.combined.sides.in_vivo, map = page.combined.map;
+    const file = {name: '<source>&.csv', size: 1, lastModified: 1}; vivo.sourceFile.files = [file];
+    const option = page.document.createElement('option'); option.value = 'exponential'; option.textContent = '<model-label>';
+    vivo.model.append(option);
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    map.panel.open = true;
+    liveMapStage(page, 'reference-in_vivo').open = true;
+    liveMapStage(page, 'reference-in_vivo').querySelector('summary').focus();
+    vivo.value.value = '.2'; page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.equal(liveMapStage(page, 'reference-in_vivo').open, true);
+    assert.equal(page.document.activeElement, liveMapStage(page, 'reference-in_vivo').querySelector('summary'));
+    assert.ok(map.body.textContent.includes(file.name)); assert.ok(map.body.textContent.includes('<model-label>'));
+    assert.equal(map.body.querySelector('source'), null); assert.equal(map.body.querySelector('model-label'), null);
+    const current = map.body.children[0]; page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.equal(map.body.children[0], current); // Unchanged descriptions do not redraw.
+    vivo.value.focus(); vivo.value.value = '.3'; await page.emit(vivo.value, 'input');
+    assert.equal(page.document.activeElement, vivo.value); assert.equal(vivo.sourceFile.files[0], file);
+    const candidate = page.combined.candidates[0];
+    candidate.name.value = '<design>'; candidate.sides.in_vivo.times.value = '0,5,11';
+    await page.emit(candidate.sides.in_vivo.times, 'input');
+    assert.match(liveMapStage(page, 'allocations').textContent, /<design>: entered times = 0,5,11/);
+    assert.equal(map.body.querySelector('design'), null);
+    assert.equal(map.panel.open, true); assert.equal(liveMapStage(page, 'reference-in_vivo').open, true);
+    page.task.value = 'study'; await page.emit(page.task, 'change');
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    assert.equal(map.panel.open, true); assert.equal(liveMapStage(page, 'reference-in_vivo').open, true);
+    const fit = liveMapStage(page, 'recovery-in_vivo'); fit.open = true; fit.querySelector('summary').focus();
+    page.combined.recovery.in_vivo.checked = false; page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.equal(page.document.activeElement, map.heading);
+    page.combined.recovery.in_vivo.checked = true; page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.equal(liveMapStage(page, 'recovery-in_vivo').open, true);
+    assert.equal(page.requests.length, 0);
+});
+
+test('live map uses current files and mapping notes without interpreting stale previews', async () => {
+    const page = fixture({combined: true});
+    const input = page.combined.sides.in_vivo.sourceFile, parent = input.parentElement;
+    const dataset = page.document.createElement('fieldset'); dataset.setAttribute('data-design-dataset', input.id);
+    parent.children.splice(parent.children.indexOf(input), 1); parent.append(dataset); dataset.append(input);
+    const preview = page.document.createElement('div'); preview.textContent = 'Stale preview: 999 rows'; dataset.append(preview);
+    input.files = [{name: 'current.csv'}]; page.task.value = 'combined'; await page.emit(page.task, 'change');
+    assert.match(liveMapStage(page, 'reference-in_vivo').textContent, /current.csv/);
+    assert.match(liveMapStage(page, 'reference-in_vivo').textContent, /load columns and check the mapping/);
+    const columns = page.document.createElement('div'); columns.setAttribute('data-column-fields', ''); dataset.append(columns);
+    page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.doesNotMatch(liveMapStage(page, 'reference-in_vivo').textContent, /load columns and check the mapping/);
+    input.files = []; await page.emit(input, 'change');
+    assert.match(liveMapStage(page, 'reference-in_vivo').textContent, /select a file/);
+    assert.doesNotMatch(page.combined.map.body.textContent, /current.csv|Stale preview|999/);
+    assert.equal(page.requests.length, 0);
+});
+
+test('live map updates through guided starting points and assessment changes', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    await chooseStartingPoint(page, 'retained-only');
+    assert.equal(liveMapStage(page, 'simulation'), null);
+    assert.ok(liveMapStage(page, 'retained-in_vivo'));
+    await chooseStartingPoint(page, 'calibration');
+    assert.ok(liveMapStage(page, 'simulation')); assert.ok(liveMapStage(page, 'assessed-ivivc'));
+    assert.equal(liveMapStage(page, 'recovery-in_vivo'), null);
+    page.combined.ivivc.checked = false; await page.emit(page.combined.ivivc, 'change');
+    assert.ok(liveMapStage(page, 'setup'));
+    assert.equal(liveMapStage(page, 'simulation'), null);
+    assert.equal(liveMapStage(page, 'assessed-ivivc'), null);
+    assert.equal(page.requests.length, 0);
+});
+
+test('live map edits during calculation keep submitted settings and completed maps frozen', async () => {
+    const page = fixture({combined: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const original = page.simulations.value;
+    const pending = page.emit(page.form, 'submit', {submitter: page.calculate});
+    const submitted = new Map(page.requests[0].options.body.entries());
+    page.simulations.value = '7'; await page.emit(page.simulations, 'input');
+    assert.match(liveMapStage(page, 'results').textContent, /7 simulated studies/);
+    assert.equal(submitted.get('n_simulations'), original);
+    const completed = '<details data-combined-calculation-map>Original completed map</details>';
+    page.requests[0].resolve({ok: true, json: async () => ({ok: true, html: completed})}); await pending;
+    assert.equal(page.content.innerHTML, completed); assert.equal(page.comparisonStatus.dataset.state, 'stale');
+    page.inputs.hidden = true;
+    page.combined.sides.in_vivo.recoveryModel.value = 'linear';
+    await page.emit(page.combined.sides.in_vivo.recoveryModel, 'change');
+    assert.match(liveMapStage(page, 'recovery-in_vivo').textContent, /linear/);
+    assert.equal(page.content.innerHTML, completed); assert.equal(page.requests.length, 1);
+});
+
+test('missing or failing optional live maps cannot block editing or calculation', async () => {
+    for (const calculationMap of [null, {update() { throw new Error('Optional map unavailable'); }}]) {
+        const page = fixture({combined: true, calculationMap});
+        page.task.value = 'combined'; await page.emit(page.task, 'change');
+        assert.equal(page.combined.map.panel.hidden, true);
+        assert.equal(page.combined.overview.panel.hidden, false);
+        await page.successfulCalculation();
+        assert.equal(page.requests.length, 1); assert.equal(page.comparisonStatus.dataset.state, 'current');
+    }
 });
 
 async function chooseStartingPoint(page, id, apply = true) {
