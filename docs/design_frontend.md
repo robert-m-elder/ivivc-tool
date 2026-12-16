@@ -1181,12 +1181,30 @@ generation from the form. Fixed and empty-addition paths omit new-measurement
 simulation; missing truth remains explicit. No-reference, reference-building,
 recovery, and assessed IVIVC roles remain distinct.
 
+The map attaches the overview's structured entries to their owning stages and
+uses its shared `renderEntries()` helper for text, issue labels, and editing
+links. It performs no additional input validation or message parsing. Future
+variability belongs to simulation; fixed historical-precision controls belong
+to retained observations. Endpoint controls stay beside recovery outcomes;
+IVIVC calibration and independent target inputs retain their separate roles.
+Entry keys preserve ownership across serialization as well as ordinary updates.
+
+Each box collects unique issue IDs from its own entries and any nested reference
+disclosures. Attention propagates through containment, never along calculation
+dependencies. Marked boxes have an amber border, tinted summary, and a textual
+badge distinguishing direct issues from contained ones. The map title shows a
+deduplicated overall count; **Input and workload notes** remains a linked
+checklist. Intentional missing truth stays informational. Summary badges contain
+no editing links, leaving native expansion behavior intact. Body links use the
+same guarded input-navigation handler as the setup, including mapping/file
+fallbacks and navigation revision tracking during an in-flight calculation.
+
 The optional renderer reads neither form controls nor result/preview markup and
 adds no network requests or submitted fields. Input and workload notes reuse
 the overview's existing diagnostics without adding a second live-announcement
 region. Text uses native text nodes. Updates preserve the outer disclosure and
-each stage's open state, restore focus within a refreshed stage when necessary,
-and skip redraws for unchanged map descriptions. Applying starting points uses
+each stage's open state, restore focus to a refreshed summary or editing link
+when necessary, and skip redraws for unchanged map descriptions. Applying starting points uses
 the normal synchronization path. Missing/failing explanation components cannot
 block editing or calculation, and live updates never rewrite completed maps.
 

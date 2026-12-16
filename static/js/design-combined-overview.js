@@ -21,6 +21,49 @@
         for (const key of ['lines', 'models', 'inputs', 'entries']) target[key].push(...source[key]);
     };
 
+    function createLink(destination, key, document, links) {
+        const item = document.createElement('a');
+        item.textContent = destination.label;
+        item.setAttribute('href', '#' + destination.target);
+        item.setAttribute('aria-label', destination.label + (destination.context ? ' — ' + destination.context : ''));
+        item.dataset.combinedSetupLink = '';
+        item.dataset.setupTarget = destination.target;
+        item.dataset.setupFallback = destination.fallback;
+        item.dataset.setupSection = destination.section;
+        item.dataset.setupKey = key;
+        links.set(key, item);
+        return item;
+    }
+
+    // Both live views display the same entries and editing destinations.
+    function renderEntries(entries, document, prefix, links = new Map()) {
+        const issueLabels = {file: 'Missing file', missing: 'Missing input', mapping: 'Check mapping', invalid: 'Check value'};
+        const nodes = [];
+        let list = null;
+        for (const entry of entries) {
+            if (entry.kind === 'model' && !list) {
+                list = document.createElement('ul'); list.setAttribute('class', 'design-overview-models'); nodes.push(list);
+            } else if (entry.kind !== 'model') list = null;
+            const node = document.createElement(entry.kind === 'model' ? 'li' : 'p');
+            const key = prefix + ':' + entry.key;
+            node.dataset.combinedSetupEntry = key;
+            const text = document.createElement('span'); text.textContent = entry.text; node.append(text);
+            const actions = document.createElement('span'); actions.setAttribute('class', 'design-setup-links');
+            entry.links.forEach((destination, index) => actions.append(createLink(destination, key + ':' + index, document, links)));
+            node.append(actions);
+            for (const issue of entry.issues) {
+                const detail = document.createElement('span'); detail.setAttribute('class', 'design-setup-entry-issue');
+                const attention = document.createElement('span');
+                attention.setAttribute('class', 'design-setup-attention'); attention.dataset.setupIssue = issue.id;
+                attention.textContent = issueLabels[issue.kind] + ': ' + issue.message;
+                detail.append(attention, createLink(issue, key + ':issue:' + issue.id, document, links));
+                node.append(detail);
+            }
+            if (list) list.append(node); else nodes.push(node);
+        }
+        return nodes;
+    }
+
     function describe(root, counts, document) {
         const selectedFields = new Map();
         function field(id) {
@@ -406,47 +449,10 @@
         const focused = document.activeElement;
         const focusKey = host.contains(focused) && focused.dataset?.setupKey;
         const links = new Map();
-        function anchor(destination, key) {
-            const item = document.createElement('a');
-            item.textContent = destination.label;
-            item.setAttribute('href', '#' + destination.target);
-            item.setAttribute('aria-label', destination.label + (destination.context ? ' — ' + destination.context : ''));
-            item.dataset.combinedSetupLink = '';
-            item.dataset.setupTarget = destination.target;
-            item.dataset.setupFallback = destination.fallback;
-            item.dataset.setupSection = destination.section;
-            item.dataset.setupKey = key;
-            links.set(key, item);
-            return item;
-        }
-        const issueLabels = {file: 'Missing file', missing: 'Missing input', mapping: 'Check mapping', invalid: 'Check value'};
         for (const section of overview.sections) {
             const target = host.querySelector('[data-combined-setup-section="' + section.key + '"]');
             if (!target) continue;
-            const nodes = [];
-            let list = null;
-            for (const entry of section.entries) {
-                if (entry.kind === 'model' && !list) {
-                    list = document.createElement('ul'); list.setAttribute('class', 'design-overview-models'); nodes.push(list);
-                } else if (entry.kind !== 'model') list = null;
-                const node = document.createElement(entry.kind === 'model' ? 'li' : 'p');
-                const key = section.key + ':' + entry.key;
-                node.dataset.combinedSetupEntry = key;
-                const text = document.createElement('span'); text.textContent = entry.text; node.append(text);
-                const actions = document.createElement('span'); actions.setAttribute('class', 'design-setup-links');
-                entry.links.forEach((destination, index) => actions.append(anchor(destination, key + ':' + index)));
-                node.append(actions);
-                for (const issue of entry.issues) {
-                    const detail = document.createElement('span'); detail.setAttribute('class', 'design-setup-entry-issue');
-                    const attention = document.createElement('span');
-                    attention.setAttribute('class', 'design-setup-attention'); attention.dataset.setupIssue = issue.id;
-                    attention.textContent = issueLabels[issue.kind] + ': ' + issue.message;
-                    detail.append(attention, anchor(issue, key + ':issue:' + issue.id));
-                    node.append(detail);
-                }
-                if (list) list.append(node); else nodes.push(node);
-            }
-            target.replaceChildren(...nodes);
+            target.replaceChildren(...renderEntries(section.entries, document, section.key, links));
         }
         const count = overview.issues.length;
         const badge = host.querySelector('[data-combined-setup-count]');
@@ -462,7 +468,7 @@
             checklist.hidden = !count;
             issueList.replaceChildren(...overview.issues.map(issue => {
                 const item = document.createElement('li');
-                item.append(anchor({...issue, label: issue.message, context: ''}, 'checklist:' + issue.id));
+                item.append(createLink({...issue, label: issue.message, context: ''}, 'checklist:' + issue.id, document, links));
                 return item;
             }));
         }
@@ -471,5 +477,5 @@
         return overview;
     }
 
-    return Object.freeze({describe, update});
+    return Object.freeze({describe, update, renderEntries});
 });

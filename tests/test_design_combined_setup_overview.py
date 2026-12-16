@@ -92,6 +92,8 @@ class CombinedSetupOverviewMarkup(unittest.TestCase):
                         if any('data-combined-setup-map' in row for _, row in parents)]
             summary, = [attrs for tag, attrs in children if tag == 'summary']
             self.assertNotEqual(summary.get('tabindex'), '-1')
+            count, = [attrs for _, attrs in children if 'data-combined-setup-map-count' in attrs]
+            self.assertIn('hidden', count)
             self.assertEqual(len([row for _, row in children if 'data-combined-setup-map-body' in row]), 1)
             self.assertFalse(any(tag in ('input', 'select', 'textarea', 'button') for tag, _ in children))
             self.assertFalse(any('aria-live' in attrs for _, attrs in children))
@@ -100,8 +102,10 @@ class CombinedSetupOverviewMarkup(unittest.TestCase):
         for page in self.pages:
             scripts = [attrs['src'] for tag, attrs, _ in page.elements if tag == 'script' and 'src' in attrs]
             renderer, = [name for name in scripts if name.endswith('/js/design-combined-map.js')]
+            overview, = [name for name in scripts if name.endswith('/js/design-combined-overview.js')]
             controller, = [name for name in scripts if name.endswith('/js/design.js')]
             self.assertLess(scripts.index(renderer), scripts.index(controller))
+            self.assertLess(scripts.index(overview), scripts.index(renderer))
             self.assertEqual(renderer.split('/static/')[0], controller.split('/static/')[0])
 
 

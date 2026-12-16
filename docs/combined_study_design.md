@@ -316,17 +316,28 @@ reference sources, retained-data modes, selected assessments, allocations,
 variability, and endpoints. Expand **Candidate allocations** to inspect entered
 times and requested generated counts for named designs. Applying a guided
 starting point updates the map through the ordinary controls. Missing files,
-mapping work, and count issues
-appear in **Input and workload notes**; selected files are identified by role
-without interpreting their contents or borrowing earlier preview data.
+mapping work, and count issues appear beside their settings inside the relevant
+step. An amber border, tinted step heading, and **Needs input or review** label
+make affected boxes visible while collapsed. A collapsed parent shows
+**Contains … items to review** when an enclosed reference step needs attention.
+Shared issues count once in each box and once in the map's overall count.
+
+Open a marked step to inspect the highlighted message and follow its link to
+the relevant input. Editing links are also available for complete settings.
+They open containing disclosures and focus the current control; following a
+link preserves input values and does not start a calculation. **Input and
+workload notes** retains a linked checklist of the same issues. Selected files
+are identified by role without interpreting their contents or borrowing earlier
+preview data. Attention stays with the input or setting that needs review;
+unrelated downstream results are not marked.
 
 The live map labels stages **Planned**. It describes the intended calculation;
 preview or calculation must establish schedule feasibility, fitting success,
 and outcome availability. Retained-only setups omit new-measurement simulation,
 and no-reference setups identify truth-dependent outcomes as unavailable.
-Open stages and the map's expanded/collapsed state are preserved as inputs
-change. The map performs no calculation and leaves completed maps tied to their
-original inputs.
+Intentional unavailable outcomes are informational. Open stages and the map's
+expanded/collapsed state are preserved as inputs change. The map performs no
+calculation and leaves completed maps tied to their original inputs.
 
 **Complete settings used** is immediately below and starts collapsed. Expand it
 to inspect all settings, model roles/equations, and candidate-count combinations.

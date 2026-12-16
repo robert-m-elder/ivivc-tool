@@ -403,6 +403,7 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         overview.issueList = element("ul", {"data-combined-setup-issue-list": ""}, overview.issues);
         const map = controls.map = {panel: element("details", {"data-combined-setup-map": "", hidden: ""}, group)};
         map.heading = element("summary", {id: "combined-setup-map-heading"}, map.panel);
+        map.count = element("span", {"data-combined-setup-map-count": "", hidden: ""}, map.heading);
         map.body = element("div", {"data-combined-setup-map-body": ""}, map.panel);
         const field = (id, value, parent, tag = "input", type, name = id) =>
             element(tag, {id, name, value, ...(type ? {type} : {})}, parent);
@@ -4487,7 +4488,7 @@ test('live map keeps reference IVIVC, fitted reference, recovery, assessed IVIVC
     assert.doesNotMatch(liveMapStage(page, 'target-output').textContent, /reference-target.csv/);
     assert.ok(liveMapStage(page, 'relationship-output'));
     assert.match(liveMapStage(page, 'retained-in_vivo').textContent, /new replicates will not change historical precision/);
-    assert.match(liveMapStage(page, 'truth').textContent, /In vitro: errors and coverage .* unavailable/);
+    assert.match(liveMapStage(page, 'truth').textContent, /In vitro:.*errors and coverage .* unavailable/);
     const keys = controls.map.body.querySelectorAll('[data-calculation-map-node]').map(node => node.dataset.calculationMapNode);
     assert.equal(keys.length, new Set(keys).size);
     assert.equal(page.requests.length, 0);
@@ -4502,6 +4503,8 @@ test('fixed and empty-addition live maps omit simulation and distinguish missing
     assert.equal(liveMapStage(page, 'simulation'), null);
     assert.ok(liveMapStage(page, 'retained-in_vivo'));
     assert.equal(liveMapStage(page, 'truth').dataset.calculationMapState, 'unavailable');
+    assert.equal(liveMapStage(page, 'truth').dataset.calculationMapAttention, 'false');
+    assert.equal(liveMapStage(page, 'recovery-output-in_vivo').dataset.calculationMapAttention, 'false');
     assert.match(liveMapStage(page, 'recovery-output-in_vivo').textContent, /Curve errors will be unavailable/);
     assert.doesNotMatch(page.combined.map.body.textContent, /dormant future variability/);
     vivo.mode.value = 'additions'; vivo.source.value = 'existing';
@@ -4626,12 +4629,12 @@ test('live map uses current files and mapping notes without interpreting stale p
     const preview = page.document.createElement('div'); preview.textContent = 'Stale preview: 999 rows'; dataset.append(preview);
     input.files = [{name: 'current.csv'}]; page.task.value = 'combined'; await page.emit(page.task, 'change');
     assert.match(liveMapStage(page, 'reference-in_vivo').textContent, /current.csv/);
-    assert.match(liveMapStage(page, 'reference-in_vivo').textContent, /load columns and check the mapping/);
+    assert.match(liveMapStage(page, 'reference-in_vivo').textContent, /load columns and check the mapping/i);
     const columns = page.document.createElement('div'); columns.setAttribute('data-column-fields', ''); dataset.append(columns);
     page.root.dispatchEvent({type: 'design-inputs-updated'});
-    assert.doesNotMatch(liveMapStage(page, 'reference-in_vivo').textContent, /load columns and check the mapping/);
+    assert.doesNotMatch(liveMapStage(page, 'reference-in_vivo').textContent, /load columns and check the mapping/i);
     input.files = []; await page.emit(input, 'change');
-    assert.match(liveMapStage(page, 'reference-in_vivo').textContent, /select a file/);
+    assert.match(liveMapStage(page, 'reference-in_vivo').textContent, /Missing file/);
     assert.doesNotMatch(page.combined.map.body.textContent, /current.csv|Stale preview|999/);
     assert.equal(page.requests.length, 0);
 });
@@ -4680,6 +4683,204 @@ test('missing or failing optional live maps cannot block editing or calculation'
         await page.successfulCalculation();
         assert.equal(page.requests.length, 1); assert.equal(page.comparisonStatus.dataset.state, 'current');
     }
+});
+
+const mapLink = (page, target, stage) => setupLink(page, target,
+    stage ? liveMapStage(page, stage) : page.combined.map.body);
+const mapDirectIssues = (page, key) => {
+    const stage = liveMapStage(page, key);
+    return stage.querySelectorAll('[data-setup-issue]').filter(item => item.closest('[data-calculation-map-node]') === stage);
+};
+const mapAttention = (page, key) => liveMapStage(page, key).dataset.calculationMapAttention === 'true';
+
+test('map attention marks the owning step and inline issue while dependent stages remain unmarked', async () => {
+    const page = fixture({combined: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const map = page.combined.map;
+    assert.equal(map.panel.open, false); assert.equal(liveMapStage(page, 'reference-in_vivo').open, false);
+    assert.equal(mapAttention(page, 'reference-in_vivo'), true);
+    assert.match(liveMapStage(page, 'reference-in_vivo').querySelector('summary').textContent, /Needs input or review/);
+    assert.match(mapDirectIssues(page, 'reference-in_vivo')[0].textContent, /Missing file/);
+    assert.equal(map.count.textContent, page.combined.overview.count.textContent);
+    for (const key of ['allocations', 'simulation', 'observations', 'truth', 'recovery-in_vivo', 'recovery-output-in_vivo', 'results']) {
+        assert.equal(mapAttention(page, key), false, key);
+    }
+    const before = Array.from(page.submitted().entries());
+    const fileLink = mapLink(page, page.combined.sides.in_vivo.sourceFile.id, 'reference-in_vivo');
+    assert.equal(fileLink.tagName, 'A'); await page.emit(fileLink, 'click');
+    assert.equal(page.document.activeElement, page.combined.sides.in_vivo.sourceFile);
+    assert.deepEqual(Array.from(page.submitted().entries()), before);
+    page.combined.sides.in_vivo.sourceFile.files = [{name: 'source.csv'}];
+    await page.emit(page.combined.sides.in_vivo.sourceFile, 'change');
+    assert.equal(mapAttention(page, 'reference-in_vivo'), false);
+    assert.equal(map.count.hidden, true); assert.equal(liveMapStage(page, 'input-notes'), null);
+    assert.equal(page.requests.length, 0);
+});
+
+test('nested reference issues mark their collapsed parent with a deduplicated contained count', async () => {
+    const page = fixture({combined: true});
+    const vivo = page.combined.sides.in_vivo;
+    page.task.value = 'combined'; vivo.mode.value = 'fixed'; vivo.source.value = 'file';
+    vivo.existing.files = [{name: 'retained.csv'}]; await page.emit(page.task, 'change');
+    assert.equal(liveMapStage(page, 'simulation'), null);
+    assert.equal(mapAttention(page, 'truth'), true); assert.equal(mapAttention(page, 'reference-in_vivo'), true);
+    assert.equal(liveMapStage(page, 'truth').open, false);
+    assert.match(liveMapStage(page, 'truth').querySelector('summary').textContent, /Contains 1 item to review/);
+    assert.equal(mapDirectIssues(page, 'truth').length, 0);
+    assert.equal(liveMapStage(page, 'truth').dataset.calculationMapIssueCount, '1');
+    liveMapStage(page, 'truth').open = liveMapStage(page, 'reference-in_vivo').open = true;
+    vivo.sourceFile.files = [{name: 'reference.csv'}]; await page.emit(vivo.sourceFile, 'change');
+    assert.equal(mapAttention(page, 'truth'), false); assert.equal(mapAttention(page, 'reference-in_vivo'), false);
+    assert.equal(liveMapStage(page, 'truth').open, true); assert.equal(liveMapStage(page, 'reference-in_vivo').open, true);
+    assert.equal(page.combined.map.count.hidden, true);
+});
+
+test('a missing model shared by generation and recovery counts once overall and keeps both editing roles', async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    page.task.value = 'combined'; vivo.sourceFile.files = [{name: 'source.csv'}];
+    controls.candidates[0].sides.in_vivo.kind.value = 'generated'; await page.emit(page.task, 'change');
+    vivo.recoveryModel.value = ''; await page.emit(vivo.recoveryModel, 'input');
+    assert.equal(mapAttention(page, 'allocations'), true); assert.equal(mapAttention(page, 'recovery-in_vivo'), true);
+    const generation = mapDirectIssues(page, 'allocations'), recovery = mapDirectIssues(page, 'recovery-in_vivo');
+    assert.equal(generation.length, 1); assert.equal(recovery.length, 1);
+    assert.equal(generation[0].dataset.setupIssue, recovery[0].dataset.setupIssue);
+    assert.equal(controls.map.count.textContent, '1 to review');
+    assert.ok(mapLink(page, vivo.recoveryModel.id, 'allocations'));
+    assert.ok(mapLink(page, vivo.recoveryModel.id, 'recovery-in_vivo'));
+    vivo.recoveryModel.value = 'linear'; await page.emit(vivo.recoveryModel, 'input');
+    assert.equal(mapAttention(page, 'allocations'), false); assert.equal(mapAttention(page, 'recovery-in_vivo'), false);
+    assert.equal(controls.map.count.hidden, true);
+});
+
+test('profile issues stay with future simulation or fixed historical precision as the workflow changes', async () => {
+    const page = fixture({combined: true});
+    const vivo = page.combined.sides.in_vivo;
+    page.task.value = 'combined'; vivo.sourceFile.files = [{name: 'source.csv'}];
+    vivo.observation.value = 'time_profile_sd'; await page.emit(page.task, 'change');
+    assert.equal(mapAttention(page, 'simulation'), true); assert.equal(mapAttention(page, 'allocations'), false);
+    assert.ok(mapLink(page, vivo.profile.id, 'simulation'));
+    vivo.mode.value = 'fixed'; vivo.update.value = 'reweight_prior'; vivo.history.value = 'future_model';
+    vivo.existing.files = [{name: 'retained.csv'}]; await page.emit(vivo.mode, 'change');
+    assert.equal(liveMapStage(page, 'simulation'), null);
+    assert.equal(mapAttention(page, 'retained-in_vivo'), true);
+    assert.equal(mapAttention(page, 'reference-in_vivo'), false);
+    assert.equal(mapAttention(page, 'recovery-output-in_vivo'), false);
+    assert.ok(mapLink(page, vivo.profile.id, 'retained-in_vivo'));
+    assert.equal(page.requests.length, 0);
+});
+
+test('candidate and workload issues mark their local map stages and link to their actual controls', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const sweep = page.combined.sweep;
+    sweep.replicates.value = ''; await page.emit(sweep.replicates, 'input');
+    assert.equal(mapAttention(page, 'allocations'), true); assert.equal(mapAttention(page, 'results'), false);
+    const link = mapLink(page, sweep.replicates.id, 'allocations'); assert.ok(link);
+    await page.emit(link, 'click'); assert.equal(page.document.activeElement, sweep.replicates);
+    sweep.replicates.value = '1'; page.simulations.value = '1e2'; await page.emit(page.simulations, 'input');
+    assert.equal(mapAttention(page, 'allocations'), false); assert.equal(mapAttention(page, 'results'), true);
+    assert.match(mapDirectIssues(page, 'results')[0].textContent, /Check value/);
+    await page.emit(mapLink(page, 'n_simulations', 'results'), 'click');
+    assert.equal(page.document.activeElement, page.simulations); assert.equal(page.details.open, true);
+    assert.equal(page.requests.length, 0);
+});
+
+test('reference-building and independent targets have separate map attention and model destinations', async () => {
+    const page = fixture({combined: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo, vitro = controls.sides.in_vitro;
+    page.task.value = 'combined'; controls.ivivc.checked = true; controls.target.checked = true;
+    vitro.mode.value = 'fixed'; vitro.source.value = 'none'; vitro.existing.files = [{name: 'retained.csv'}];
+    vivo.source.value = 'ivivc'; controls.reference.calibrationFile.files = [{name: 'calibration.csv'}];
+    controls.targetFile.files = [{name: 'assessment-target.csv'}]; await page.emit(page.task, 'change');
+    assert.equal(mapAttention(page, 'reference-in_vivo'), true); assert.equal(mapAttention(page, 'target-output'), false);
+    assert.equal(mapAttention(page, 'assessed-ivivc'), false);
+    assert.ok(mapLink(page, controls.reference.targetFile.id, 'reference-in_vivo'));
+    assert.ok(mapLink(page, controls.reference.pair.in_vivo.id, 'reference-in_vivo'));
+    assert.ok(mapLink(page, controls.pair.in_vivo.id, 'assessed-ivivc'));
+    controls.reference.targetFile.files = [{name: 'reference-target.csv'}]; controls.targetFile.files = [];
+    await page.emit(controls.targetFile, 'change');
+    assert.equal(mapAttention(page, 'reference-in_vivo'), false); assert.equal(mapAttention(page, 'target-output'), true);
+    assert.equal(mapAttention(page, 'assessed-ivivc'), false);
+    assert.ok(mapLink(page, controls.targetFile.id, 'target-output'));
+    assert.equal(controls.map.count.textContent, '1 to review');
+});
+
+test('map links preserve input values and focus when a pending calculation returns', async () => {
+    const page = fixture({combined: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const vivo = page.combined.sides.in_vivo, map = page.combined.map;
+    map.panel.open = liveMapStage(page, 'recovery-output-in_vivo').open = true;
+    vivo.sampling.timeOptions.open = false;
+    const before = Array.from(page.submitted().entries());
+    const pending = page.emit(page.form, 'submit', {submitter: page.calculate});
+    const link = mapLink(page, vivo.sampling.baseline.id, 'recovery-output-in_vivo');
+    assert.ok(link); assert.ok(link.getAttribute('aria-label'));
+    const clicked = await page.emit(link, 'click'); assert.equal(clicked.defaultPrevented, true);
+    assert.equal(vivo.sampling.timeOptions.open, true); assert.equal(page.document.activeElement, vivo.sampling.baseline);
+    const completed = '<details data-combined-calculation-map>Original completed calculation</details>';
+    page.requests[0].resolve({ok: true, json: async () => ({ok: true, html: completed})}); await pending;
+    assert.equal(page.inputs.hidden, false); assert.equal(page.comparisonStatus.dataset.state, 'current');
+    assert.equal(page.document.activeElement, vivo.sampling.baseline);
+    assert.deepEqual(Array.from(page.submitted().entries()), before);
+    assert.equal(page.content.innerHTML, completed); assert.equal(page.requests.length, 1);
+    assert.equal(map.panel.open, true); assert.equal(liveMapStage(page, 'recovery-output-in_vivo').open, true);
+});
+
+test('map mapping links resolve current controls and fall back safely after replacement', async () => {
+    const page = fixture({combined: true});
+    const input = page.combined.sides.in_vivo.sourceFile, parent = input.parentElement;
+    const dataset = page.document.createElement('fieldset'); dataset.setAttribute('data-design-dataset', input.id);
+    parent.children.splice(parent.children.indexOf(input), 1); parent.append(dataset); dataset.append(input);
+    const panel = page.document.createElement('details'); dataset.append(panel);
+    const columns = page.document.createElement('div'); columns.setAttribute('data-column-fields', ''); panel.append(columns);
+    const time = page.document.createElement('select'); time.setAttribute('id', input.id + '__course__time_column'); columns.append(time);
+    input.files = [{name: '<source>&.csv'}]; page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const link = mapLink(page, time.id, 'reference-in_vivo'); assert.ok(link);
+    assert.match(mapDirectIssues(page, 'reference-in_vivo')[0].textContent, /Check mapping/);
+    await page.emit(link, 'click'); assert.equal(page.document.activeElement, time); assert.equal(panel.open, true);
+    columns.children.splice(columns.children.indexOf(time), 1); time.parentElement = null;
+    await page.emit(link, 'click'); assert.equal(page.document.activeElement, input);
+    assert.equal(input.files[0].name, '<source>&.csv');
+    assert.equal(page.combined.map.body.querySelector('source'), null); assert.equal(page.requests.length, 0);
+});
+
+test('map refreshes preserve editing-link focus and expansion without opening newly flagged stages', async () => {
+    const page = fixture({combined: true});
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const vivo = page.combined.sides.in_vivo, map = page.combined.map;
+    map.panel.open = liveMapStage(page, 'reference-in_vivo').open = true;
+    mapLink(page, vivo.model.id, 'reference-in_vivo').focus();
+    vivo.value.value = '.2'; page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.equal(page.document.activeElement, mapLink(page, vivo.model.id, 'reference-in_vivo'));
+    assert.equal(liveMapStage(page, 'reference-in_vivo').open, true);
+    const graph = map.body.children[0]; page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.equal(map.body.children[0], graph);
+    vivo.value.value = ''; page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.equal(mapAttention(page, 'simulation'), true); assert.equal(liveMapStage(page, 'simulation').open, false);
+    liveMapStage(page, 'simulation').open = true;
+    const fix = liveMapStage(page, 'simulation').querySelectorAll('[data-combined-setup-link]').find(link =>
+        link.dataset.setupKey.includes(':issue:'));
+    fix.focus(); vivo.value.value = '.1'; page.root.dispatchEvent({type: 'design-inputs-updated'});
+    assert.equal(page.document.activeElement, liveMapStage(page, 'simulation').querySelector('summary'));
+    assert.equal(liveMapStage(page, 'simulation').open, true); assert.equal(map.panel.open, true);
+    assert.equal(mapAttention(page, 'simulation'), false); assert.equal(page.requests.length, 0);
+});
+
+test('map issue ownership survives serialization and describing the map leaves its input records unchanged', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    page.task.value = 'combined'; page.combined.sides.in_vivo.observation.value = 'time_profile_sd';
+    await page.emit(page.task, 'change');
+    const description = require('../static/js/design-combined-overview.js').describe(page.root, null, page.document);
+    const before = JSON.stringify(description), values = Array.from(page.submitted().entries());
+    const describe = require('../static/js/design-combined-map.js').describe;
+    const original = describe(description), copied = describe(JSON.parse(before));
+    assert.ok(JSON.stringify(original) === JSON.stringify(copied), 'Issue ownership uses stable entry identities.');
+    assert.equal(JSON.stringify(description), before);
+    assert.deepEqual(Array.from(page.submitted().entries()), values);
+    assert.ok(original.simulation.attention.some(issue => issue.target.endsWith('sd-profile-file')));
+    assert.equal(original.allocations.attention.length, 0);
+    assert.equal(page.requests.length, 0);
 });
 
 async function chooseStartingPoint(page, id, apply = true) {

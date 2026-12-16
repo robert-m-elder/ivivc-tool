@@ -1218,7 +1218,7 @@
         });
         root.addEventListener('click', event => {
             const link = event.target.closest('[data-combined-setup-link]');
-            if (!link || !link.closest('[data-combined-setup-overview]') || task.value !== 'combined') return;
+            if (!link || !(link.closest('[data-combined-setup-overview]') || link.closest('[data-combined-setup-map]')) || task.value !== 'combined') return;
             event.preventDefault();
             const active = id => {
                 const target = document.getElementById(id);

@@ -368,6 +368,9 @@
 .design-page .design-calculation-lane > h4 { margin-top: 0; }
 .design-page .design-calculation-node { min-width: 0; margin: .45rem 0; padding: .55rem .7rem; border: 1px solid var(--design-border); border-radius: var(--app-radius-panel); background: var(--design-panel); overflow-wrap: anywhere; }
 .design-page .design-calculation-node[data-calculation-map-state="not_run"] { border-style: dashed; }
+.design-page [data-combined-setup-map] .design-calculation-node[data-calculation-map-attention="true"] { border: 2px solid var(--app-warning); }
+.design-page [data-combined-setup-map] .design-calculation-node[data-calculation-map-attention="true"] > summary { background: var(--app-warning-surface); }
+.design-page .design-calculation-node-attention { font-size: .85rem; font-weight: 600; color: var(--design-text); }
 .design-page .design-calculation-node > summary { cursor: pointer; }
 .design-page .design-calculation-node-title { font-weight: 600; }
 .design-page .design-calculation-node-state { color: var(--design-muted); font-size: .8rem; }
