@@ -135,10 +135,9 @@ class CombinedResultsOrganization(unittest.TestCase):
         for notice in row['notices']:
             self.assertTrue(any(notice in node['text'] for node in notes))
 
-    def test_recovery_keys_include_complete_and_incomplete_designs_beside_the_plot(self):
+    def test_only_recovery_availability_exceptions_have_external_color_keys(self):
         context, tree = self.render()
-        keys = [node for node in tree.nodes
-                if 'design-recovery-key' in node['attrs'].get('class', '').split()]
+        keys = tree.marked('data-combined-availability')
         self.assertEqual(len(keys), len(context['recovery_sections']))
         rows = [row for section in context['recovery_sections'] for row in section['rows']]
         self.assertTrue(any(not row['notices'] for row in rows))
@@ -147,10 +146,11 @@ class CombinedResultsOrganization(unittest.TestCase):
             self.assertFalse(any(parent['tag'] == 'details' for parent in key['ancestors']))
             records = [node for node in tree.marked('data-combined-inspection-candidate')
                        if key in node['ancestors']]
-            self.assertEqual(len(records), len(section['rows']))
+            expected = [row for row in section['rows'] if row['notices']]
+            self.assertEqual(len(records), len(expected))
             self.assertLess(tree.nodes.index(tree.by_id(section['identifier'] + '-interactive')),
                             tree.nodes.index(key))
-            for row, record in zip(section['rows'], records):
+            for row, record in zip(expected, records):
                 self.assertEqual(record['attrs']['data-combined-inspection-candidate'], row['candidate_id'])
                 self.assertNotIn('hidden', record['attrs'])
                 self.assertIn(row['name'], record['text'])
@@ -161,18 +161,38 @@ class CombinedResultsOrganization(unittest.TestCase):
                 self.assertEqual(swatch['attrs']['data-combined-inspection-swatch'], row['candidate_id'])
                 self.assertEqual(swatch['attrs'].get('aria-hidden'), 'true')
 
-    def test_recovery_key_escapes_candidate_names_and_notices(self):
+    def test_availability_notices_escape_names_and_omit_complete_designs(self):
         context = present_combined_result(self.result)
-        key = self.template.make_module(context).recovery_key([
-            dict(candidate_id='design-"<&', name='<Design> & "one"', notices=[]),
+        key = self.template.make_module(context).availability_notices([
+            dict(candidate_id='complete', name='Complete design', notices=[]),
+            dict(candidate_id='design-"<&', name='<Design> & "one"', notices=['No recovered curve']),
             dict(candidate_id='partial', name='Partial design', notices=['Only <one> usable fit']),
         ])
         tree = ResultTree(str(key))
         first, second = tree.marked('data-combined-inspection-candidate')
         self.assertEqual(first['attrs']['data-combined-inspection-candidate'], 'design-"<&')
-        self.assertEqual(first['text'], '<Design> & "one"')
+        self.assertIn('<Design> & "one"', first['text'])
+        self.assertIn('No recovered curve', first['text'])
+        self.assertNotIn('Complete design', str(key))
         self.assertIn('Only <one> usable fit', second['text'])
         self.assertFalse(any(node['tag'] in ('design', 'one') for node in tree.nodes))
+
+    def test_calculation_notes_start_closed_with_an_accessible_count_and_no_empty_disclosure(self):
+        context, tree = self.render(warnings=['Additional <note>'])
+        notes, = tree.marked('data-combined-calculation-notes')
+        self.assertEqual(notes['tag'], 'details')
+        self.assertNotIn('open', notes['attrs'])
+        summary = tree.by_id('combined-cautions-heading')
+        self.assertEqual(summary['tag'], 'summary')
+        self.assertIs(summary['ancestors'][-1], notes)
+        self.assertIn(str(len(context['warnings'])), summary['text'])
+        self.assertNotEqual(summary['attrs'].get('tabindex'), '-1')
+        self.assertFalse(tree.supporting(notes))
+        self.assertIn('Additional <note>', notes['text'])
+        self.assertFalse(any(node['tag'] == 'note' for node in tree.nodes))
+        context['warnings'] = []
+        empty = ResultTree(self.template.render(**context))
+        self.assertFalse(empty.marked('data-combined-calculation-notes'))
 
     def test_all_generation_failures_remain_visible_and_have_reachable_diagnostics(self):
         failed = run(generated_form(combined_candidate_0_in_vivo_number_of_times='1', **timing_window()),

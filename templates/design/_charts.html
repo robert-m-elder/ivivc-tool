@@ -1,3 +1,13 @@
+{% macro series_marks(line) %}
+{% if line.join %}<path d="{{ line.path }}" fill="none" stroke="{{ line.color }}" stroke-width="{{ line.width|default(2) }}" stroke-dasharray="{{ line.dash }}"></path>{% endif %}
+{% for x, y in line.circles %}
+{% if line.get('marker', {}).get('symbol') == 'diamond-open' %}
+{% set r = line.marker.size / 2 %}
+<path data-plot-marker="diamond-open" d="M{{ x }},{{ y - r }} L{{ x + r }},{{ y }} L{{ x }},{{ y + r }} L{{ x - r }},{{ y }} Z" fill="none" stroke="{{ line.color }}" stroke-width="{{ line.marker.line.width }}"></path>
+{% else %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ 3 if line.join else 5 }}" fill="{{ line.color }}"{% if line.dash %} fill-opacity=".45"{% endif %}></circle>{% endif %}
+{% endfor %}
+{% endmacro %}
+
 {% macro chart(plot, title, x_label, y_label, identifier) %}
 {% if plot %}
 <figure>
@@ -14,16 +24,14 @@
         <text x="{{ position }}" y="258" text-anchor="middle" font-size="12" fill="#20313d">{{ label }}</text>
         {% endfor %}
         {% if plot.band %}<polygon points="{{ plot.band }}" fill="#b7d3d8" fill-opacity=".65"></polygon>{% endif %}
-        {% for line in plot.series %}
-        {% if line.join %}<path d="{{ line.path }}" fill="none" stroke="{{ line.color }}" stroke-width="{{ line.width|default(2) }}" stroke-dasharray="{{ line.dash }}"></path>{% endif %}
-        {% for x, y in line.circles %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ 3 if line.join else 5 }}" fill="{{ line.color }}"{% if line.dash %} fill-opacity=".45"{% endif %}></circle>{% endfor %}
-        {% endfor %}
+        {% for line in plot.series if not line.get('foreground') %}{{ series_marks(line) }}{% endfor %}
         {% for x, y in plot.observations %}<circle cx="{{ x }}" cy="{{ y }}" r="4" fill="#20313d" stroke="white" stroke-width="1"></circle>{% endfor %}
+        {% for line in plot.series if line.get('foreground') %}{{ series_marks(line) }}{% endfor %}
         <text x="395" y="286" text-anchor="middle" font-size="14" fill="#20313d">{{ x_label }}</text>
         <text transform="translate(16 130) rotate(-90)" text-anchor="middle" font-size="13" fill="#20313d">{{ y_label }}</text>
     </svg>
     {% set caption_title = title|string|trim %}
-    <figcaption class="design-help">{{ caption_title }}{% if caption_title and caption_title[-1] not in '.!?' %}.{% endif %}{% if plot.series %}{% if caption_title %} {% endif %}{% for line in plot.series %}<span style="color: {{ line.color }}">{{ line.label }}{% if line.dash %} (dashed){% endif %}</span>{% if not loop.last %}; {% endif %}{% endfor %}.{% endif %}</figcaption>
+    <figcaption class="design-help">{{ caption_title }}{% if caption_title and caption_title[-1] not in '.!?' %}.{% endif %}{% if plot.series %}{% if caption_title %} {% endif %}{% for line in plot.series %}<span style="color: {{ line.color }}">{{ line.label }}{% if line.get('marker', {}).get('symbol') == 'diamond-open' %} (open diamonds){% elif line.dash %} (dashed){% endif %}</span>{% if not loop.last %}; {% endif %}{% endfor %}.{% endif %}</figcaption>
 </figure>
 {% endif %}
 {% endmacro %}

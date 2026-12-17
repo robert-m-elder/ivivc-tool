@@ -138,6 +138,8 @@ function fixture(data = payload(), {missingRenderer = false, missingTimelineBuil
     charts.performance = chart('performance', false);
     const recoveryKeys = new Map();
     for (const candidate of data.candidates) {
+        // Templates emit rows only for partial or unavailable outcomes.
+        if (!['design-1', 'design-3'].includes(candidate.id)) continue;
         const row = add('data-combined-inspection-candidate', root, candidate.id, 'p');
         const swatch = add('data-combined-inspection-swatch', row, candidate.id, 'span');
         swatch.hidden = true;
@@ -333,11 +335,15 @@ test('a failed first candidate stays selected and assessment failures do not hid
     assert.ok(f.selection().selectedIds.includes('design-3'));
 });
 
-test('external recovery keys follow selection and plot colors even without a usable recovered curve', async () => {
+test('external recovery availability notices follow selection and colors for incomplete outcomes', async () => {
     const data = payload(), f = fixture(data); await settle();
     const check = () => {
         const selected = f.selection();
         for (const candidate of data.candidates) {
+            if (!['design-1', 'design-3'].includes(candidate.id)) {
+                assert.equal(f.recoveryKeys.has(candidate.id), false);
+                continue;
+            }
             const {row, swatch, label} = f.recoveryKeys.get(candidate.id);
             assert.equal(row.hidden, !selected.selectedIds.includes(candidate.id));
             assert.equal(swatch.hidden, row.hidden);
@@ -383,7 +389,7 @@ test('missing or failed plotting keeps selected details available without restor
         assert.equal(f.details.get('design-1').hidden, false);
         assert.equal(f.details.get('design-4').hidden, true);
         assert.equal(f.recoveryKeys.get('design-1').row.hidden, false);
-        assert.equal(f.recoveryKeys.get('design-4').row.hidden, true);
+        assert.equal(f.recoveryKeys.has('design-4'), false);
         assert.equal(f.recoveryKeys.get('design-1').swatch.style.getPropertyValue('--schedule-color'),
             f.selection().colors['design-1']);
         assert.equal(JSON.parse(f.encoded.textContent).candidates.length, 5);

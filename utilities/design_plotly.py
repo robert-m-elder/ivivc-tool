@@ -37,7 +37,7 @@ def make_figure(series, *, band=None, observations=None, title, x_label,
     filled region rather than joining the available endpoints across the gap.
     Labels are escaped because Plotly supports limited HTML in displayed text.
     """
-    data = []
+    data, foreground = [], []
     text_x, text_y = escape(str(x_label)), escape(str(y_label))
     hover = text_x + ': %{x:.6g}<br>' + text_y + ': %{y:.6g}<extra>%{fullData.name}</extra>'
     if band is not None:
@@ -74,10 +74,10 @@ def make_figure(series, *, band=None, observations=None, title, x_label,
                      name=escape(str(line['label'])), legendgroup=f'series-{index}',
                      x=x, y=y, connectgaps=False,
                      line=dict(color=line['color'], width=line.get('width', 2), dash=dash),
-                     marker=dict(color=line['color'], size=7), hovertemplate=hover)
+                     marker={'color': line['color'], 'size': 7, **line.get('marker', {})}, hovertemplate=hover)
         if 'meta' in line:
             trace['meta'] = dict(line['meta'])
-        data.append(trace)
+        (foreground if line.get('foreground') else data).append(trace)
     if observations is not None:
         x, y = _pairs(observations)
         valid = [(point_x, point_y) for point_x, point_y in zip(x, y) if point_x is not None]
@@ -87,6 +87,7 @@ def make_figure(series, *, band=None, observations=None, title, x_label,
                              y=[point[1] for point in valid],
                              marker=dict(color='#20313d', size=8,
                                          line=dict(color='white', width=1)), hovertemplate=hover))
+    data.extend(foreground)
     if not data:
         return None
     return dict(data=data, layout=dict(

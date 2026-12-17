@@ -383,6 +383,7 @@
 .design-page .design-calculation-connector > span::after { content: ''; position: absolute; width: .35rem; height: .35rem; inset-inline-start: -.2rem; bottom: 0; border-right: 1px solid var(--design-border); border-bottom: 1px solid var(--design-border); transform: rotate(45deg); }
 .design-page .design-calculation-connector > p { margin: .2rem 0 .35rem; }
 .design-page [data-design-complete-settings] > summary { cursor: pointer; font-weight: 600; }
+.design-page [data-combined-calculation-notes] > summary { cursor: pointer; font-weight: 600; }
 .design-page [data-design-complete-settings][open] > summary { margin-bottom: .8rem; }
 @media (max-width: 40rem) {
     .design-page .design-result-context-choices { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
@@ -923,14 +924,6 @@
     vertical-align: baseline;
     margin-right: .35rem;
 }
-.design-page .design-recovery-key > p {
-    display: flex;
-    align-items: baseline;
-    gap: .4rem;
-    margin: .4rem 0;
-}
-.design-page .design-recovery-key > p > span:last-child { min-width: 0; }
-.design-page .design-recovery-key .design-schedule-swatch { margin: 0; }
 .design-page [data-schedule-row][data-inspection-selected="true"] { background: var(--design-soft); }
 .design-page .design-schedule-details > summary { cursor: pointer; padding: .5rem 0; font-weight: 600; }
 .design-page .design-schedule-detail { margin-top: 1rem; }

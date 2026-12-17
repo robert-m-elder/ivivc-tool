@@ -184,7 +184,7 @@ def _source_previews(result, *, identifier_prefix='calibration-source-',
                      retained_label='Fixed calibration observations',
                      title_suffix='generating reference and calibration observations',
                      include_prior=False, band_label='Pointwise 95% source-parameter range',
-                     additional_series=None):
+                     additional_series=None, retained_marker=None):
     previews = []
     for side in SIDES:
         details = result.source_details.get(side, {})
@@ -208,6 +208,8 @@ def _source_previews(result, *, identifier_prefix='calibration-source-',
         if fixed is not None:
             series.append({'label': retained_label, 'color': '#a75328',
                            'dash': '', 'join': False, 'values': list(zip(fixed.time, fixed.value))})
+            if retained_marker is not None:
+                series[-1].update(marker=dict(retained_marker), foreground=True)
         series.extend((additional_series or {}).get(side, ()))
         observations = (list(zip(course.time, course.value)) if course is not None
                         and details.get('source_kind') == 'file' else None)

@@ -18,6 +18,12 @@
     }
 
     function clear(state) {
+        if (state.legendListener) {
+            state.target?.removeListener?.('plotly_afterplot', state.legendListener);
+            state.legendListener = null;
+        }
+        state.legendLayout = null;
+        state.legendDirty = false;
         if (state.started) {
             try { state.plotly.purge(state.target); } catch (error) { /* Results may already be removed. */ }
         }
@@ -34,8 +40,47 @@
         if (state.disposed || !state.rendered || !visible(state.target)) return;
         try {
             // A view may become hidden again before Plotly finishes resizing.
-            Promise.resolve(state.plotly.Plots.resize(state.target)).catch(() => {});
+            Promise.resolve(state.plotly.Plots.resize(state.target)).then(() => requestLegendFit(state)).catch(() => {});
         } catch (error) { /* A failed resize must not change a successful calculation. */ }
+    }
+
+    async function fitLegend(state) {
+        const sizing = state.legendLayout;
+        if (!sizing || !state.rendered || !visible(state.target) || typeof state.plotly.relayout !== 'function') return;
+        const content = state.target.querySelector('.legend .scrollbox');
+        if (!content || typeof content.getBBox !== 'function') return;
+        const bounds = content.getBBox();
+        if (!Number.isFinite(bounds.height) || bounds.height <= 0) return;
+        const bottom = Math.max(sizing.minimum_bottom, Math.ceil(sizing.gap + bounds.height + sizing.padding));
+        const height = sizing.top + sizing.plot_height + bottom;
+        if (bottom === sizing.bottom && height === sizing.height) return;
+        const original = state.target.style?.height;
+        state.fittingLegend = true;
+        try {
+            if (state.target.style) state.target.style.height = height + 'px';
+            // Layout-only changes preserve zoom, trace visibility, and grouped
+            // legend controls. The scrollbox measures all rows even if clipped.
+            await state.plotly.relayout(state.target, {'margin.b': bottom, height});
+            if (state.disposed || state.target.isConnected === false) clear(state);
+            else { sizing.bottom = bottom; sizing.height = height; }
+        } catch (error) {
+            // Optional spacing must not invalidate a successfully rendered plot.
+            if (!state.disposed && state.target.style) state.target.style.height = original;
+        } finally {
+            state.fittingLegend = false;
+        }
+    }
+
+    function requestLegendFit(state) {
+        if (state.legendLayout && state.rendered && !state.disposed && !state.fittingLegend && visible(state.target)) {
+            enqueue(state, null, true);
+        }
+    }
+
+    function watchLegend(state) {
+        if (state.legendListener || typeof state.target.on !== 'function') return;
+        state.legendListener = () => requestLegendFit(state);
+        state.target.on('plotly_afterplot', state.legendListener);
     }
 
     function stateFor(wrapper) {
@@ -49,6 +94,7 @@
             plotly: window.Plotly, started: false, rendered: false, disposed: false,
             draining: false, pending: null, ready: Promise.resolve(),
             renderKey: null, outcome: {ok: false},
+            legendLayout: null, legendListener: null, legendDirty: false, fittingLegend: false,
             // A wrapper can be intentionally reused after purge. Let a prior
             // in-flight render finish its cleanup before touching its target.
             predecessor: previous && previous.draining ? previous.ready : null,
@@ -67,17 +113,25 @@
         return state;
     }
 
-    function enqueue(state, spec) {
-        state.pending = {spec};
+    function enqueue(state, spec, legendOnly = false) {
+        if (legendOnly) state.legendDirty = true;
+        else state.pending = {spec};
         if (state.draining) return state.ready;
         state.draining = true;
         state.ready = Promise.resolve().then(async () => {
             try {
                 if (state.predecessor) await state.predecessor;
                 state.predecessor = null;
-                while (!state.disposed && state.pending) {
+                while (!state.disposed && (state.pending || state.legendDirty)) {
+                    if (!state.pending) {
+                        state.legendDirty = false;
+                        try { await fitLegend(state); } catch (error) { /* Retain conservative spacing if measurement fails. */ }
+                        if (state.disposed) return {ok: false, disposed: true};
+                        continue;
+                    }
                     const next = state.pending;
                     state.pending = null;
+                    state.legendDirty = false;
                     try {
                         const figure = next.spec;
                         const plotly = window.Plotly;
@@ -130,6 +184,15 @@
                         // marking the superseded frame as ready.
                         if (state.pending) continue;
                         state.rendered = true;
+                        const sizing = figure.fit_legend;
+                        state.legendLayout = sizing && ['plot_height', 'gap', 'padding', 'minimum_bottom'].every(key =>
+                            Number.isFinite(sizing[key]) && sizing[key] >= 0) && sizing.plot_height > 0 ?
+                            {...sizing, top: figure.layout.margin?.t || 0,
+                                bottom: figure.layout.margin?.b || 0, height: figure.layout.height} : null;
+                        if (state.legendLayout) {
+                            watchLegend(state);
+                            state.legendDirty = true;
+                        }
                         state.outcome = {ok: true, empty: Boolean(figure.empty_message)};
                         if (state.fallback) state.fallback.hidden = true;
                         if (state.status) state.status.textContent = figure.empty_message || '';

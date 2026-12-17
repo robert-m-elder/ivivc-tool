@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import unittest
 
+from ivivc_core import TimeCourse
 from utilities.design_combined_results import present_combined_result
 from test_design_combined import course, form, run
 from test_design_combined_presentation import ResultTree
@@ -108,6 +109,35 @@ class CombinedReferencePresentation(unittest.TestCase):
         for node in tree.marked('data-combined-source-diagnostic'):
             self.assertIn(sources, node['ancestors'])
             self.assertFalse(any(parent['tag'] == 'details' for parent in node['ancestors']))
+
+    def test_overlapping_retained_points_are_larger_open_diamonds_above_source_points_in_both_plots(self):
+        source = course()
+        retained = TimeCourse(source.time[[0, 2, 4]], source.value[[0, 2, 4]])
+        result = run(form(combined_in_vivo_mode='fixed', combined_in_vivo_source='file'),
+                     in_vivo_source=source, existing_in_vivo=retained)
+        context, tree = self.render(result)
+        preview, = context['source_previews']
+        points = preview['figure']['data']
+        old = points[-1]
+        measured = next(trace for trace in points if trace['name'] == 'Source observations')
+        self.assertEqual(old['name'], 'Retained observations')
+        self.assertEqual(old['marker']['symbol'], 'diamond-open')
+        self.assertGreater(old['marker']['size'], measured['marker']['size'])
+        self.assertEqual(old['x'], list(retained.time))
+        self.assertEqual(old['y'], list(retained.value))
+        self.assertEqual(measured['x'], list(source.time))
+        self.assertEqual(measured['y'], list(source.value))
+        plot = tree.by_id(preview['identifier'] + '-interactive')['ancestors'][-1]
+        diamonds = [node for node in tree.marked('data-plot-marker') if plot in node['ancestors']]
+        circles = [node for node in tree.nodes if plot in node['ancestors'] and
+                   node['tag'] == 'circle' and node['attrs'].get('r') == '4']
+        self.assertEqual(len(diamonds), len(retained.time))
+        self.assertEqual(len(circles), len(source.time))
+        self.assertLess(max(tree.nodes.index(node) for node in circles), min(tree.nodes.index(node) for node in diamonds))
+        self.assertTrue(all(node['attrs']['fill'] == 'none' for node in diamonds))
+        retained_series = next(line for line in preview['plot']['series'] if line.get('foreground'))
+        observed = {(round(x, 2), round(y, 2)) for x, y in preview['plot']['observations']}
+        self.assertTrue(set(retained_series['circles']).issubset(observed))
 
 
 if __name__ == '__main__':

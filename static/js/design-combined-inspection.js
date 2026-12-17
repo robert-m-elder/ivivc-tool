@@ -67,15 +67,17 @@
         const key = 'combined-inspection-' + chart.id + '-' + chosen.selectedIds.map(id => id + chosen.colors[id]).join('-');
         const legendLines = data.filter(trace => trace.showlegend !== false)
             .reduce((count, trace) => count + String(trace.name || '').split('<br>').length, 0);
-        // Keep a 255px plotting area, with enough room for wrapped legends even
-        // when each selected design needs its own row on a narrow screen.
+        // Start conservatively while hidden. The shared renderer then fits the
+        // actual legend rows, retaining the same 255px plotting area on resize.
         const bottom = 65 + 18 * legendLines;
         const title = {...chart.base?.layout?.title};
         if (typeof title.text === 'string' && title.text.length > 45) {
             title.text = title.text.replace(' · ', '<br>');
         }
         const specification = {data, render_key: key,
+            fit_legend: {plot_height: 255, gap: 45, padding: 12, minimum_bottom: 65},
             layout: {...chart.base?.layout, uirevision: key,
+                showlegend: data.some(trace => trace.showlegend !== false && hasPoints(trace)),
                 title: {...title, font: {...title.font, size: 14}},
                 margin: {...chart.base?.layout?.margin, t: 80, b: bottom}, height: 335 + bottom,
                 legend: {...chart.base?.layout?.legend, orientation: 'h', x: 0, y: -45 / 255,

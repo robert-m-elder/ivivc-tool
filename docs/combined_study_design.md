@@ -354,6 +354,9 @@ observed time range. RMSE is shown only for an actual source or calibration fit,
 on its analyzed scale; a predicted or reweighted reference does not acquire a
 new fit-error statistic. A fixed environment with no reference still shows its
 retained observations and explains which truth-based outcomes are unavailable.
+Retained observations use larger open diamonds above source points, so identical
+source and retained values remain distinguishable in interactive plots and their
+static fallbacks. Their coordinates are unchanged.
 Import mappings, detailed parameters, response transformations, reference-update
 diagnostics, and empirical ratio weights stay collapsed nearby. **References**
 in the navigation returns to this section.
@@ -376,9 +379,10 @@ summary and expandable-settings pattern at the top of their results.
 Open a panel beside its plot or use section navigation to reach the relevant
 details. Enclosing panels open
 automatically, and revealed charts resize without another calculation.
-Consequential calculation notes, schedule/timing exceptions, and incomplete
-assessment counts remain visible in the main results. Full denominators remain
-in the numerical tables. If interactive plotting fails, the local panels
+**Calculation notes** starts collapsed and shows the number of notes in its
+heading; it is omitted when there are no notes. Schedule/timing exceptions and
+incomplete assessment counts remain visible in the main results. Full denominators
+remain in the numerical tables. If interactive plotting fails, the local panels
 still provide the selected values and diagnostics; schedule timelines retain
 numerical fallback tables.
 
@@ -467,11 +471,12 @@ together. The generating reference has its own entry. With one complete curve,
 only the median is shown; with none, neither a recovered line nor shading is
 shown. This pointwise across-study range is separate from the fitted mean-curve
 interval-width statistic and is not a simultaneous band.
-The color key below each recovery plot identifies all selected designs, even
-when all studies were usable or a design has no recovered curve. Availability
-notices appear with the affected design. Names wrap on narrow screens, and the
-plot reserves its legend space when the window width changes. The legend inside
-the figure still controls lines and shading and is included in plot downloads.
+The legend inside each figure identifies the available curves, controls their
+lines and shading, and is included in plot downloads. Its space follows the
+rendered legend rows as the window width changes, while the curve drawing area
+keeps its height. Below the figure, only designs with availability notices have
+an additional colored name and explanation, including designs with no usable
+curve. These names wrap on narrow screens.
 
 Use a plot's camera button to download a PNG of the current figure, including
 its visible traces, axis ranges, and legend. Downloads use three times the

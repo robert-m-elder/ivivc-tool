@@ -405,6 +405,7 @@ def _combined_sources(result, *, source_summaries=None):
                     values=list(zip(points['time'], points['value']))))
     previews = _source_previews(result, identifier_prefix='combined-source-',
         retained_label='Retained observations',
+        retained_marker=dict(symbol='diamond-open', size=14, line=dict(width=2)),
         title_suffix='generating reference and retained observations',
         include_prior=True, band_label='Pointwise 95% reference range',
         additional_series=prediction_series)

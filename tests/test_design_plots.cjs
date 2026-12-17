@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../static/js/design-plots.js'), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function fixture({missing = false, react, resize, nested = false} = {}) {
+function fixture({missing = false, react, resize, resizeEvent = true, relayout, legendHeight = null, nested = false} = {}) {
     class Element {
         constructor(attributes = {}) {
             this.attributes = attributes;
@@ -19,6 +19,7 @@ function fixture({missing = false, react, resize, nested = false} = {}) {
             this.textContent = '';
             this.style = {height: '', width: ''};
             this.tagName = 'DIV'; this.open = false; this.listeners = {};
+            this.plotEvents = {};
         }
         get id() { return this.attributes.id || ''; }
         get isConnected() {
@@ -36,7 +37,14 @@ function fixture({missing = false, react, resize, nested = false} = {}) {
             visit(this);
             return found;
         }
-        querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+        querySelector(selector) {
+            if (selector === '.legend .scrollbox') return legendHeight === null ? null :
+                {getBBox: () => ({height: typeof legendHeight === 'function' ? legendHeight(this) : legendHeight})};
+            return this.querySelectorAll(selector)[0] || null;
+        }
+        on(type, listener) { (this.plotEvents[type] ||= new Set()).add(listener); }
+        removeListener(type, listener) { this.plotEvents[type]?.delete(listener); }
+        emitPlotly(type) { for (const listener of this.plotEvents[type] || []) listener(); }
         addEventListener(type, listener) { (this.listeners[type] ||= new Set()).add(listener); }
         removeEventListener(type, listener) { this.listeners[type]?.delete(listener); }
         toggle(open) { this.open = open; for (const listener of this.listeners.toggle || []) listener({target: this}); }
@@ -59,11 +67,20 @@ function fixture({missing = false, react, resize, nested = false} = {}) {
     });
     const fallback = wrapper.append(new Element({'data-design-plot-fallback': ''}));
     const status = wrapper.append(new Element({'data-design-plot-status': ''}));
-    const calls = {react: [], purge: [], resize: []};
+    const calls = {react: [], purge: [], resize: [], relayout: []};
     const Plotly = {
         react(...args) { calls.react.push(args); return react ? react(...args) : Promise.resolve(); },
         purge(element) { calls.purge.push(element); },
-        Plots: {resize(element) { calls.resize.push(element); return resize ? resize(element) : Promise.resolve(); }},
+        relayout(element, update) {
+            calls.relayout.push({element, update: plain(update)});
+            return Promise.resolve(relayout ? relayout(element, update) : undefined).then(() => element.emitPlotly('plotly_afterplot'));
+        },
+        Plots: {resize(element) {
+            calls.resize.push(element);
+            return Promise.resolve(resize ? resize(element) : undefined).then(() => {
+                if (resizeEvent) element.emitPlotly('plotly_afterplot');
+            });
+        }},
     };
     const window = missing ? {} : {Plotly};
     vm.runInNewContext(source, {window});
@@ -472,4 +489,108 @@ test('expansion during pending rendering and after disposal respects the rendere
     const count = f.calls.resize.length;
     f.inner.toggle(false); f.inner.toggle(true);
     assert.equal(f.calls.resize.length, count + 1);
+});
+
+const settleLegend = () => new Promise(resolve => setImmediate(resolve));
+const legendSpec = (name = 'Recovery curves') => ({
+    data: [{x: [0, 2, 5], y: [1, null, .2], name, uid: 'curve', legendgroup: 'curve'}],
+    render_key: name,
+    fit_legend: {plot_height: 255, gap: 45, padding: 12, minimum_bottom: 65},
+    layout: {height: 535, margin: {t: 80, b: 200}, uirevision: name,
+        xaxis: {range: [0, 5]}, legend: {groupclick: 'togglegroup', uirevision: name}},
+});
+
+test('measured legend rows remove excess space while preserving the plot area and trace data', async () => {
+    const f = fixture({legendHeight: 24}), spec = legendSpec(), before = JSON.stringify(spec);
+    const result = await f.api.update(f.wrapper, spec);
+    assert.equal(result.ok, true);
+    assert.equal(f.calls.relayout.length, 1);
+    assert.deepEqual(f.calls.relayout[0].update, {'margin.b': 81, height: 416});
+    assert.equal(416 - 80 - 81, 255);
+    assert.equal(f.target.style.height, '416px');
+    assert.equal(f.calls.react.length, 1); assert.equal(f.calls.purge.length, 0);
+    assert.deepEqual(plain(f.calls.react[0][1]), spec.data);
+    assert.equal(JSON.stringify(spec), before);
+    f.target.emitPlotly('plotly_afterplot'); await settleLegend();
+    assert.equal(f.calls.relayout.length, 1, 'Unchanged measurements must not create a relayout loop.');
+});
+
+test('legend fitting follows narrow and wide layouts without resetting zoom or grouped visibility', async () => {
+    const f = fixture({legendHeight: target => target.clientWidth < 500 ? 96 : 24});
+    f.target.clientWidth = 1000; await f.api.update(f.wrapper, legendSpec());
+    assert.equal(f.target.style.height, '416px');
+    f.target.clientWidth = 320; f.api.resize(f.root); await settleLegend();
+    assert.equal(f.target.style.height, '488px');
+    f.target.clientWidth = 1000; f.api.resize(f.root); await settleLegend();
+    assert.equal(f.target.style.height, '416px');
+    assert.equal(f.calls.react.length, 1);
+    assert.equal(f.calls.purge.length, 0);
+    assert.ok(f.calls.relayout.every(call => Object.keys(call.update).sort().join() === 'height,margin.b'));
+    assert.equal(f.target.style.width, '');
+});
+
+test('hidden plots refit when opened even if resizing does not emit another draw event', async () => {
+    const f = fixture({legendHeight: 24, resizeEvent: false}); f.root.hidden = true;
+    await f.api.update(f.wrapper, legendSpec());
+    assert.equal(f.calls.relayout.length, 0); assert.equal(f.target.style.height, '535px');
+    f.root.hidden = false; f.api.resize(f.root); await settleLegend();
+    assert.equal(f.calls.relayout.length, 1); assert.equal(f.target.style.height, '416px');
+});
+
+test('missing, invalid or failed legend measurement never invalidates a rendered chart', async () => {
+    for (const legendHeight of [null, 0, NaN, Infinity, () => { throw new Error('Not measurable'); }]) {
+        const f = fixture({legendHeight});
+        assert.equal((await f.api.update(f.wrapper, legendSpec())).ok, true);
+        assert.equal(f.calls.relayout.length, 0); assert.equal(f.target.style.height, '535px');
+        assert.equal(f.target.hidden, false); assert.equal(f.fallback.hidden, true);
+    }
+    const f = fixture({legendHeight: 24}); delete f.window.Plotly.relayout;
+    assert.equal((await f.api.update(f.wrapper, legendSpec())).ok, true);
+    assert.equal(f.target.style.height, '535px');
+});
+
+test('failed optional spacing restores the reserved height and keeps numerical output visible', async () => {
+    const f = fixture({legendHeight: 24, relayout: () => Promise.reject(new Error('Relayout unavailable'))});
+    assert.equal((await f.api.update(f.wrapper, legendSpec())).ok, true);
+    assert.equal(f.calls.relayout.length, 1); assert.equal(f.target.style.height, '535px');
+    assert.equal(f.target.hidden, false); assert.equal(f.fallback.hidden, true);
+    assert.equal(f.status.textContent, '');
+});
+
+test('a new selection waits for pending legend fitting and only its final geometry remains', async () => {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    let first = true;
+    const f = fixture({legendHeight: 24, relayout: () => {
+        if (!first) return undefined;
+        first = false; return pending;
+    }});
+    const old = f.api.update(f.wrapper, legendSpec('Old selection'));
+    await settleLegend(); assert.equal(f.calls.relayout.length, 1);
+    const current = f.api.update(f.wrapper, legendSpec('Current selection'));
+    assert.equal(f.calls.react.length, 1);
+    release(); await Promise.all([old, current]);
+    assert.equal(f.calls.react.at(-1)[1][0].name, 'Current selection');
+    assert.equal(f.target.style.height, '416px');
+    assert.equal(f.calls.relayout.length, 2);
+    assert.equal(f.target.plotEvents.plotly_afterplot.size, 1);
+});
+
+test('purging during legend fitting releases event handlers and delays safe reuse until cleanup', async () => {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    let first = true;
+    const f = fixture({legendHeight: 24, relayout: () => {
+        if (!first) return undefined;
+        first = false; return pending;
+    }});
+    const old = f.api.update(f.wrapper, legendSpec('Disposed'));
+    await settleLegend(); f.api.purge(f.root);
+    assert.equal(f.target.style.height, ''); assert.equal(f.target.plotEvents.plotly_afterplot.size, 0);
+    const reused = f.api.update(f.wrapper, legendSpec('Replacement'));
+    assert.equal(f.calls.react.length, 1);
+    release(); const [disposed, result] = await Promise.all([old, reused]);
+    assert.equal(disposed.disposed, true); assert.equal(result.ok, true);
+    assert.equal(f.calls.react.at(-1)[1][0].name, 'Replacement');
+    assert.equal(f.target.style.height, '416px'); assert.equal(f.target.plotEvents.plotly_afterplot.size, 1);
 });

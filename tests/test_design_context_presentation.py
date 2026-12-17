@@ -68,7 +68,7 @@ class ConciseResultContext(unittest.TestCase):
                     self.assertIn(model['role'], models['text'])
                     self.assertIn(model['model_name'], models['text'])
                 warning, = [node for node in tree.nodes if node['tag'] == 'li' and node['text'] == 'Concerning result <warning>']
-                self.assertFalse(closed_ancestors(warning))
+                self.assertEqual(bool(closed_ancestors(warning)), task == 'combined')
                 self.assertFalse(any(node['tag'] == 'warning' for node in tree.nodes))
                 identifiers = [node['attrs']['id'] for node in tree.nodes if 'id' in node['attrs']]
                 self.assertEqual(len(identifiers), len(set(identifiers)))

@@ -5,6 +5,7 @@
 <section class="design-section" aria-labelledby="combined-sources-heading" data-combined-reference-plots>
     <h3 id="combined-sources-heading" tabindex="-1">References and source data</h3>
     <p class="design-help">Check the source data and assumed references before comparing designs. Source observations describe expected behavior; they become study measurements only when supplied as retained observations.</p>
+    <p class="design-help">Retained observations use larger open diamonds, drawn over source points so coincident observations remain visible.</p>
     {% for source in source_previews %}
     <h4>{{ source.side }}</h4>
     {% for chart in source.source_charts %}

@@ -41,6 +41,21 @@ class FigureCoordinates(unittest.TestCase):
         self.assertIs(trace['connectgaps'], False)
         json.dumps(value, allow_nan=False)
 
+    def test_foreground_marker_style_does_not_move_or_drop_overlapping_points(self):
+        series = [dict(label='Retained', color='#a75328', join=False, foreground=True,
+                       marker=dict(size=14, symbol='diamond-open', line=dict(width=2)),
+                       values=[(0., 1.), (2., .4)])]
+        before = deepcopy(series)
+        value = figure(series, observations=[(0., 1.), (1., .6), (2., .4)])
+        source, retained = value['data']
+        self.assertEqual(source['name'], 'Observed response')
+        self.assertEqual(retained['name'], 'Retained')
+        self.assertEqual(retained['x'], [0., 2.])
+        self.assertEqual(retained['y'], [1., .4])
+        self.assertEqual(retained['marker']['symbol'], 'diamond-open')
+        self.assertGreater(retained['marker']['size'], source['marker']['size'])
+        self.assertEqual(series, before)
+
     def test_series_metadata_stays_with_its_surviving_trace_without_changing_coordinates(self):
         series = [
             dict(label='Same name', color='#123456', values=[(0., np.nan)],

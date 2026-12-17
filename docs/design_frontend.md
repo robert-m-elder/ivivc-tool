@@ -473,6 +473,15 @@ after a successful result insertion, resizes them when Comparisons becomes
 visible, and releases replaced figures. Switching workspace views retains the
 existing plot state; a new calculation starts with a new figure.
 
+Selected Combined recovery and IVIVC figures opt into `fit_legend` sizing.
+After drawing or resizing, the renderer measures the native legend's SVG
+scrollbox and adjusts only the bottom margin and total figure height, preserving
+the 255px data area. Layout updates share the render queue, so a newer selection
+cannot race a spacing update. A single `plotly_afterplot` listener follows legend
+changes and is removed on purge. Hidden plots wait until visible; failed or
+unavailable measurements retain conservative spacing. Layout-only updates keep
+zoom and legend visibility, and PNG downloads use the resulting figure size.
+
 ## IVIVC-derived references
 
 Select **IVIVC prediction**, supply the paired calibration file and target in vitro
@@ -1495,12 +1504,19 @@ inspection controller recolors filled ranges with the shared selection colors
 and assigns distinct, stable CSS-safe trace UIDs independently of semantic IDs.
 Changing selections resets the graph's legend visibility consistently across
 all components. The generating reference retains its separate legend group.
-Below each Combined recovery plot, a wrapping color key identifies every
-selected design, including designs with complete results or no usable curve.
-Conditional availability notices stay with the corresponding name. The key
-uses the existing inspection identity/color hooks and remains available if
-interactive plotting fails; without JavaScript, all names remain accessible.
-Native Plotly legends remain in the figure for grouped interaction and exports.
+Below each Combined recovery plot, only designs with availability notices have
+an external colored name and explanation, including designs with no usable
+curve. These rows wrap and use the existing inspection identity/color hooks;
+they remain available if interactive plotting fails. Native Plotly legends
+identify available curves, including a single curve, for grouped interaction
+and exports. Numerical panels retain every design's name and values.
+
+Combined source previews draw retained observations last as larger open
+diamonds, above filled source observations. The presenter supplies the optional
+marker style and foreground flag to the shared figure builder and static SVG
+template; other tasks retain their marker defaults. No points move or disappear
+when source and retained observations coincide. Calculation notes use a closed
+native disclosure with a count and are omitted when empty.
 
 IVIVC plots retain pointwise median estimates at their native coordinates.
 Selection does not reconstruct IVIVC source profiles, choose example studies,
@@ -2200,9 +2216,9 @@ controllers working together.
 7. In Combined results, select one and then five designs with long names.
    Resize repeatedly between narrow and wide windows, switch workspace views,
    and reopen nested details. Recovery curves should retain their drawing
-   height, with complete legend entries above the external color key. Names
-   should wrap beside their dots; complete results should still have a key,
-   and unavailable curves should retain their names and notices. Clear and
+   height, with bottom space following the native legend's actual rows. Only
+   availability exceptions should have external colored names and notices;
+   those names should wrap beside their dots. Clear and
    restore selections, then check colors against the comparison table and
    curves. Legend clicks should hide each design's line and range together;
    resizing should retain that visibility and zoom. Use the camera button after
@@ -2211,7 +2227,11 @@ controllers working together.
    windows and a tall five-design timeline; image dimensions should be three
    times the rendered figure dimensions, without stretching or clipped legends.
    Check a download in each task. Block Plotly and confirm static fallbacks,
-   selected names, and numerical details remain available.
+   availability notices and numerical details remain available. With coincident
+   source and retained observations, check that the larger open diamonds remain
+   visible above source points in both interactive and static plots. Calculation
+   notes should start closed, show their count, open by keyboard, and be absent
+   when empty.
 
 Reports remain a disabled placeholder. Long-running jobs and saved workspaces
 are outside this synchronous interface.
