@@ -11,6 +11,9 @@ The workspace opens in Combined study design. The task-selector toolbar is
 hidden, with its enabled, form-owned select retained for submission and existing
 controller hooks. The planning and calibration templates, routes, and task code
 remain available for development; their older workflows are described below.
+The live setup reads the task as form metadata even while its toolbar is hidden.
+Visibility checks still exclude inactive source, model, and assessment controls
+from both the setup overview and its calculation map.
 
 ## Appearance
 

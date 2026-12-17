@@ -84,7 +84,10 @@
             return Array.from(node?.querySelectorAll('option') || [])
                 .find(option => option.value === node.value)?.textContent.trim() || value(id);
         };
-        if (value('task') !== 'combined') return null;
+        // The enabled task selector is form metadata inside a hidden toolbar.
+        // Its visibility does not determine whether Combined inputs are active.
+        const task = document.getElementById('task');
+        if (!task || task.disabled || !root.contains(task) || task.value !== 'combined') return null;
 
         const parts = Object.fromEntries(keys.map(key => [key, {key, ...record()}]));
         const problems = new Map();

@@ -15,7 +15,7 @@ const startingPointsSource = fs.readFileSync(path.join(__dirname, "../static/js/
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
 function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations, overview, calculationMap, startingPoints,
-                  mountPrefix = "", initialTask = "study", blankCombinedModels = false} = {}) {
+                  mountPrefix = "", initialTask = "study", blankCombinedModels = false, hiddenTask = combined} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 
@@ -154,7 +154,9 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     const operationText = element("span", {id: "design-operation-text"}, operationFeedback);
     const form = element("form", {id: "design-setup-form", action: mountPrefix + "/calculate"}, root);
     form.action = form.getAttribute("action");
-    const task = element("select", {id: "task", name: "task", value: initialTask, "aria-describedby": "task-help"}, form);
+    const taskOwner = hiddenTask ? element('div', {class: 'design-toolbar', hidden: ''}, root) : form;
+    const task = element("select", {id: "task", name: "task", value: initialTask, "aria-describedby": "task-help",
+        ...(hiddenTask ? {form: form.id} : {})}, taskOwner);
     const inputs = element("section", {id: "design-inputs"}, form);
     const summary = element("section", {id: "design-errors", hidden: ""}, inputs);
     const studyGroup = element("div", {"data-design-task": "study"}, inputs);
@@ -669,7 +671,10 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     class SubmittedFormData {
         constructor(submittedForm) {
             this.items = [];
-            for (const field of submittedForm.querySelectorAll("input, select, textarea")) {
+            const fields = [...submittedForm.querySelectorAll("input, select, textarea"),
+                ...root.querySelectorAll('[form]').filter(field => field.getAttribute('form') === submittedForm.id &&
+                    !submittedForm.contains(field))];
+            for (const field of fields) {
                 if (field.disabled || !field.name) continue;
                 if (["checkbox", "radio"].includes(field.getAttribute("type")) && !field.checked) continue;
                 if (field.getAttribute("type") === "file") {
@@ -5268,4 +5273,34 @@ test('Combined generation ignores an oversized manual-only companion while calcu
     await page.emit(page.form, 'submit', {submitter: page.calculate});
     assert.equal(page.requests.length, 1); assert.equal(manual.getAttribute('aria-invalid'), 'true');
     assert.match(page.summary.textContent, /at most 30 proposed times/);
+});
+
+test('hidden form-owned task keeps the live Combined setup and map visible and updating', async () => {
+    const page = fixture({combined: true, sweeps: true, initialTask: 'combined',
+        blankCombinedModels: true, hiddenTask: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    assert.equal(page.task.parentElement.hidden, true); assert.equal(page.form.contains(page.task), false);
+    assert.equal(page.task.disabled, false); assert.equal(page.submitted().get('task'), 'combined');
+    assert.equal(controls.startingPoints.panel.hidden, false);
+    assert.equal(controls.overview.panel.hidden, false);
+    assert.equal(controls.map.panel.hidden, false); assert.ok(controls.map.body.children.length);
+    assert.match(controls.overview.sections.study_analysis.textContent, /recovery model: not selected/);
+    assert.match(controls.overview.count.textContent, /3 to review/);
+    controls.map.panel.open = true;
+    vivo.sourceFile.files = [{name: 'source.csv', size: 32, lastModified: 1}];
+    vivo.model.value = 'exponential_normalized'; vivo.recoveryModel.value = 'linear';
+    await page.emit(vivo.model, 'change');
+    assert.match(controls.overview.sections.study_analysis.textContent, /recovery model: linear/);
+    assert.match(controls.map.body.textContent, /linear/);
+    assert.equal(controls.map.panel.open, true);
+    assert.doesNotMatch(controls.overview.sections.expected_behavior.textContent,
+        /Generating-reference IVIVC|In vitro source model/);
+    assert.equal(page.requests.length, 0);
+    await page.successfulCalculation();
+    assert.equal(new Map(page.requests[0].options.body.entries()).get('task'), 'combined');
+    vivo.recoveryModel.value = 'exponential_normalized'; await page.emit(vivo.recoveryModel, 'change');
+    await page.emit(page.inputsButton, 'click');
+    assert.equal(controls.overview.panel.hidden, false); assert.equal(controls.map.panel.hidden, false);
+    assert.match(controls.map.body.textContent, /exponential_normalized/);
+    assert.equal(page.comparisonStatus.dataset.state, 'stale'); assert.equal(page.requests.length, 1);
 });
