@@ -15,7 +15,7 @@ const startingPointsSource = fs.readFileSync(path.join(__dirname, "../static/js/
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
 function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations, overview, calculationMap, startingPoints,
-                  mountPrefix = ""} = {}) {
+                  mountPrefix = "", initialTask = "study", blankCombinedModels = false} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 
@@ -154,7 +154,7 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     const operationText = element("span", {id: "design-operation-text"}, operationFeedback);
     const form = element("form", {id: "design-setup-form", action: mountPrefix + "/calculate"}, root);
     form.action = form.getAttribute("action");
-    const task = element("select", {id: "task", name: "task", value: "study", "aria-describedby": "task-help"}, form);
+    const task = element("select", {id: "task", name: "task", value: initialTask, "aria-describedby": "task-help"}, form);
     const inputs = element("section", {id: "design-inputs"}, form);
     const summary = element("section", {id: "design-errors", hidden: ""}, inputs);
     const studyGroup = element("div", {"data-design-task": "study"}, inputs);
@@ -655,6 +655,15 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     document.getElementById = id => root.id === id ? root :
         root.querySelectorAll("[id]").find(node => node.id === id) || null;
     document.createElement = tag => element(tag, {});
+    if (blankCombinedModels) {
+        for (const select of form.querySelectorAll('select').filter(node =>
+            node.name.startsWith('combined_') && node.name.endsWith('_model'))) {
+            const placeholder = element('option', {value: ''});
+            placeholder.parentElement = select;
+            select.children.unshift(placeholder);
+            select.value = '';
+        }
+    }
     const requests = [];
 
     class SubmittedFormData {
@@ -5091,4 +5100,92 @@ test('unsupported or unavailable starting-point controls cannot partially change
     ordinary.task.value = 'combined'; await ordinary.emit(ordinary.task, 'change');
     assert.equal(ordinary.combined.startingPoints.panel.hidden, true);
     await ordinary.successfulCalculation(); assert.equal(ordinary.summary.hidden, true);
+});
+
+test('Combined starts active with missing model attention and submits blank choices without substitution', async () => {
+    const page = fixture({combined: true, initialTask: 'combined', blankCombinedModels: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    assert.equal(page.task.value, 'combined'); assert.equal(page.task.disabled, false);
+    assert.equal(page.calibrationGroup.hidden, true);
+    assert.equal(controls.overview.panel.hidden, false);
+    assert.equal(page.combinedSection.hidden, false); assert.equal(page.studySection.hidden, true);
+    assert.match(controls.overview.sections.expected_behavior.textContent, /source model: not selected/);
+    assert.match(controls.overview.sections.study_analysis.textContent, /recovery model: not selected/);
+    assert.match(controls.overview.count.textContent, /3 to review/);
+    vivo.value.value = '.07'; await page.emit(vivo.value, 'input');
+    assert.equal(vivo.model.value, ''); assert.equal(vivo.recoveryModel.value, '');
+    const submitted = page.submitted();
+    assert.equal(submitted.get('task'), 'combined');
+    assert.equal(submitted.get('combined_in_vivo_model'), '');
+    assert.equal(submitted.get('combined_in_vivo_recovery_model'), '');
+    for (const id of ['combined_in_vitro_model', 'combined_model', 'combined_reference_scaling_model',
+        'combined_ivivc_in_vitro_model', 'combined_reference_ivivc_in_vivo_model']) assert(!submitted.has(id));
+    const pending = page.emit(page.form, 'submit', {submitter: page.calculate});
+    page.requests.at(-1).resolve({ok: false, json: async () => ({ok: false, errors: [
+        {field_id: vivo.model.id, message: 'Choose a registered generating-curve model.'},
+    ]})});
+    await pending;
+    assert.equal(vivo.model.value, ''); assert.equal(vivo.model.getAttribute('aria-invalid'), 'true');
+    assert.equal(page.inputs.hidden, false);
+    assert.equal(page.requests.length, 1);
+});
+
+test('Combined IVIVC approaches retain blank and explicit models independently of method defaults', async () => {
+    const page = fixture({combined: true, initialTask: 'combined', blankCombinedModels: true});
+    const controls = page.combined, reference = controls.reference;
+    controls.ivivc.checked = true;
+    controls.sides.in_vivo.source.value = 'ivivc';
+    await page.emit(controls.ivivc, 'change');
+    for (const workflow of [controls, reference]) {
+        assert.equal(workflow.approach.value, 'approach2');
+        assert.equal(workflow.method.value, 'value_ratio');
+        assert.equal(workflow.pair.in_vitro.value, ''); assert.equal(workflow.pair.in_vivo.value, '');
+        workflow.approach.value = 'approach1'; await page.emit(workflow.approach, 'change');
+        assert.equal(workflow.model.value, ''); assert.equal(workflow.model.disabled, false);
+        const blank = workflow.model.querySelectorAll('option').find(option => option.value === '');
+        assert.equal(blank.hidden, false); assert.equal(blank.disabled, false);
+        assert.equal(workflow.method.value, 'time_mapping');
+        workflow.model.value = 'linear'; await page.emit(workflow.model, 'change');
+        workflow.approach.value = 'approach2'; await page.emit(workflow.approach, 'change');
+        assert.equal(workflow.model.disabled, true); assert.equal(workflow.method.value, 'value_ratio');
+        workflow.pair.in_vitro.value = 'exponential_normalized';
+        workflow.pair.in_vivo.value = 'stretched_exponential';
+        workflow.method.value = 'tau_ratio'; await page.emit(workflow.method, 'change');
+        workflow.approach.value = 'approach1'; await page.emit(workflow.approach, 'change');
+        assert.equal(workflow.model.value, 'linear');
+        workflow.model.value = ''; await page.emit(workflow.model, 'change');
+        workflow.approach.value = 'approach2'; await page.emit(workflow.approach, 'change');
+        assert.equal(workflow.method.value, 'tau_ratio');
+        assert.equal(workflow.pair.in_vitro.value, 'exponential_normalized');
+        assert.equal(workflow.pair.in_vivo.value, 'stretched_exponential');
+        workflow.approach.value = 'approach1'; await page.emit(workflow.approach, 'change');
+        assert.equal(workflow.model.value, '', 'Returning to an explicitly cleared model must keep it blank.');
+    }
+    reference.approach.value = 'approach3'; await page.emit(reference.approach, 'change');
+    assert.equal(reference.model.disabled, true);
+    assert.equal(reference.pair.in_vivo.disabled, true);
+    assert.equal(controls.model.disabled, false);
+    assert.equal(controls.model.value, ''); assert.equal(page.requests.length, 0);
+});
+
+test('Combined starting points and source switches preserve chosen models and leave other models blank', async () => {
+    const page = fixture({combined: true, sweeps: true, initialTask: 'combined', blankCombinedModels: true});
+    const controls = page.combined, vivo = controls.sides.in_vivo;
+    vivo.model.value = 'stretched_exponential';
+    controls.pair.in_vivo.value = 'exponential_normalized';
+    await page.emit(vivo.model, 'change');
+    const modelValues = () => page.form.querySelectorAll('select').filter(node =>
+        node.name.startsWith('combined_') && node.name.endsWith('_model')).map(node => [node.name, node.value]);
+    const before = modelValues();
+    assert.equal(before.length, 11);
+    for (const id of ['new-in-vivo', 'extend-in-vivo', 'calibration', 'balance-effort', 'retained-only']) {
+        await chooseStartingPoint(page, id);
+        assert.deepEqual(modelValues(), before, id);
+    }
+    for (const source of ['ivivc', 'scaling', 'existing', 'file']) {
+        vivo.source.value = source; await page.emit(vivo.source, 'change');
+        assert.deepEqual(modelValues(), before, source);
+    }
+    assert.equal(controls.reference.scalingModel.value, '');
+    assert.equal(vivo.recoveryModel.value, ''); assert.equal(page.requests.length, 0);
 });

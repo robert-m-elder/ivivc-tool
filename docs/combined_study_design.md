@@ -6,19 +6,23 @@ can assess recovery of either response curve, the fitted IVIVC, and predictions
 for a specified independent target. Each assessment uses the same simulated
 study observations, and its results remain separate.
 
-## Choose an analysis task
+## Open the workspace
 
-| Task | Main use |
-| --- | --- |
-| Study planning | Plan an in vivo response study, including its existing study-size comparisons and endpoint summaries. |
-| Calibration sampling | Compare in vitro and/or in vivo calibration sampling through IVIVC relationships and target predictions. |
-| Combined study design | Compare explicit schedules and replicate choices in either environment, with independent curve recovery and optional IVIVC assessment. |
-
-The three tasks retain their own inputs. Combined adds per-environment timing
-requirements and replicate sweeps to a shared comparison; it does not replace
-the other tasks. Start the design app with `python design_app.py` and open
+The design app opens directly in **Combined study design**, its sole visible
+task. Use its assessments and study modes to plan or extend an in vivo study,
+compare calibration plans, or balance measurements across both environments.
+Start the design app with `python design_app.py` and open
 `http://127.0.0.1:5001`. See the [frontend reference](design_frontend.md) for
 installation and hosting details.
+
+Model selectors start at **Choose a model**. Select every model needed by the
+current setup: source models, generation/recovery models, and any IVIVC mapping
+or calibration models. In vivo reference fitting and empirical scaling also
+have their own model choices. The live overview and map identify missing
+choices and link to the relevant controls. Switching approaches or sources
+preserves both chosen models and intentionally blank choices. Guided starting
+points leave model choices to you. Approach and prediction-method defaults
+remain available; review them with the rest of the setup.
 
 ## Keep the data roles clear
 

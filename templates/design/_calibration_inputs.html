@@ -84,7 +84,7 @@
 {% endfor %}
 {%- endmacro %}
 
-{% macro calibration_assessment(cal_options, datasets, prefix='cal', hooks='calibration', target_dataset='cal-target-file', framed=false) -%}
+{% macro calibration_assessment(cal_options, datasets, prefix='cal', hooks='calibration', target_dataset='cal-target-file', framed=false, explicit_models=false) -%}
 <fieldset class="design-input-box{% if framed %} design-input-frame{% endif %}" data-input-environment="paired" data-input-purpose="assessment">
     <legend>IVIVC assessment</legend>
 <div class="design-field-grid">
@@ -97,8 +97,9 @@
     </div>
     <div class="design-field" data-{{ hooks }}-model-fields hidden>
         <label for="{{ prefix }}_model">Time-mapping model</label>
-        <select id="{{ prefix }}_model" name="{{ prefix }}_model" disabled>
-            {% for model in cal_options.models %}<option value="{{ model.id }}" data-{{ hooks }}-approaches="{% for approach in cal_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
+        <select id="{{ prefix }}_model" name="{{ prefix }}_model" disabled{% if explicit_models %} required{% endif %}>
+            {% if explicit_models %}<option value="" selected>Choose a model</option>{% endif %}
+            {% for model in cal_options.models %}<option value="{{ model.id }}" data-{{ hooks }}-approaches="{% for approach in cal_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if not explicit_models and model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
         </select>
         {{ field_error(prefix ~ '_model') }}
     </div>
@@ -124,8 +125,9 @@
         {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
         <div class="design-field design-input-box" data-input-environment="{{ side }}" data-input-purpose="assessment">
             <label for="{{ prefix }}_ivivc_{{ side }}_model">{{ title }} calibration model</label>
-            <select id="{{ prefix }}_ivivc_{{ side }}_model" name="{{ prefix }}_ivivc_{{ side }}_model" aria-describedby="{{ prefix }}-pair-help">
-                {% for approach in cal_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
+            <select id="{{ prefix }}_ivivc_{{ side }}_model" name="{{ prefix }}_ivivc_{{ side }}_model" aria-describedby="{{ prefix }}-pair-help"{% if explicit_models %} required{% endif %}>
+                {% if explicit_models %}<option value="" selected>Choose a model</option>{% endif %}
+                {% for approach in cal_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if not explicit_models and model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
             </select>
             {{ field_error(prefix ~ '_ivivc_' ~ side ~ '_model') }}
         </div>

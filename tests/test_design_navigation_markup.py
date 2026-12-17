@@ -54,7 +54,7 @@ class DesignNavigationMarkup(unittest.TestCase):
             def url_for(endpoint, filename=None, prefix=prefix):
                 return prefix + ('/static/' + filename if endpoint == 'static' else routes[endpoint])
             environment.globals['url_for'] = url_for
-            for task in ('study', 'calibration'):
+            for task in ('study', 'calibration', 'combined'):
                 page = ShellElements()
                 page.feed(environment.get_template('design/index.html').render(
                     settings=dict(task=task, reference_source='measured', varied_environment='in_vivo',
@@ -63,6 +63,54 @@ class DesignNavigationMarkup(unittest.TestCase):
                     reference_options=reference_options(), cal_options=calibration_options(),
                 ))
                 cls.pages.append((prefix, task, page))
+
+    def test_hidden_task_selector_retains_its_form_owner_and_task_branches(self):
+        for prefix, task, page in self.pages:
+            with self.subTest(prefix=prefix, task=task):
+                _, control, ancestors = next(row for row in page.elements if row[1].get('id') == 'task')
+                self.assertTrue(any('hidden' in attrs for _, attrs in ancestors))
+                self.assertEqual((control['name'], control['form']), ('task', 'design-setup-form'))
+                self.assertNotIn('disabled', control)
+                options = [attrs for tag, attrs, parents in page.elements if tag == 'option'
+                           and any(attrs.get('id') == 'task' for _, attrs in parents)]
+                self.assertEqual({option['value'] for option in options}, {'study', 'calibration', 'combined'})
+                self.assertEqual([option['value'] for option in options if 'selected' in option], [task])
+                groups = [attrs for _, attrs, _ in page.elements if 'data-design-task' in attrs]
+                self.assertEqual({attrs['data-design-task'] for attrs in groups if 'hidden' not in attrs}, {task})
+
+    def test_all_combined_model_roles_start_with_a_selectable_blank_choice(self):
+        from ivivc_core import iter_model_specs
+
+        response_models = {spec.key for spec in iter_model_specs('approach2')}
+        source_models = {model['id'] for model in model_options()}
+        mapping_models = {model['id'] for model in reference_options()['models']}
+        expected = {'combined_model': mapping_models,
+                    'combined_reference_ivivc_model': mapping_models,
+                    'combined_reference_scaling_model': source_models}
+        for side in ('in_vitro', 'in_vivo'):
+            expected.update({
+                f'combined_{side}_model': source_models,
+                f'combined_{side}_recovery_model': source_models,
+                f'combined_ivivc_{side}_model': response_models,
+                f'combined_reference_ivivc_{side}_model': response_models,
+            })
+        for prefix, task, page in self.pages:
+            by_id = {attrs['id']: attrs for _, attrs, _ in page.elements if 'id' in attrs}
+            for identifier, models in expected.items():
+                with self.subTest(prefix=prefix, task=task, control=identifier):
+                    control = by_id[identifier]
+                    self.assertEqual(control['name'], identifier)
+                    self.assertIn('required', control)
+                    self.assertTrue(any(tag == 'label' and attrs.get('for') == identifier
+                                        for tag, attrs, _ in page.elements))
+                    self.assertEqual(by_id[identifier + '-error']['data-error-for'], identifier)
+                    options = [attrs for tag, attrs, parents in page.elements if tag == 'option'
+                               and any(attrs.get('id') == identifier for _, attrs in parents)]
+                    self.assertEqual(options[0]['value'], '')
+                    self.assertNotIn('disabled', options[0])
+                    self.assertNotIn('hidden', options[0])
+                    self.assertEqual({option['value'] for option in options}, models | {''})
+                    self.assertEqual([option['value'] for option in options if 'selected' in option], [''])
 
     def test_ivivc_pairs_use_registered_response_models_and_distinct_accessible_fields(self):
         from ivivc_core import iter_model_specs

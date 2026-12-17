@@ -31,7 +31,7 @@ ENVIRONMENT_LABELS = {
 
 def _default_settings():
     return {
-        'task': 'study',
+        'task': 'combined',
         'reference_source': 'measured',
         'varied_environment': 'in_vivo',
         'n_simulations': 100,

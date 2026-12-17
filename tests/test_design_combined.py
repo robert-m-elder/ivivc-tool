@@ -262,6 +262,8 @@ class CombinedFrontendAdapter(unittest.TestCase):
             ({'combined_in_vivo_mode': 'invalid'}, 'combined_in_vivo_mode'),
             ({'combined_in_vivo_source': 'none'}, 'combined_in_vivo_source'),
             ({'combined_in_vivo_recovery_model': 'invalid'}, 'combined_in_vivo_recovery_model'),
+            ({'combined_in_vivo_recovery_model': ''}, 'combined_in_vivo_recovery_model'),
+            ({'combined_in_vivo_model': ''}, 'combined_in_vivo_model'),
             ({'combined_candidate_0_in_vivo_times': '0,0,4'}, 'combined_candidate_0_in_vivo_times'),
             ({'combined_candidate_0_in_vivo_times': ''}, 'combined_candidate_0_in_vivo_times'),
             ({'combined_candidate_0_in_vivo_replicates': '1.5'}, 'combined_candidate_0_in_vivo_replicates'),
@@ -280,6 +282,17 @@ class CombinedFrontendAdapter(unittest.TestCase):
         with self.assertRaises(PlanningInputError) as caught:
             run(form(combined_in_vivo_mode='fixed', combined_in_vivo_source='none'))
         self.assertEqual(caught.exception.field_id, 'combined-existing-in-vivo-file')
+
+    def test_blank_active_ivivc_models_return_their_own_field_errors(self):
+        cases = [
+            (ivivc_form(combined_ivivc_in_vitro_model=''), 'combined_ivivc_in_vitro_model'),
+            (ivivc_form(combined_ivivc_in_vivo_model=''), 'combined_ivivc_in_vivo_model'),
+            (ivivc_form(combined_approach='approach1', combined_model=''), 'combined_model'),
+        ]
+        for values, field in cases:
+            with self.subTest(field=field), self.assertRaises(PlanningInputError) as caught:
+                run(values, in_vivo_source=self.source, existing_in_vitro=self.source)
+            self.assertEqual(caught.exception.field_id, field)
 
     def test_propagation_and_target_budgets_reject_before_fitting_sources(self):
         oversized = course(time=np.linspace(0., 8., 201), precision=False)

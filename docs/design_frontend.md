@@ -3,9 +3,14 @@
 The study-design interface has a separate Flask entry point and shares the
 repository's Python environment with the IVIVC app. The applications use separate entry points and interfaces with a shared numerical backend.
 
-For a task-selection and workflow guide, see
+For a workflow guide, see
 [Using Combined study design](combined_study_design.md). The sections below
 describe input interpretation, calculation behavior, and deployment in detail.
+
+The workspace opens in Combined study design. The task-selector toolbar is
+hidden, with its enabled, form-owned select retained for submission and existing
+controller hooks. The planning and calibration templates, routes, and task code
+remain available for development; their older workflows are described below.
 
 ## Appearance
 
@@ -688,9 +693,19 @@ new points as occurring after the latest completed time.
 
 ## Combined study design
 
-Choose **Combined study design** to compare in vitro and/or in vivo
-sampling schedules for selected outcomes. It is a separate third task; the
-planning and calibration tasks retain their existing controls and calculations.
+**Combined study design** is the default and sole visible task for comparing
+in vitro and/or in vivo sampling schedules for selected outcomes.
+
+All eleven Combined model selectors start with a selectable **Choose a model**
+option. This includes each environment's source and generation/recovery models,
+both IVIVC model pairs, both Approach 1 time-mapping models, and the empirical
+scaling source model. The shared input macros opt into these blanks only for
+Combined. Model filtering retains the blank option rather than selecting the
+first registered model; approach-specific choices, including an explicitly
+cleared choice, survive switches. Approach and prediction-method defaults remain
+unchanged. Inactive fields stay disabled and are omitted from requests. Active
+blank models use existing field-linked validation, and the live overview/map
+show their missing-choice indicators. Starting points preserve model values.
 
 1. **Assessments:** select in vitro curve recovery, in vivo curve recovery, and/or
    IVIVC assessment. In vivo recovery is selected initially. Each generation and

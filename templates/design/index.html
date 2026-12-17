@@ -39,17 +39,17 @@
             <img class="design-header-logo" src="{{ url_for('static', filename='images/Logo_FDA_Primary_Blue.png') }}" alt="FDA Logo" width="2173" height="627">
             <div class="design-header-copy">
                 <h1 class="design-app-title">Study Design for Absorbable Materials</h1>
-                <p class="design-muted">Development version · study planning, IVIVC calibration assessment, and combined design</p>
+                <p class="design-muted">Development version · combined study design</p>
             </div>
         </div>
     </header>
 
     <main id="design-workspace" class="design-page-width" tabindex="-1">
         <script type="application/json" id="combined-workload-limits">{{ combined_workload_limits|default({})|tojson }}</script>
-        <p class="design-notice">Plan or extend an in vivo study, compare calibration sampling, or assess combined study designs. Results describe expected performance under the supplied trajectory and measurement assumptions.</p>
+        <p class="design-notice">Compare in vitro and in vivo study designs using curve recovery and optional IVIVC assessment. Results describe expected performance under the supplied trajectory and measurement assumptions.</p>
         <noscript><p class="design-notice">Enable JavaScript to calculate comparisons and retain selected files while moving between inputs and comparisons.</p></noscript>
 
-        <div class="design-toolbar">
+        <div class="design-toolbar" hidden>
             <div class="design-field design-task-field">
                 <label for="task">Analysis task</label>
                 <select id="task" name="task" form="design-setup-form" aria-describedby="task-help">

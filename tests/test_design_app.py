@@ -38,7 +38,7 @@ class DesignAppRequests(unittest.TestCase):
                             for error in payload['errors']), payload)
         return payload
 
-    def test_index_contains_the_two_tasks_and_independent_input_result_regions(self):
+    def test_index_defaults_to_combined_and_retains_legacy_task_controls(self):
         response = self.client.get('/')
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content_type.startswith('text/html'))
@@ -53,6 +53,8 @@ class DesignAppRequests(unittest.TestCase):
         task_options = {attrs.get('value') for tag, attrs in page.elements
                         if tag == 'option'}
         self.assertTrue({'study', 'calibration'} <= task_options)
+        self.assertIn('<option value="combined" selected>', response.get_data(as_text=True))
+        self.assertIn('<div class="design-toolbar" hidden>', response.get_data(as_text=True))
         self.assertFalse(response.headers.getlist('Set-Cookie'))
 
     def test_calculation_defaults_are_resolved_before_data_import(self):

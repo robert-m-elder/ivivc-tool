@@ -16,7 +16,7 @@
 </div>
 {%- endmacro %}
 
-{% macro reference_source_controls(planning_models, reference_options, prefix='', hooks='reference', ivivc_hooks='ivivc', analysis_model_label='study analysis model', framed=true) -%}
+{% macro reference_source_controls(planning_models, reference_options, prefix='', hooks='reference', ivivc_hooks='ivivc', analysis_model_label='study analysis model', framed=true, explicit_models=false) -%}
     <div class="design-input-box{% if framed %} design-input-frame{% endif %}" data-input-environment="paired" data-input-purpose="source" data-{{ hooks }}-options="ivivc" hidden>
         <h4>IVIVC reference</h4>
         <div class="design-field-grid">
@@ -30,9 +30,10 @@
             </div>
             <div class="design-field" data-{{ ivivc_hooks }}-model-fields hidden>
                 <label for="{{ prefix }}ivivc_model">Time-mapping model</label>
-                <select id="{{ prefix }}ivivc_model" name="{{ prefix }}ivivc_model" disabled>
+                <select id="{{ prefix }}ivivc_model" name="{{ prefix }}ivivc_model" disabled{% if explicit_models %} required{% endif %}>
+                    {% if explicit_models %}<option value="" selected>Choose a model</option>{% endif %}
                     {% for model in reference_options.models %}
-                    <option value="{{ model.id }}" data-{{ ivivc_hooks }}-approaches="{% for approach in reference_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>
+                    <option value="{{ model.id }}" data-{{ ivivc_hooks }}-approaches="{% for approach in reference_options.approaches %}{% if model.id in approach.models|map(attribute='id') %}{{ approach.id }} {% endif %}{% endfor %}"{% if not explicit_models and model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>
                     {% endfor %}
                 </select>
                 {{ field_error(prefix ~ 'ivivc_model') }}
@@ -60,8 +61,9 @@
                 {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
                 <div class="design-field design-input-box" data-input-environment="{{ side }}" data-input-purpose="source">
                     <label for="{{ prefix }}ivivc_{{ side }}_model">{{ title }} calibration model</label>
-                    <select id="{{ prefix }}ivivc_{{ side }}_model" name="{{ prefix }}ivivc_{{ side }}_model" aria-describedby="{{ prefix }}ivivc-pair-help">
-                        {% for approach in reference_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
+                    <select id="{{ prefix }}ivivc_{{ side }}_model" name="{{ prefix }}ivivc_{{ side }}_model" aria-describedby="{{ prefix }}ivivc-pair-help"{% if explicit_models %} required{% endif %}>
+                        {% if explicit_models %}<option value="" selected>Choose a model</option>{% endif %}
+                        {% for approach in reference_options.approaches if approach.id == 'approach2' %}{% for model in approach.models %}<option value="{{ model.id }}"{% if not explicit_models and model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}{% endfor %}
                     </select>
                     {{ field_error(prefix ~ 'ivivc_' ~ side ~ '_model') }}
                 </div>
@@ -75,8 +77,9 @@
         <h4>Empirical time scaling</h4>
         <div class="design-field">
             <label for="{{ prefix }}scaling_model">In vitro source model</label>
-            <select id="{{ prefix }}scaling_model" name="{{ prefix }}scaling_model">
-                {% for model in planning_models %}<option value="{{ model.id }}"{% if model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
+            <select id="{{ prefix }}scaling_model" name="{{ prefix }}scaling_model"{% if explicit_models %} required{% endif %}>
+                {% if explicit_models %}<option value="" selected>Choose a model</option>{% endif %}
+                {% for model in planning_models %}<option value="{{ model.id }}"{% if not explicit_models and model.id == 'exponential' %} selected{% endif %}>{{ model.label }}</option>{% endfor %}
             </select>
             <p class="design-help">Fit the uploaded in vitro data with this model, then evaluate the complete source curves at in vivo time divided by each empirical ratio. This source model may differ from the {{ analysis_model_label }}.</p>
             {{ field_error(prefix ~ 'scaling_model') }}

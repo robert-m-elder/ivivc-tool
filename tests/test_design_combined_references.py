@@ -162,6 +162,25 @@ class CombinedReferenceSources(unittest.TestCase):
                 existing_in_vivo=self.vivo, in_vivo_source=self.vivo)
         self.assertEqual(error.exception.field_id, 'combined_in_vivo_reference_update')
 
+    def test_blank_reference_models_return_visible_combined_field_errors(self):
+        cases = [
+            (source_form(combined_reference_scaling_model=''), 'combined_reference_scaling_model'),
+            (source_form('ivivc', combined_reference_ivivc_in_vitro_model=''),
+             'combined_reference_ivivc_in_vitro_model'),
+            (source_form('ivivc', combined_reference_ivivc_in_vivo_model=''),
+             'combined_reference_ivivc_in_vivo_model'),
+            (source_form('ivivc', combined_reference_ivivc_approach='approach1',
+                         combined_reference_ivivc_method='time_mapping',
+                         combined_reference_ivivc_model=''), 'combined_reference_ivivc_model'),
+            (source_form('ivivc', combined_in_vivo_model=''), 'combined_in_vivo_model'),
+        ]
+        for values, field in cases:
+            with self.subTest(field=field), self.assertRaises(PlanningInputError) as caught:
+                run(values, scaling_source=self.vitro, distribution=self.ratios,
+                    reference_in_vitro=self.vitro, reference_in_vivo=self.vivo,
+                    reference_prediction=self.target)
+            self.assertEqual(caught.exception.field_id, field)
+
     def test_domain_and_extrapolation_errors_preserve_requested_times_and_ratio_mass(self):
         cases = [
             (source_form(combined_reference_last_time='3'), 'combined_candidate_0_in_vivo_times'),

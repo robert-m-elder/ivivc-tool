@@ -398,12 +398,14 @@
         function filterOptions(select, allowed, preferred) {
             const options = Array.from(select.querySelectorAll('option'));
             options.forEach(option => {
-                option.hidden = !allowed(option);
+                // An explicit blank model choice stays selectable in every
+                // approach; filtering must not choose a model for the user.
+                option.hidden = option.value !== '' && !allowed(option);
                 option.disabled = option.hidden;
             });
             const valid = options.filter(option => !option.disabled);
             const choice = [preferred, select.value].find(value => valid.some(option => option.value === value));
-            select.value = choice || (valid.length ? valid[0].value : '');
+            select.value = choice ?? (valid.length ? valid[0].value : '');
         }
 
         function syncIVIVC(available, prefix = '', hooks = 'ivivc') {
