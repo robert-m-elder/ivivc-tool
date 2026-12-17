@@ -945,7 +945,7 @@ assignment across multiple latest-before requests.
 ### Replicate sweeps and explicit combinations
 
 Enter one independent replicate count or up to six distinct choices separated
-by commas or spaces, such as `2, 4, 6`. Counts must be integers from 1 to 100.
+by commas or spaces, such as `2, 4, 6`. Counts must be integers from 1 to 20, inclusive.
 The entered order is retained. Each count applies at every proposed time within
 that environment and candidate; historical values, SEM, and independent-count
 metadata remain unchanged.
@@ -1033,8 +1033,13 @@ Request fields are:
 | `combined_sweep_<side>_replicates` | Environment-specific replicate choices, with one value for a held future companion. |
 
 `<side>` is `in_vitro` or `in_vivo`. Lists accept commas or spaces, preserve
-entered order, and require distinct whole counts: 1–20 additional times and
-1–100 replicates. An omitted active count field defaults to 3; an explicitly
+entered order, and require distinct whole counts: 1–30 additional times and
+1–20 replicates, inclusive. Named generated schedules use the same bounds;
+named manual schedules accept up to 30 proposed times and the same replicate
+choices. The shared calibration row parser receives Combined-specific bounds,
+while its other callers retain their existing defaults. These bounds do not
+restrict retained observations or historical independent-count metadata.
+An omitted active count field defaults to 3; an explicitly
 empty field is an error. Zero-addition baselines continue to use named rows.
 Fixed or inactive environments ignore sweep controls. A selected one-environment
 sweep must refer to an environment with proposed measurements.

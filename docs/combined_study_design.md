@@ -124,8 +124,12 @@ environments contain retained observations only, the sweep controls are inactive
 add a named design to assess that baseline.
 
 There are at most six named rows, six replicate choices per environment, and
-100 expanded candidates. Replicate counts range from 1 to 100. Curve-recovery
-comparisons allow up to 10,000 candidate-study simulations. Selecting IVIVC
+100 expanded candidates. Generated counts range from 1 to 30 new distinct times,
+and independent replicates range from 1 to 20 per proposed time, inclusive.
+Named manual schedules accept up to 30 proposed times. These bounds apply to
+new allocations; retained observations and historical replicate counts keep
+their own recorded values. Curve-recovery comparisons allow up to 10,000
+candidate-study simulations. Selecting IVIVC
 assessment applies the tighter limits of 1,200 candidate-study simulations,
 100,000 propagation draws, and 10 million evaluated point draws. These totals
 use the expanded candidate count, including schedules that may prove

@@ -134,8 +134,8 @@ class CombinedSystematicSpecifications(unittest.TestCase):
 
     def test_validation_uses_only_active_fields_and_requires_an_available_candidate_path(self):
         for suffix, invalid_values in (
-                ('number_of_times', ('', '0', '-1', '2.5', 'nan', '21', '3,3.0', '1_0')),
-                ('replicates', ('', '0', '-1', '2.5', 'inf', '101', '3 3e0', '1_0'))):
+                ('number_of_times', ('', '0', '-1', '2.5', 'nan', '31', '3,3.0', '1_0')),
+                ('replicates', ('', '0', '-1', '2.5', 'inf', '21', '100', '3 3e0', '1_0'))):
             for value in invalid_values:
                 with self.subTest(field=suffix, value=value), self.assertRaises(PlanningInputError) as caught:
                     expand(sweep(**{'combined_sweep_' + suffix: value}))

@@ -48,6 +48,7 @@
         const combinedSweep = document.getElementById('combined_sweep_enabled');
         const combinedSweepMode = document.getElementById('combined_sweep_mode');
         const combinedInputModel = window.DesignCombinedInputs;
+        const combinedAllocationLimits = combinedInputModel?.allocationLimits || {number_of_times: 30, replicates: 20};
         const combinedSweepChoices = new Map();
         let combinedLimits = {};
         try { combinedLimits = JSON.parse(document.getElementById('combined-workload-limits')?.textContent || '{}'); }
@@ -250,7 +251,7 @@
             const numeric = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
             if (!entries.length || entries.length > 6 || entries.some(entry => !numeric.test(entry))) return null;
             const values = entries.map(Number);
-            return values.every(value => Number.isInteger(value) && value >= 1 && value <= 100) &&
+            return values.every(value => Number.isInteger(value) && value >= 1 && value <= combinedAllocationLimits.replicates) &&
                 new Set(values).size === values.length ? values : null;
         }
 
@@ -666,17 +667,35 @@
             }
         }
 
-        function combinedCandidateCounts() {
+        function combinedCandidateCounts(generationOnly = false) {
             const sweep = combinedSweepSpecification();
             const issues = sweep.valid ? [] : [{field_id: sweep.field, message: sweep.error}];
             let count = sweep.count || 0;
             const named = new Map();
             combinedCandidates.filter(row => row.dataset.combinedActive === 'true').forEach(row => {
                 const index = row.dataset.combinedCandidate;
+                const prefix = 'combined_candidate_' + index + '_';
+                for (const side of ['in_vitro', 'in_vivo'].filter(combinedSideVaries)) {
+                    const replicates = document.getElementById(prefix + side + '_replicates');
+                    if (!replicateChoices(replicates?.value || '')) issues.push({field_id: prefix + side + '_replicates',
+                        message: 'Use one count or up to six distinct whole replicate choices from 1 to ' + combinedAllocationLimits.replicates + '.'});
+                    const kind = document.getElementById(prefix + side + '_kind');
+                    const times = document.getElementById(prefix + side + '_number_of_times');
+                    if (kind?.value === 'generated' && combinedInputModel?.countOptions &&
+                            !combinedInputModel.countOptions(times?.value || '', {maximum: combinedAllocationLimits.number_of_times, maxChoices: 1})) {
+                        issues.push({field_id: prefix + side + '_number_of_times',
+                            message: 'Use a whole new-distinct-time count from 1 to ' + combinedAllocationLimits.number_of_times + '.'});
+                    }
+                    const manual = document.getElementById(prefix + side + '_times');
+                    if (!generationOnly && kind?.value === 'manual' && String(manual?.value || '').split(',').filter(value => value.trim()).length > combinedAllocationLimits.number_of_times) {
+                        issues.push({field_id: prefix + side + '_times',
+                            message: 'Use at most ' + combinedAllocationLimits.number_of_times + ' proposed times.'});
+                    }
+                }
                 const variants = combinedReplicateVariants(index);
                 named.set(index, variants);
                 if (variants) count += variants.length;
-                else issues.push({field_id: 'combined_candidate_' + index + '_name',
+                else if (!issues.some(issue => issue.field_id.startsWith(prefix))) issues.push({field_id: prefix + 'name',
                     message: 'Check the replicate choices and combination rule for this named design.'});
             });
             if (count > combinedCandidateLimit && sweep.valid) issues.push({field_id: 'combined-candidates',
@@ -709,7 +728,7 @@
         function combinedInputErrors(generationOnly = false) {
             // Named-only requests from earlier pages keep their server validation.
             if (!combinedSweep || !combinedAvailable()) return [];
-            const state = combinedCandidateCounts();
+            const state = combinedCandidateCounts(generationOnly);
             if (!state.valid || generationOnly) return state.issues;
             return (combinedWorkload(state)?.issues || []).map(issue => ({field_id: issue.field, message: issue.message}));
         }

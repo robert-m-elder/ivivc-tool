@@ -217,7 +217,7 @@
                 </div>
             </fieldset>
             {% endfor %}
-            <p id="combined-sweep-counts-help" class="design-help">Separate choices with commas or spaces. Use distinct whole counts: N = 1–20 new distinct times and n = 1–100 independent replicates per proposed time. Required new times count within N.</p>
+            <p id="combined-sweep-counts-help" class="design-help">Separate choices with commas or spaces. Use distinct whole counts: N = 1–30 new distinct times and n = 1–20 independent replicates per proposed time, inclusive. Required new times count within N.</p>
             <p class="design-help" data-combined-sweep-summary></p>
             <details class="design-combined-input-help">
                 <summary>How count choices become schedules</summary>
@@ -263,7 +263,7 @@
                     <div class="design-field-slot" data-combined-schedule-side="{{ side }}" data-combined-schedule-kind="generated" hidden>
                         <div class="design-field">
                             <label for="{{ prefix }}{{ side }}_number_of_times">New distinct times (N)</label>
-                            <input id="{{ prefix }}{{ side }}_number_of_times" name="{{ prefix }}{{ side }}_number_of_times" type="number" min="1" max="20" step="1" value="3" aria-describedby="combined-named-times-help combined-count-convention-help" disabled>
+                            <input id="{{ prefix }}{{ side }}_number_of_times" name="{{ prefix }}{{ side }}_number_of_times" type="number" min="1" max="30" step="1" value="3" aria-describedby="combined-named-times-help combined-count-convention-help" disabled>
                             {{ field_error(prefix ~ side ~ '_number_of_times') }}
                         </div>
                     </div>
@@ -290,8 +290,8 @@
         <details class="design-combined-input-help">
             <summary>Named-design input help</summary>
             <div class="design-help">
-                <p id="combined-named-times-help">Enter comma-separated distinct times or generate a curve-recovery schedule. Manual times stay as entered. Sampling at a retained time adds independent measurements without adding a new distinct time. Blank manual times retain existing observations without additions; a new study requires proposed times. Generated schedules exclude retained times; N includes each required new time and any automatically included time zero.</p>
-                <p id="combined-named-replicates-help">Enter one independent replicate count or up to six distinct whole choices from 1 to 100. Pairing uses equal-length lists, or reuses one count alongside the other list. All combinations cross the lists within that named design. Different named designs stay separate. Historical counts and precision remain unchanged.</p>
+                <p id="combined-named-times-help">Enter up to 30 comma-separated distinct proposed times or generate a curve-recovery schedule with N = 1–30 new distinct times, inclusive. Manual times stay as entered. Sampling at a retained time adds independent measurements without adding a new distinct time. Blank manual times retain existing observations without additions; a new study requires proposed times. Generated schedules exclude retained times; N includes each required new time and any automatically included time zero.</p>
+                <p id="combined-named-replicates-help">Enter one independent replicate count or up to six distinct whole choices from 1 to 20, inclusive. Pairing uses equal-length lists, or reuses one count alongside the other list. All combinations cross the lists within that named design. Different named designs stay separate. Historical counts and precision remain unchanged.</p>
                 <p>Use up to six named designs. Systematic and named designs together must remain within the {{ candidate_limit }}-candidate limit and the numerical workload limits.</p>
             </div>
         </details>

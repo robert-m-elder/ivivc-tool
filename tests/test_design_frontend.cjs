@@ -5189,3 +5189,83 @@ test('Combined starting points and source switches preserve chosen models and le
     assert.equal(controls.reference.scalingModel.value, '');
     assert.equal(vivo.recoveryModel.value, ''); assert.equal(page.requests.length, 0);
 });
+
+test('Combined allocation limits accept 30/20 and block 31/21 before calculation or generation requests', async () => {
+    for (const named of [false, true]) {
+        const page = fixture({combined: true, sweeps: true, initialTask: 'combined'});
+        const controls = page.combined;
+        let prefix = 'combined_sweep_';
+        if (named) {
+            controls.sweep.enabled.checked = false;
+            await page.emit(controls.sweep.enabled, 'change'); await page.emit(controls.add, 'click');
+            prefix = 'combined_candidate_0_in_vivo_';
+            const kind = page.document.getElementById(prefix + 'kind');
+            kind.value = 'generated'; await page.emit(kind, 'change');
+        }
+        const times = page.document.getElementById(prefix + 'number_of_times');
+        const replicates = page.document.getElementById(prefix + 'replicates');
+        times.value = '30'; replicates.value = '20'; await page.emit(times, 'input');
+        await page.successfulCalculation();
+        const submitted = page.requests[0].options.body;
+        assert.equal(new Map(submitted.entries()).get(times.name), '30');
+        assert.equal(new Map(submitted.entries()).get(replicates.name), '20');
+        assert.equal(controls.expansionSummary.dataset.expandedCount, '1');
+        for (const [field, invalid, maximum] of [[times, '31', 30], [replicates, '21', 20]]) {
+            times.value = '30'; replicates.value = '20'; field.value = invalid;
+            await page.emit(field, 'input');
+            await page.emit(page.form, 'submit', {submitter: page.calculate});
+            assert.equal(page.requests.length, 1);
+            assert.equal(field.getAttribute('aria-invalid'), 'true');
+            assert.match(page.summary.textContent, new RegExp('1 to ' + maximum));
+            await page.emit(controls.generate, 'click'); assert.equal(page.requests.length, 1);
+            assert.equal(field.value, invalid, 'Invalid entries stay available for correction.');
+        }
+        times.value = '1'; replicates.value = '1'; await page.emit(times, 'input');
+        await page.successfulCalculation(); assert.equal(page.requests.length, 2);
+    }
+});
+
+test('Combined manual and fixed allocations ignore inactive generated counts and new-replicate fields', async () => {
+    const page = fixture({combined: true, sweeps: true, initialTask: 'combined'});
+    const controls = page.combined;
+    controls.sweep.enabled.checked = false;
+    await page.emit(controls.sweep.enabled, 'change'); await page.emit(controls.add, 'click');
+    const prefix = 'combined_candidate_0_in_vivo_';
+    const count = page.document.getElementById(prefix + 'number_of_times');
+    const replicates = page.document.getElementById(prefix + 'replicates');
+    count.value = '999'; replicates.value = '20'; await page.emit(replicates, 'input');
+    await page.successfulCalculation();
+    assert.equal(page.submitted().get(replicates.name), '20'); assert(!page.submitted().has(count.name));
+    const manual = page.document.getElementById(prefix + 'times');
+    manual.value = Array.from({length: 31}, (_, index) => index).join(',');
+    await page.emit(manual, 'input'); await page.emit(page.form, 'submit', {submitter: page.calculate});
+    assert.equal(page.requests.length, 1); assert.equal(manual.getAttribute('aria-invalid'), 'true');
+    manual.value = Array.from({length: 30}, (_, index) => index).join(','); await page.emit(manual, 'input');
+    await page.successfulCalculation(); assert.equal(page.requests.length, 2);
+    assert.equal(page.submitted().get(manual.name), manual.value);
+    replicates.value = '99'; controls.sides.in_vivo.mode.value = 'fixed';
+    await page.emit(controls.sides.in_vivo.mode, 'change');
+    await page.successfulCalculation();
+    assert(!page.submitted().has(replicates.name)); assert(!page.submitted().has(count.name));
+    assert.equal(replicates.value, '99'); assert.equal(page.requests.length, 3);
+});
+
+test('Combined generation ignores an oversized manual-only companion while calculation links its limit error', async () => {
+    const page = fixture({combined: true, sweeps: true, initialTask: 'combined'});
+    const controls = page.combined;
+    controls.sweep.enabled.checked = false; controls.ivivc.checked = true;
+    await page.emit(controls.sweep.enabled, 'change'); await page.emit(controls.add, 'click');
+    const prefix = 'combined_candidate_0_';
+    const kind = page.document.getElementById(prefix + 'in_vivo_kind');
+    const manual = page.document.getElementById(prefix + 'in_vitro_times');
+    kind.value = 'generated'; manual.value = Array.from({length: 31}, (_, index) => index).join(',');
+    await page.emit(kind, 'change');
+    const pending = page.emit(controls.generate, 'click');
+    assert.equal(page.requests.length, 1);
+    page.requests[0].resolve({ok: false, json: async () => ({ok: false,
+        errors: [{message: 'Preview unavailable for this test.'}]})});
+    await pending;
+    await page.emit(page.form, 'submit', {submitter: page.calculate});
+    assert.equal(page.requests.length, 1); assert.equal(manual.getAttribute('aria-invalid'), 'true');
+    assert.match(page.summary.textContent, /at most 30 proposed times/);
+});

@@ -190,7 +190,8 @@ def _future_model(form, side, profile):
     return ObservationModel(kind, value, minimum_sd=floor)
 
 
-def _candidate_requests(form, settings, *, generation_only=False):
+def _candidate_requests(form, settings, *, generation_only=False, max_times=20, max_replicates=100):
+    """Read named rows with allocation bounds supplied by the calling task."""
     for key in form:
         match = re.fullmatch(r'cal_candidate_(\d+)_name', key)
         if match and int(match[1]) >= MAX_CANDIDATES:
@@ -212,14 +213,14 @@ def _candidate_requests(form, settings, *, generation_only=False):
             kind = form.get(field + 'kind', 'manual')
             if kind not in ('manual', 'generated'):
                 raise PlanningInputError('Enter sampling times or generate a curve-recovery schedule.', field + 'kind')
-            reps = _number(form, field + 'replicates', 3, integer=True, minimum=1, maximum=100)
+            reps = _number(form, field + 'replicates', 3, integer=True, minimum=1, maximum=max_replicates)
             request = dict(kind=kind, replicates=reps, field=field)
             if kind == 'manual':
                 request['times'] = _times(form.get(field + 'times', ''), field + 'times')
-                if len(request['times']) > 20 or np.any(request['times'] < 0):
-                    raise PlanningInputError('Use at most 20 nonnegative added times.', field + 'times')
+                if len(request['times']) > max_times or np.any(request['times'] < 0):
+                    raise PlanningInputError(f'Use at most {max_times} nonnegative added times.', field + 'times')
             else:
-                request['number_of_times'] = _number(form, field + 'number_of_times', 3, integer=True, minimum=1, maximum=20)
+                request['number_of_times'] = _number(form, field + 'number_of_times', 3, integer=True, minimum=1, maximum=max_times)
             row['sides'][side] = request
         candidates.append(row)
     if not candidates:

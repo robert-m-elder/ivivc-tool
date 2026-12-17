@@ -58,11 +58,11 @@ test('one-environment sweeps require a single future companion allocation and ig
 
 test('invalid active lists and oversized sweeps are rejected before expansion without reading inactive fields', () => {
     assert.deepEqual(countOptions('3.0, 1e0 +2'), [3, 1, 2]);
-    for (const value of ['', '0', '1.5', '1,1.0', '1_0', '0x10', 'NaN', 'Infinity', '101']) {
+    for (const value of ['', '0', '1.5', '1,1.0', '1_0', '0x10', 'NaN', 'Infinity', '21', '100']) {
         assert.equal(countOptions(value), null, value);
     }
     assert.equal(countOptions('1,2,3', {maxChoices: 2}), null);
-    assert.equal(expandSweep(sweep({shared: {number_of_times: '21', replicates: '1'}})).field, 'combined_sweep_number_of_times');
+    assert.equal(expandSweep(sweep({shared: {number_of_times: '31', replicates: '1'}})).field, 'combined_sweep_number_of_times');
     const ten = Array.from({length: 10}, (_, index) => index + 1).join(',');
     const input = sweep({shared: {number_of_times: ten, replicates: ten}});
     assert.equal(expandSweep(input).variants.length, 100);
@@ -74,6 +74,38 @@ test('invalid active lists and oversized sweeps are rejected before expansion wi
     assert.equal(expandSweep(sweep({mode: 'invalid'})).field, 'combined_sweep_mode');
     assert.equal(expandSweep(sweep({sides: []})).field, 'combined_sweep_mode');
     assert.equal(expandSweep(sweep({sides: ['in_vivo']})).count, 9);
+});
+
+test('allocation boundaries are inclusive across matched, independent, and held count fields', () => {
+    for (const mode of ['matched', 'independent', 'in_vitro', 'in_vivo']) {
+        const input = sweep({mode, shared: {number_of_times: '1,30', replicates: '1,20'},
+            environments: {in_vitro: {number_of_times: '30', replicates: '20'},
+                in_vivo: {number_of_times: '30', replicates: '20'}}});
+        const result = expandSweep(input);
+        assert.equal(result.valid, true, mode);
+        assert.equal(result.count, mode === 'independent' ? 1 : 4, mode);
+        for (const side of input.sides) {
+            assert.equal(Math.max(...result.variants.map(row => row.allocation[side].number_of_times)), 30);
+            assert.equal(Math.max(...result.variants.map(row => row.allocation[side].replicates)), 20);
+        }
+        for (const key of ['number_of_times', 'replicates']) {
+            const maximum = key === 'number_of_times' ? 30 : 20;
+            const invalid = JSON.parse(JSON.stringify(input));
+            const field = mode === 'matched' ? invalid.shared : invalid.environments[mode === 'independent' ? 'in_vitro' :
+                mode === 'in_vitro' ? 'in_vivo' : 'in_vitro'];
+            field[key] = String(maximum + 1);
+            const failure = expandSweep(invalid);
+            assert.equal(failure.valid, false);
+            assert.ok(failure.field.endsWith(key)); assert.match(failure.error, new RegExp('1 to ' + maximum));
+        }
+    }
+    const allTimes = Array.from({length: 30}, (_, index) => index + 1).join(',');
+    const allReplicates = Array.from({length: 20}, (_, index) => index + 1).join(',');
+    assert.equal(expandSweep(sweep({shared: {number_of_times: allTimes, replicates: '1'}})).count, 30);
+    assert.equal(expandSweep(sweep({shared: {number_of_times: '1', replicates: allReplicates}})).count, 20);
+    const oversized = expandSweep(sweep({shared: {number_of_times: allTimes, replicates: allReplicates}}));
+    assert.equal(oversized.valid, false); assert.equal(oversized.count, 600);
+    assert.equal(oversized.field, 'combined-candidates'); assert.deepEqual(oversized.variants, []);
 });
 
 test('work totals distinguish recovery and IVIVC and leave unknown target point totals unknown', () => {

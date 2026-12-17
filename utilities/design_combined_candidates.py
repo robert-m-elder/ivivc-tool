@@ -16,6 +16,8 @@ from .design_planning import PlanningInputError, _checked, _number
 
 
 MAX_REPLICATE_CHOICES = 6
+MAX_NEW_TIMES = 30
+MAX_REPLICATES = 20
 _SWEEP_MODES = ('matched', 'in_vitro', 'in_vivo', 'independent')
 
 
@@ -40,7 +42,7 @@ def _count_options(form, field, *, maximum, max_choices, label):
 
 
 def _replicate_options(form, field):
-    return _count_options(form, field, maximum=100,
+    return _count_options(form, field, maximum=MAX_REPLICATES,
                           max_choices=MAX_REPLICATE_CHOICES, label='replicate')
 
 
@@ -90,10 +92,10 @@ def _systematic_candidates(form, settings):
         if prefix == 'combined_sweep_' and shared is not None:
             times, replicates = shared
         else:
-            times = _count_options(form, prefix + 'number_of_times', maximum=20,
-                                   max_choices=20, label='additional-time')
-            replicates = _count_options(form, prefix + 'replicates', maximum=100,
-                                        max_choices=MAX_EXPANDED_CANDIDATES, label='replicate')
+            times = _count_options(form, prefix + 'number_of_times', maximum=MAX_NEW_TIMES,
+                                   max_choices=MAX_NEW_TIMES, label='additional-time')
+            replicates = _count_options(form, prefix + 'replicates', maximum=MAX_REPLICATES,
+                                        max_choices=MAX_REPLICATES, label='replicate')
             if prefix == 'combined_sweep_':
                 shared = times, replicates
         if mode in SIDES and side != mode:
@@ -175,7 +177,8 @@ def _named_candidates(form, canonical, settings):
 
     # Preserve the shared limits and validation for row names and the schedule
     # sides actually being prepared. Neither incoming form is modified.
-    rows = _candidate_requests(scalar_form, settings, generation_only=True)
+    rows = _candidate_requests(scalar_form, settings, generation_only=True,
+                               max_times=MAX_NEW_TIMES, max_replicates=MAX_REPLICATES)
     expanded, specifications, variants = [], [], {}
     for row in rows:
         options = row_options[row['index']]
@@ -212,7 +215,7 @@ def _named_candidates(form, canonical, settings):
                 prefix = f'combined_candidate_{row["index"]}_{side}_'
                 generated = form.get(prefix + 'kind', 'manual') == 'generated'
                 allocation[side] = dict(replicates=replicate_count, number_of_times=(
-                    _number(form, prefix + 'number_of_times', 3, integer=True, minimum=1, maximum=20)
+                    _number(form, prefix + 'number_of_times', 3, integer=True, minimum=1, maximum=MAX_NEW_TIMES)
                     if generated else None))
             variants[name] = dict(variant_id=variant_id, specification_index=row['index'],
                 specification_name=row['name'], combination_mode=mode,

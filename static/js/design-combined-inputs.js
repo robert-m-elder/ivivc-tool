@@ -9,13 +9,14 @@
 
     const sides = ['in_vitro', 'in_vivo'];
     const numeric = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
+    const allocationLimits = Object.freeze({number_of_times: 30, replicates: 20});
     const defaults = Object.freeze({
         candidates: 100, recovery_candidate_simulations: 10000,
         ivivc_candidate_simulations: 1200, ivivc_propagation_draws: 100000,
         ivivc_point_draws: 10000000,
     });
 
-    function countOptions(value, {maximum = 100, maxChoices = 100} = {}) {
+    function countOptions(value, {maximum = allocationLimits.replicates, maxChoices = maximum} = {}) {
         const tokens = String(value ?? '').trim().split(/[\s,]+/);
         if (tokens.length > maxChoices || tokens.some(token => !numeric.test(token))) return null;
         const values = tokens.map(Number);
@@ -42,8 +43,8 @@
             const values = shared ? spec.shared : spec.environments?.[side];
             const prefix = shared ? 'combined_sweep_' : 'combined_sweep_' + side + '_';
             options[side] = {};
-            for (const [key, maximum, maxChoices] of [['number_of_times', 20, 20], ['replicates', 100, 100]]) {
-                const counts = countOptions(values?.[key] === undefined ? '3' : values[key], {maximum, maxChoices});
+            for (const [key, maximum] of Object.entries(allocationLimits)) {
+                const counts = countOptions(values?.[key] === undefined ? '3' : values[key], {maximum});
                 if (!counts) return invalid(prefix + key,
                     'Use distinct whole counts from 1 to ' + maximum + ', separated by commas or spaces.');
                 if (sides.includes(mode) && side !== mode && counts.length !== 1) {
@@ -123,5 +124,5 @@
             propagationDraws, pointDraws, evaluationPoints: points, limits};
     }
 
-    return {countOptions, expandSweep, buildWorkload};
+    return {allocationLimits, countOptions, expandSweep, buildWorkload};
 });

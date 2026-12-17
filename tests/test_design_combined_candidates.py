@@ -105,7 +105,7 @@ class CombinedCandidateExpansion(unittest.TestCase):
         self.assertEqual([row['sides']['in_vivo']['replicates'] for row in preview_rows], [3, 5, 3, 5])
 
     def test_invalid_replicate_choices_and_irrelevant_policy_have_focused_validation(self):
-        for text in ('', '0', '-1', '2.5', 'nan', 'inf', '101', '1_0', '3 3.0', '1,2,3,4,5,6,7'):
+        for text in ('', '0', '-1', '2.5', 'nan', 'inf', '21', '100', '1_0', '3 3.0', '1,2,3,4,5,6,7'):
             with self.subTest(text=text), self.assertRaises(PlanningInputError) as caught:
                 expand(inputs(combined_candidate_0_in_vivo_replicates=text))
             self.assertEqual(caught.exception.field_id, 'combined_candidate_0_in_vivo_replicates')

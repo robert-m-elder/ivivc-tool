@@ -477,13 +477,26 @@ class CombinedDesignRoutes(unittest.TestCase):
 
     def test_generation_validation_links_to_combined_schedule_and_precision_controls(self):
         self.error(self.generate(form()), 'combined-candidates')
-        self.error(self.generate(combined_candidate_0_in_vivo_number_of_times='21'),
+        self.error(self.generate(combined_candidate_0_in_vivo_number_of_times='31'),
                    'combined_candidate_0_in_vivo_number_of_times')
+        self.error(self.generate(combined_candidate_0_in_vivo_replicates='21'),
+                   'combined_candidate_0_in_vivo_replicates')
         self.error(self.generate(combined_in_vivo_observation_kind='time_profile_sd'),
                    'combined-in-vivo-sd-profile-file')
         self.error(self.generate(combined_in_vivo_mode='additions',
                                 existing_vivo='time,response\n0,1\n2,.82\n'),
                    'combined_in_vivo_historical_error')
+
+    def test_allowed_counts_above_20_return_infeasible_previews_when_the_grid_is_too_small(self):
+        for count in (21, 30):
+            with self.subTest(count=count):
+                payload = self.generation_success(self.generate(
+                    combined_candidate_0_in_vivo_number_of_times=str(count),
+                    combined_candidate_0_in_vivo_replicates='20'))
+                variant, = payload['candidate_manifest']['variants'].values()
+                self.assertEqual(variant['allocation']['in_vivo'], dict(number_of_times=count, replicates=20))
+                self.assertEqual(payload['schedules'], [])
+                self.assertIn('infeasible', payload['html'].lower())
 
     def test_generated_sweep_payload_preserves_full_combination_identity_without_companion_uploads(self):
         retained = []
