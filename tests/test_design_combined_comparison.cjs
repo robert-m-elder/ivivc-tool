@@ -40,7 +40,8 @@ function payload() {
     };
 }
 
-function fixture(data = payload(), {missingRenderer = false} = {}) {
+// Most existing assertions exercise the N-by-n slice; joint cases opt in below.
+function fixture(data = payload(), {missingRenderer = false, layout = 'slice'} = {}) {
     const document = {activeElement: null};
     class Element {
         constructor(attribute = '') {
@@ -64,6 +65,7 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
         contains(element) { return this === element || this.children.some(child => child.contains(element)); }
         closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector); }
         focus() { document.activeElement = this; }
+        scrollIntoView() { this.scrolledIntoView = true; }
         matches(selector) {
             const match = selector.match(/^\[([^=\]]+)(?:=["']([^"']*)["'])?\]$/);
             return !!match && Object.hasOwn(this.attributes, match[1]) &&
@@ -112,14 +114,20 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
         const row = add('data-combined-screening-row', screeningBody);
         row.setAttribute('data-combined-screening-row', candidate.id);
         const details = add('data-combined-candidate-details', row); details.open = false;
-        const name = add('data-screening-name', details); name.textContent = candidate.name;
+        const summary = add('data-combined-candidate-summary', details);
+        const name = add('data-screening-name', summary); name.textContent = candidate.name;
         const control = add('data-combined-inspection-select', row);
         control.setAttribute('data-combined-inspection-select', candidate.id);
-        screeningRows.set(candidate.id, {row, control, details,
+        screeningRows.set(candidate.id, {row, control, details, summary,
             value: add('data-combined-screening-value', row),
             availability: add('data-combined-screening-availability', row)});
     }
     const matrix = add('data-combined-matrix');
+    const matrixLayoutField = add('data-combined-matrix-layout-field', matrix);
+    const matrixLayout = add('data-combined-matrix-layout', matrixLayoutField); matrixLayout.value = layout;
+    const matrixLegend = add('data-combined-matrix-legend', matrix);
+    const matrixScale = add('data-combined-matrix-scale', matrixLegend), matrixScaleLabel = add('data-combined-matrix-scale-label', matrixLegend);
+    const matrixHelp = add('data-combined-matrix-help', matrix);
     const companionField = add('data-combined-companion-field', sharedControls);
     const companionLabel = add('data-combined-companion-label', companionField);
     const companion = add('data-combined-companion-select', companionField);
@@ -163,6 +171,7 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
     return {holder, root, assessment, environment, environmentField, metric, description, countsContext,
         companionField, companionLabel, outcomeContext, axis, scope, matrix, companion,
         matrixTable, panel, target, fallback, status, encoded, availability, calls, window,
+        matrixLayout, matrixLayoutField, matrixLegend, matrixScale, matrixScaleLabel, matrixHelp,
         screening, screeningHeading, screeningAvailabilityHeading, screeningRows, sort, tableStatus, tableEmpty, clear, document,
         selection: () => plain(window.DesignCombinedInspection.getSelection(holder)),
         screeningIds: () => screening.querySelectorAll('[data-combined-screening-row]')
@@ -175,6 +184,11 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
         cells: () => [...(matrixTable.innerHTML || '').matchAll(/data-combined-matrix-candidate="([^"]*)"/g)].map(match => match[1]),
         select(id, checked) { const control = screeningRows.get(id).control;
             control.checked = checked; control.dispatchEvent({type: 'change', bubbles: true}); },
+        reveal(id) {
+            const button = add('data-combined-matrix-reveal', matrixTable);
+            button.setAttribute('data-combined-matrix-reveal', id);
+            button.dispatchEvent({type: 'click', bubbles: true});
+        },
         change(field, value) {
             if (field === metric) {
                 const group = window.DesignCombinedViews.assessments(data).find(item => item.metric_keys.includes(value));
@@ -324,7 +338,7 @@ function matrixCell(fixture, id) {
     const cell = [...fixture.matrixTable.innerHTML.matchAll(/<td data-combined-matrix-candidate="([^"]*)"([^>]*)>(.*?)<\/td>/gs)]
         .find(match => match[1] === id);
     assert.ok(cell, 'Requested matrix candidate remains present: ' + id);
-    return {description: cell[2], visible: cell[3].replace(/<[^>]*>/g, '')};
+    return {description: cell[2], html: cell[3], visible: cell[3].replace(/<[^>]*>/g, '')};
 }
 
 function matrixCaption(fixture) {
@@ -879,4 +893,141 @@ test('metric sorting responds to outcome changes and ignores availability except
     assert.equal(g.tableStatus.textContent, status);
     g.change(g.sort, 'input');
     assert.deepEqual(g.screeningIds(), ids);
+});
+
+test('independent sweeps default to the full joint matrix while plot and table retain their shared slice', async () => {
+    const data = independentPayload(), before = JSON.stringify(data), f = fixture(data, {layout: ''});
+    await settle();
+    assert.equal(f.matrixLayout.value, 'joint'); assert.equal(f.matrixLayoutField.hidden, false);
+    assert.equal(f.matrixTable.getAttribute('data-combined-matrix-mode'), 'joint');
+    assert.equal(f.cells().length, 16); assert.equal(f.visibleIds().length, 5); assert.equal(f.points().length, 5);
+    assert.match(f.matrixTable.innerHTML, /In vitro \(N, n\)/);
+    assert.match(f.matrixTable.innerHTML, /colspan="4">In vivo \(N, n\)/);
+    assert.match(f.matrixTable.innerHTML, /scope="row" aria-label="In vitro: N = 7, n = 4"/);
+    assert.match(f.matrixTable.innerHTML, /scope="col" aria-label="In vivo: N = 3, n = 4"/);
+    assert.equal(f.cells().includes(data.candidates.at(-1).id), false);
+    assert.match(f.countsContext.textContent, /Plot and table slice/);
+    const cells = f.cells(), chosen = f.selection();
+    for (const [field, value] of [[f.companion, '7:4'], [f.scope, 'all'], [f.scope, 'selected']]) {
+        f.change(field, value); await settle(); assert.deepEqual(f.cells(), cells);
+    }
+    const draws = f.calls.draws.length;
+    f.change(f.matrixLayout, 'slice'); await settle();
+    assert.equal(f.cells().length, 4); assert.equal(f.matrixLegend.hidden, true);
+    assert.equal(f.calls.draws.length, draws);
+    f.change(f.matrixLayout, 'joint'); await settle();
+    assert.deepEqual(f.cells(), cells); assert.deepEqual(f.selection(), chosen);
+    assert.equal(f.calls.draws.length, draws);
+    assert.equal(JSON.stringify(data), before); assert.equal(f.encoded.textContent, before);
+});
+
+test('joint matrix outcomes follow assessment dependencies without rotating or collapsing the allocation axes', async () => {
+    const data = assessmentPayload({inverse: true}), relationship = 'ivivc.relationship.rmse';
+    for (const candidate of data.candidates) if (candidate.origin === 'systematic')
+        candidate.metrics[relationship] = {value: candidate.allocation.in_vivo.number_of_times / 100, count: 3, total: 3};
+    const before = JSON.stringify(data), f = fixture(data, {layout: 'joint'});
+    await settle(); const ids = f.cells();
+    for (const key of ['recovery.in_vitro', 'recovery.in_vivo', 'ivivc.relationship', 'ivivc.prediction']) {
+        f.change(f.assessment, key); await settle();
+        assert.equal(f.cells().length, 16); assert.deepEqual(f.cells(), ids);
+        for (const id of ids) {
+            const candidate = data.candidates.find(item => item.id === id), cell = matrixCell(f, id);
+            assert.ok(cell.description.includes(data.metrics.find(item => item.key === f.metric.value).label));
+            assert.ok(cell.html.includes('<strong>' + Number(candidate.metrics[f.metric.value].value.toPrecision(6)) + '</strong>'));
+        }
+        if (key === 'ivivc.relationship') {
+            assert.equal(f.environment.value, 'in_vivo'); assert.equal(f.environmentField.hidden, true);
+            assert.match(f.description.textContent, /In vitro sampling can affect fit availability/);
+            const a = matrixCell(f, '3_1_7_4'), b = matrixCell(f, '7_4_7_4');
+            const shade = cell => cell.description.match(/background-color: (#[0-9a-f]{6})/)[1];
+            assert.match(a.visible, /0\.07/); assert.match(b.visible, /0\.07/);
+            assert.equal(shade(a), shade(b));
+        }
+    }
+    assert.equal(JSON.stringify(data), before); assert.equal(f.encoded.textContent, before);
+});
+
+test('joint cells preserve zeros, availability denominators, beyond-horizon status, and unrequested combinations without plotting', async () => {
+    const data = independentPayload(), metric = data.metrics[0].key;
+    for (const candidate of data.candidates) candidate.metrics[metric] = {value: .5, count: 3, total: 3};
+    const [zero, failed, beyond, missing] = data.candidates;
+    zero.metrics[metric].value = 0;
+    failed.simulated = false; failed.metrics[metric] = {value: null, count: 0, total: 0};
+    beyond.metrics[metric] = {value: null, count: 2, total: 3, status: 'beyond_horizon'};
+    missing.metrics[metric] = {value: 0, count: 0, total: 3};
+    data.candidates.splice(5, 1);
+    const f = fixture(data, {layout: 'joint', missingRenderer: true}); await settle();
+    assert.equal(f.matrix.hidden, false); assert.equal(f.fallback.hidden, false);
+    const zeroCell = matrixCell(f, zero.id);
+    assert.match(zeroCell.visible, /D01.*0/); assert.match(zeroCell.description, /data-combined-shaded/);
+    assert.match(zeroCell.description, /3 \/ 3 studies/);
+    for (const candidate of [failed, beyond, missing]) assert.doesNotMatch(matrixCell(f, candidate.id).description, /data-combined-shaded/);
+    assert.match(matrixCell(f, failed.id).visible, /Not simulated/);
+    assert.match(matrixCell(f, beyond.id).visible, /Beyond horizon.*2 \/ 3 studies/);
+    assert.match(matrixCell(f, missing.id).visible, /—Unavailable.*0 \/ 3 studies/);
+    assert.match(f.matrixTable.innerHTML, /data-combined-availability-state="not_requested">Not requested/);
+    assert.match(f.matrixScaleLabel.textContent, /Range: 0 to 0.5/);
+    const emptyData = independentPayload();
+    for (const candidate of emptyData.candidates) for (const key of Object.keys(candidate.metrics))
+        candidate.metrics[key] = {value: null, count: 0, total: 3};
+    const empty = fixture(emptyData, {layout: 'joint'}); await settle();
+    assert.equal(empty.matrix.hidden, false); assert.equal(empty.cells().length, 16);
+    assert.equal(empty.matrixScale.hidden, true); assert.match(empty.matrixScaleLabel.textContent, /No available numerical values/);
+    assert.doesNotMatch(empty.matrixTable.innerHTML, /data-combined-shaded/);
+});
+
+test('constant joint values use uniform shading and a truthful scale while layout is unavailable for other sweep modes', async () => {
+    const data = independentPayload();
+    for (const candidate of data.candidates) candidate.metrics[data.metrics[0].key] = {value: .125, count: 3, total: 3};
+    const f = fixture(data, {layout: 'joint'}); await settle();
+    const colors = [...f.matrixTable.innerHTML.matchAll(/background-color: (#[0-9a-f]{6})/g)].map(match => match[1]);
+    assert.equal(colors.length, 16); assert.equal(new Set(colors).size, 1);
+    assert.match(f.matrixScaleLabel.textContent, /All available values are 0.125; uniform shading/);
+    assert.doesNotMatch(f.matrixScale.getAttribute('style'), /gradient/);
+    f.change(f.companion, '7:4'); f.change(f.scope, 'selected'); await settle();
+    assert.equal(f.cells().length, 16); assert.equal(f.matrixLegend.hidden, false);
+    for (const mode of ['matched', 'in_vitro', 'in_vivo']) {
+        const otherData = independentPayload();
+        otherData.candidates.forEach(candidate => { if (candidate.origin === 'systematic') candidate.sweep_mode = mode; });
+        const other = fixture(otherData, {layout: 'joint'}); await settle();
+        assert.equal(other.matrixLayoutField.hidden, true); assert.equal(other.matrixLayout.disabled, true);
+        assert.equal(other.matrixTable.getAttribute('data-combined-matrix-mode'), 'slice');
+    }
+    const named = fixture(payload(), {layout: 'joint'}); await settle();
+    assert.equal(named.matrix.hidden, true); assert.equal(named.matrixLayoutField.hidden, true);
+});
+
+test('joint cell navigation reveals filtered rows and preserves sorting, inspection colors, and the five-design limit', async () => {
+    const data = independentPayload(), before = JSON.stringify(data), f = fixture(data, {layout: 'joint'});
+    await settle(); f.change(f.sort, 'metric-desc'); await settle();
+    const targetId = '7_4_7_4', row = f.screeningRows.get(targetId), chosen = f.selection();
+    assert.equal(row.row.hidden, true);
+    f.reveal(targetId); await settle();
+    assert.equal(f.scope.value, 'all'); assert.equal(f.sort.value, 'metric-desc');
+    assert.equal(row.row.hidden, false); assert.equal(row.details.open, true);
+    assert.equal(row.row.scrolledIntoView, true); assert.equal(f.document.activeElement, row.control);
+    assert.deepEqual(f.selection(), chosen); assert.equal(row.control.checked, false);
+    for (const candidate of data.candidates.slice(1, 5)) f.select(candidate.id, true);
+    await settle(); assert.equal(f.selection().selectedIds.length, 5);
+    const fullSelection = f.selection();
+    f.change(f.scope, 'selected'); await settle(); f.reveal(targetId); await settle();
+    assert.equal(row.control.disabled, true); assert.equal(f.document.activeElement, row.summary);
+    assert.deepEqual(f.selection(), fullSelection);
+    assert.equal(JSON.stringify(data), before); assert.equal(f.encoded.textContent, before);
+    row.details.open = false;
+    f.window.DesignCombinedComparison.dispose(f.holder);
+    f.reveal(targetId); await settle(); assert.equal(row.details.open, false);
+});
+
+test('joint duplicate cells keep each value and design link separate and escape all candidate text', async () => {
+    const data = independentPayload(), duplicate = plain(data.candidates[0]);
+    duplicate.id = 'duplicate'; duplicate.name = '<img src=x> & "alternate"';
+    duplicate.metrics[data.metrics[0].key].value = 99;
+    data.candidates.push(duplicate);
+    const f = fixture(data, {layout: 'joint'}); await settle();
+    const cell = f.matrixTable.innerHTML.match(/<td data-combined-availability-state="multiple">(.*?)<\/td>/s)[1];
+    assert.match(cell, /2 designs/); assert.match(cell, /data-combined-matrix-reveal="3_1_3_1"/);
+    assert.match(cell, /data-combined-matrix-reveal="duplicate"/); assert.match(cell, /<strong>99<\/strong>/);
+    assert.match(cell, /&lt;img src=x&gt; &amp; &quot;alternate&quot;/);
+    assert.doesNotMatch(cell, /<img/);
 });

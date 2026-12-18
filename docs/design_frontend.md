@@ -1376,8 +1376,8 @@ accessible descriptions and in the full **All outcomes** table. The shared
 simulated-study count is stated once when available and is separate from
 IVIVC coordinate-level denominators.
 
-The **Systematic sweep matrix** uses requested new-distinct-time counts (N) as
-rows and replicate counts as columns, sorted numerically. It uses systematic
+The N-by-n layout of **Systematic sweep matrix** uses requested new-distinct-time
+counts (N) as rows and replicate counts as columns, sorted numerically. It uses systematic
 candidate allocations, so a generation failure retains its requested cell.
 Each cell retains its metric value and availability count, with complete counts
 available in its description rather than repeated beneath every value. An unavailable
@@ -1397,7 +1397,7 @@ both calibration datasets. This metadata does not recompute or pool results.
 
 One **Explore counts in** selector is offered for joint outputs when both
 environments have proposed measurements; otherwise a text context identifies
-the applicable environment. It drives the matrix and plot and the table's slice filter. One companion
+the applicable environment. It drives the plot, table slice, and N-by-n matrix. One companion
 allocation selector fixes the other environment's N and n where there are
 multiple companion allocations. It sits above both views and names the fixed
 environment. Assessment-specific metric and environment preferences, and
@@ -1409,14 +1409,48 @@ Matched sweeps show their joint count grid. An explicit outcome environment
 is respected even when it is held in a one-environment sweep; a companion
 selection then identifies a single joint candidate. If the selected environment
 has no systematic grid, no other environment's grid is substituted. Numerical
-table values and known plot effort remain available. The matrix displays the resulting slice;
+table values and known plot effort remain available. The N-by-n matrix displays the resulting slice;
 it never pools outcomes across companion allocations. Named designs remain
 outside the systematic matrix.
 
+For independent sweeps with valid requested allocations in both environments,
+**Matrix layout** defaults to **Joint allocations: in vitro × in vivo**. Its
+local alternate is the N-by-n slice. Matched, single-environment, and legacy
+results without joint allocation metadata keep the N-by-n layout and hide
+the layout choice. The joint layout stays on in vitro (N, n) rows and in vivo
+(N, n) columns for every assessment. It is independent of the plot/table
+environment, fixed companion, candidate scope, and table sort.
+
+`DesignCombinedViews.jointMatrix` groups existing systematic candidates by the
+two requested allocation pairs and sorts each axis numerically by N then n.
+It retains unavailable candidates at their requested coordinates. Missing
+combinations remain unrequested cells; duplicate candidates retain separate
+values and links instead of an aggregate. Named designs stay outside the grid.
+The selected metric supplies raw, finite, positive-availability values for the
+color range; not-simulated and beyond-horizon outcomes do not enter it. No
+simulation, fitting, metric aggregation, or candidate payload mutation occurs.
+
+The HTML grid shows stable D IDs, the selected value, and incomplete availability
+with its denominator; full names, allocation pairs, units, counts, and unrounded
+values remain in descriptions. A light-to-dark blue scale means increasing
+value, and every cell retains text independently of color. Constant values use
+a solid middle shade and a constant-value legend. Missing values retain their
+status without numeric shading. The grid works without Plotly, uses a bounded
+keyboard-scrollable region, and keeps column and row headings visible while scrolling.
+
+Choosing a cell's design ID reveals the existing candidate-table row, opens its
+Details, and focuses Inspect. A hidden target switches the plot/table filter
+to All candidates while preserving sort and inspection state. At the five-design
+limit, an unchecked target instead focuses its Details summary. The action
+does not alter selection or colors. Its delegated listener is removed on disposal.
+For observed-response inverse outputs, repeated values across in vitro rows at
+fixed in vivo counts are expected; the existing assessment explanation still
+identifies the separate possibility of in vitro fit availability affecting results.
+
 **Candidates in plot and table** is shared above both views. Current slice includes
-the matrix's systematic candidates plus all named candidates; All candidates retains
+the current N-by-n slice's systematic candidates plus all named candidates; All candidates retains
 every requested design; Show selected follows inspection across companion slices.
-The matrix remains on its systematic count grid regardless of the filter. Without
+The matrix remains on its selected count layout regardless of the filter. Without
 a grid, only the Current slice option is disabled. All and selected scopes use
 markers in the plot and do not connect candidates from different slices. The table
 reports visible/total counts and selections outside the view, with an explicit empty

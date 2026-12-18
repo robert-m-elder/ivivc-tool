@@ -115,6 +115,51 @@
             candidates: selected, rowValues, columnValues, rows, label, context};
     }
 
+    function jointMatrix(overview, {metric} = {}) {
+        const empty = {available: false, candidates: [], rowPairs: [], columnPairs: [], rows: [],
+            scale: {minimum: null, maximum: null}};
+        const first = array(overview.candidates).find(candidate => candidate.origin === 'systematic');
+        if (first?.sweep_mode !== 'independent' || !['in_vitro', 'in_vivo'].every(side =>
+            array(overview.environments).some(environment => environment.key === side))) return empty;
+        const validPair = pair => pair && count(pair.number_of_times) && count(pair.replicates);
+        const candidates = array(overview.candidates).filter(candidate => candidate.origin === 'systematic' &&
+            candidate.sweep_id === first.sweep_id && candidate.sweep_mode === first.sweep_mode &&
+            validPair(allocation(candidate, 'in_vitro')) && validPair(allocation(candidate, 'in_vivo')));
+        if (!candidates.length) return empty;
+        const pairs = side => [...new Map(candidates.map(candidate => {
+            const pair = allocation(candidate, side);
+            return [pairKey(pair), {key: pairKey(pair), label: pairLabel(pair),
+                number_of_times: pair.number_of_times, replicates: pair.replicates}];
+        })).values()].sort((a, b) => a.number_of_times - b.number_of_times || a.replicates - b.replicates);
+        const rowPairs = pairs('in_vitro'), columnPairs = pairs('in_vivo'), cells = new Map();
+        candidates.forEach(candidate => {
+            const key = pairKey(allocation(candidate, 'in_vitro')) + '|' + pairKey(allocation(candidate, 'in_vivo'));
+            if (!cells.has(key)) cells.set(key, []);
+            cells.get(key).push(candidate);
+        });
+        // Coordinates come from requested allocations, including failed schedules.
+        // Each joint candidate retains its own metric; never pool across a cell.
+        const rows = rowPairs.map(pair => ({pair, cells: columnPairs.map(column => ({pair: column,
+            candidates: cells.get(pair.key + '|' + column.key) || []}))}));
+        const values = candidates.filter(candidate => candidate.simulated &&
+            candidate.metrics?.[metric]?.status !== 'beyond_horizon' && candidate.metrics?.[metric]?.count > 0)
+            .map(candidate => candidate.metrics[metric].value).filter(finite);
+        return {available: true, candidates, rowPairs, columnPairs, rows,
+            scale: {minimum: values.length ? Math.min(...values) : null,
+                maximum: values.length ? Math.max(...values) : null}};
+    }
+
+    function matrixShade(value, {minimum, maximum} = {}) {
+        if (![value, minimum, maximum].every(finite)) return null;
+        const span = maximum - minimum;
+        const ratio = span === 0 ? .5 : finite(span) ? (value - minimum) / span :
+            (value / 2 - minimum / 2) / (maximum / 2 - minimum / 2);
+        const position = Math.max(0, Math.min(1, ratio));
+        const start = [245, 249, 252], end = [145, 190, 208];
+        return '#' + start.map((channel, index) => Math.round(channel + (end[index] - channel) * position)
+            .toString(16).padStart(2, '0')).join('');
+    }
+
     function point(candidate, environment, metric, axis) {
         let x = candidate.effort?.[environment]?.[axis];
         // Requested counts locate unavailable generated designs in a line gap;
@@ -262,5 +307,5 @@
         return {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount: candidates.length};
     }
 
-    return Object.freeze({assessments, matrix, performance, outcomeLabel, visibleCandidates, countPair, sortCandidates});
+    return Object.freeze({assessments, matrix, jointMatrix, matrixShade, performance, outcomeLabel, visibleCandidates, countPair, sortCandidates});
 });

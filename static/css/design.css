@@ -657,6 +657,27 @@
 /* Numerical sweep grids and plots share the existing result-control sizing. */
 .design-page .design-combined-matrix { margin: .5rem 0 1.25rem; }
 .design-page .design-combined-matrix > h4 { margin: 0 0 .75rem; }
+.design-page .design-combined-matrix-layout { max-width: 28rem; }
+.design-page .design-combined-matrix-scroll { max-height: 30rem; overflow: auto; }
+.design-page .design-combined-matrix-table[data-combined-matrix-mode="joint"] { border-collapse: separate; border-spacing: 0; }
+.design-page .design-combined-matrix-table[data-combined-matrix-mode="joint"] thead { position: sticky; top: 0; z-index: 2; }
+.design-page .design-combined-matrix-table[data-combined-matrix-mode="joint"] th { background: var(--design-panel); }
+.design-page .design-combined-matrix-table[data-combined-matrix-mode="joint"] tbody th,
+.design-page .design-combined-matrix-table[data-combined-matrix-mode="joint"] thead th:first-child[rowspan] {
+    position: sticky; inset-inline-start: 0; z-index: 1;
+}
+.design-page .design-combined-matrix-legend { display: flex; align-items: center; gap: .65rem; }
+.design-page .design-combined-matrix-scale {
+    display: inline-block; flex: 0 0 5rem; height: .8rem; border: 1px solid var(--design-border);
+    background: linear-gradient(to right, #f5f9fc, #91bed0);
+}
+.design-page .design-combined-matrix-table td[data-combined-shaded] { color: #20313d; }
+.design-page .design-combined-matrix-link {
+    display: block; width: auto; min-height: 1.5rem; padding: .1rem .2rem; margin: 0 0 .25rem;
+    background: transparent; border: 1px solid transparent; color: inherit; font-size: .875rem; text-decoration: underline;
+}
+.design-page .design-combined-matrix-duplicates { padding-inline-start: 1.2rem; margin: .25rem 0; }
+.design-page .design-combined-matrix-duplicates li + li { margin-top: .6rem; }
 .design-page .design-combined-performance-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
 }

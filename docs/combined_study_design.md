@@ -418,15 +418,16 @@ explore. Curve recovery automatically uses its own environment. Outputs that
 depend on both environments offer **Explore counts in** when both have proposed
 measurements. A fixed or retained-only companion does not need another count
 selector. A single applicable environment is identified in text. One companion
-allocation selector fixes the other environment's N and n for the matrix and
-the plot/table slice; its label names that environment. Environment and companion
+allocation selector fixes the other environment's N and n for the plot/table
+slice and the optional N-by-n matrix; its label names that environment. The
+joint allocation matrix keeps the full independent sweep. Environment and companion
 choices are retained when switching assessments.
 
 **IVIVC: in vivo time at response levels** identifies the observed-response
 inverse relationship assessment. It uses the fitted in vivo curve to estimate
 times and intervals at the specified response levels. The in vitro calibration
 fit does not enter that inverse calculation, although in vitro sampling can
-affect IVIVC fit availability. Its count views therefore use in vivo sampling.
+affect IVIVC fit availability. Its plot and slice views therefore use in vivo sampling.
 Independent targets assessed by the same inverse method likewise use their
 supplied responses, supported target response uncertainty, and the in vivo fit.
 The method explanation appears beside the controls.
@@ -469,26 +470,46 @@ Changing the selected metric reapplies an outcome sort to that metric.
 The table scrolls within a bounded area and can be reached by keyboard.
 Complete outcomes show the value without repeating their counts.
 Partial outcomes show the available count and denominator; unavailable outcomes
-show a dash and their availability status. If every result is complete, the
-availability column is hidden when all visible designs are complete. Exact counts remain in each value's hover and
+show a dash and their availability status. The availability column is hidden
+when all visible designs are complete. Exact counts remain in each value's hover and
 accessible description and in **All outcomes** in Supporting information. The simulated-study count
 is stated once when available; IVIVC counts can instead refer to point
 calculations or estimate/truth pairs.
 
-For systematic sweeps, the **Systematic sweep matrix** places additional
-distinct times in rows and replicates per time in columns. Matched sweeps use
-the joint count pairs directly. For independent sweeps, the shared controls use
-the output's environment and fix one count pair in the other environment.
-This displays one slice of the comparison without averaging across different
-companion allocations. Matrix counts are sorted numerically. Unavailable
-outcomes remain in their requested cells as a dash; they are not zero error.
+For independent sweeps in both environments, **Systematic sweep matrix** starts
+with **Joint allocations: in vitro × in vivo**. Rows are requested in vitro
+(N, n) pairs; columns are requested in vivo pairs, both sorted by N then n. Each
+cell shows its design ID and the selected metric with availability. Shading
+runs from lighter to darker as the numeric value increases, using the full
+matrix's available values. Constant values use uniform shading. Unavailable,
+beyond-horizon, and not-simulated outcomes keep their text status without
+numeric shading. Unrequested combinations say **Not requested**; duplicate
+candidates in a cell retain separate values. Counts and outcomes are never
+averaged across allocations. The grid scrolls with its headers visible.
+
+The joint matrix stays on the full independent sweep when the environment,
+fixed companion counts, or plot/table candidate filter changes. Choose a
+cell's design ID to reveal that design in the candidate table with Details
+expanded. If needed, the candidate filter changes to All candidates; the
+current sort and Inspect selections stay intact. Use Inspect to add the design
+to the detailed plots. Named designs stay in the plot and candidate table.
+
+**Matrix layout** also offers **N × n in the explored environment**. This places
+new distinct times in rows and replicates per time in columns for the current
+companion allocation. Matched and single-environment sweeps use this layout
+without an extra layout choice. Matched sweeps use the joint count pairs directly.
 An explicitly selected environment is never replaced with the other's count
-grid. If it has no systematic grid, the matrix is omitted; the shared candidate
+grid. If no applicable grid exists, the matrix is omitted; the shared candidate
 filter still controls the plot and table.
+
+For the observed-response inverse IVIVC method, values can repeat across
+in vitro rows at the same in vivo allocation: the in vitro fit does not enter
+the inverse estimates. Its fit availability can still affect which outcomes
+are available.
 
 The **Sampling effort and outcomes** plot shows the same selected outcome
 against additional times, replicates per proposed time, or new measurements in
-the same environment as the matrix. **Plot horizontal axis** chooses the count
+the environment identified by the shared controls. **Plot horizontal axis** chooses the count
 quantity; **Candidates in plot and table** controls the candidate scope.
 **All candidates** gives a scatter view of the full comparison; **Show selected**
 uses markers for selected designs from any slice.

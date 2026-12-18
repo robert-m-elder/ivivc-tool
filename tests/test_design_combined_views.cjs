@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {matrix, performance, visibleCandidates, sortCandidates} = require('../static/js/design-combined-views.js');
+const {matrix, jointMatrix, matrixShade, performance, visibleCandidates, sortCandidates} = require('../static/js/design-combined-views.js');
 
 const sides = ['in_vitro', 'in_vivo'];
 const metric = 'recovery.in_vivo.integrated_rmse';
@@ -43,6 +43,83 @@ function named(id = 'named-0', changes = {}) {
         metrics: {[metric]: {value: .25, count: 6, total: 10}}, ...changes};
 }
 function plottedIds(result) { return result.specification.data.flatMap(trace => trace.meta.candidate_ids); }
+
+test('joint matrices sort allocation pairs numerically and retain rectangular independent sweeps without named designs', () => {
+    const data = overview('independent', [7, 3], [4, 1]);
+    data.candidates = data.candidates.filter(candidate => {
+        const pair = candidate.allocation.in_vitro;
+        return pair.number_of_times === 3 && pair.replicates === 1 || pair.number_of_times === 7 && pair.replicates === 4;
+    }).reverse();
+    data.candidates.push(named(), {...clone(data.candidates[0]), id: 'other-sweep', sweep_id: 'other'});
+    freeze(data);
+    const before = JSON.stringify(data), view = jointMatrix(data, {metric});
+    assert.equal(view.available, true);
+    assert.deepEqual(view.rowPairs.map(pair => pair.key), ['3:1', '7:4']);
+    assert.deepEqual(view.columnPairs.map(pair => pair.key), ['3:1', '3:4', '7:1', '7:4']);
+    assert.equal(view.candidates.length, 8);
+    for (const row of view.rows) for (const cell of row.cells) {
+        assert.equal(cell.candidates.length, 1);
+        const candidate = cell.candidates[0];
+        assert.equal(data.candidates.find(item => item.id === candidate.id), candidate);
+        assert.deepEqual(candidate.allocation.in_vitro,
+            {number_of_times: row.pair.number_of_times, replicates: row.pair.replicates});
+        assert.deepEqual(candidate.allocation.in_vivo,
+            {number_of_times: cell.pair.number_of_times, replicates: cell.pair.replicates});
+    }
+    assert.equal(JSON.stringify(data), before);
+});
+
+test('joint grids distinguish unrequested cells from failed, censored, nonfinite, and missing outcomes', () => {
+    const data = overview('independent', [3, 5, 7], [1]);
+    const [zero, failed, beyond, nan, , infinite, missing, noCount, valid] = data.candidates;
+    zero.metrics[metric].value = 0;
+    failed.simulated = false; failed.effort = {}; failed.metrics[metric].value = -100;
+    beyond.metrics[metric] = {value: 100, count: 2, total: 3, status: 'beyond_horizon'};
+    nan.metrics[metric].value = NaN; infinite.metrics[metric].value = Infinity;
+    delete missing.metrics[metric]; noCount.metrics[metric].count = 0;
+    valid.metrics[metric].value = 1.5;
+    data.candidates.splice(4, 1);
+    freeze(data);
+    const view = jointMatrix(data, {metric});
+    assert.deepEqual(view.scale, {minimum: 0, maximum: 1.5});
+    assert.equal(view.rows.length, 3); assert.equal(view.columnPairs.length, 3);
+    assert.deepEqual(view.rows[1].cells[1].candidates, []);
+    assert.equal(view.rows[0].cells[1].candidates[0], failed);
+    assert.equal(view.rows[0].cells[2].candidates[0], beyond);
+    const unavailable = clone(data);
+    unavailable.candidates.forEach(candidate => { candidate.simulated = false; });
+    assert.deepEqual(jointMatrix(unavailable, {metric}).scale, {minimum: null, maximum: null});
+});
+
+test('joint matrices preserve duplicate candidates separately and apply only to two-environment independent sweeps', () => {
+    const data = overview('independent', [3], [1]);
+    const original = data.candidates[0], duplicate = clone(original);
+    duplicate.id = 'duplicate'; duplicate.metrics[metric].value = 99;
+    data.candidates.push(duplicate); freeze(data);
+    const view = jointMatrix(data, {metric});
+    assert.deepEqual(view.rows[0].cells[0].candidates, [original, duplicate]);
+    assert.deepEqual(view.scale, {minimum: .01, maximum: 99});
+    for (const mode of ['matched', 'in_vitro', 'in_vivo']) assert.equal(jointMatrix(overview(mode)).available, false);
+    const single = overview('independent', [3], [1], ['in_vivo']);
+    assert.equal(jointMatrix(single).available, false);
+    single.candidates = [named()];
+    assert.equal(jointMatrix(single).available, false);
+    assert.equal(jointMatrix({}).available, false);
+});
+
+test('matrix shading handles true zero, constant scales, nonfinite values, and large ranges without a preferred direction', () => {
+    const scale = {minimum: 0, maximum: 5};
+    assert.equal(matrixShade(0, scale), '#f5f9fc');
+    assert.equal(matrixShade(5, scale), '#91bed0');
+    assert.match(matrixShade(2.5, scale), /^#[0-9a-f]{6}$/);
+    assert.equal(matrixShade(0, {minimum: 0, maximum: 0}), matrixShade(10, {minimum: 10, maximum: 10}));
+    for (const value of [null, undefined, NaN, Infinity, -Infinity]) assert.equal(matrixShade(value, scale), null);
+    assert.equal(matrixShade(0, {minimum: null, maximum: null}), null);
+    const large = {minimum: -Number.MAX_VALUE, maximum: Number.MAX_VALUE};
+    assert.equal(matrixShade(large.minimum, large), '#f5f9fc');
+    assert.equal(matrixShade(large.maximum, large), '#91bed0');
+    assert.match(matrixShade(0, large), /^#[0-9a-f]{6}$/);
+});
 
 test('shared candidate scopes keep named designs with the slice and selected designs across companion slices', () => {
     const data = overview('independent', [3, 7], [1, 4]);

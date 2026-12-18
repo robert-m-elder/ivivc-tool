@@ -101,7 +101,7 @@
                     </label></td>
                     <th scope="row">
                         <details class="design-combined-candidate-details" data-combined-candidate-details>
-                            <summary><span class="design-combined-candidate-id">{{ display_id }}</span>{% if candidate.origin != 'systematic' %} · {{ candidate.specification_name or candidate.name }}{% endif %} <span class="design-combined-candidate-detail-label">Details{% if notice_count %} · {{ notice_count }} {% if notice_count == 1 %}notice{% else %}notices{% endif %}{% endif %}</span></summary>
+                            <summary data-combined-candidate-summary><span class="design-combined-candidate-id">{{ display_id }}</span>{% if candidate.origin != 'systematic' %} · {{ candidate.specification_name or candidate.name }}{% endif %} <span class="design-combined-candidate-detail-label">Details{% if notice_count %} · {{ notice_count }} {% if notice_count == 1 %}notice{% else %}notices{% endif %}{% endif %}</span></summary>
                             <p>{{ candidate.name }}</p>
                             {% for environment in comparison_overview.environments %}
                             {% set effort = candidate.effort[environment.key] %}

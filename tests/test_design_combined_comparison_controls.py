@@ -96,6 +96,34 @@ class CombinedComparisonControls(unittest.TestCase):
         identifiers = [node['attrs']['id'] for node in tree.nodes if 'id' in node['attrs']]
         self.assertEqual(len(identifiers), len(set(identifiers)))
 
+    @unittest.skipIf(Environment is None, 'Markup checks require Jinja2.')
+    def test_matrix_layout_is_local_and_scroll_region_and_candidate_targets_are_accessible(self):
+        context = present_combined_result(self.inverse)
+        template = Environment(loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
+                               autoescape=True, undefined=StrictUndefined).get_template('design/_combined_results.html')
+        tree = ResultTree(template.render(**context))
+        matrix, = tree.marked('data-combined-matrix')
+        controls, = tree.marked('data-combined-comparison-controls')
+        layout, = tree.marked('data-combined-matrix-layout')
+        self.assertIn(matrix, layout['ancestors'])
+        self.assertNotIn(controls, layout['ancestors'])
+        self.assertEqual(layout['attrs']['aria-describedby'], 'combined-matrix-help')
+        self.assertTrue(any(node['tag'] == 'label' and node['attrs'].get('for') == layout['attrs']['id']
+                            for node in tree.nodes))
+        options = [node for node in tree.nodes if node['tag'] == 'option' and layout in node['ancestors']]
+        self.assertEqual([node['attrs']['value'] for node in options], ['joint', 'slice'])
+        self.assertIn('selected', options[0]['attrs'])
+        table, = tree.marked('data-combined-matrix-table')
+        region = table['ancestors'][-1]
+        self.assertEqual(region['attrs']['tabindex'], '0')
+        self.assertEqual(region['attrs']['role'], 'region')
+        tree.by_id(region['attrs']['aria-labelledby'])
+        tree.by_id(region['attrs']['aria-describedby'])
+        self.assertIn('hidden', tree.marked('data-combined-matrix-legend')[0]['attrs'])
+        for summary in tree.marked('data-combined-candidate-summary'):
+            self.assertEqual(summary['tag'], 'summary')
+            self.assertEqual(summary['ancestors'][-1]['tag'], 'details')
+
 
 if __name__ == '__main__':
     unittest.main()

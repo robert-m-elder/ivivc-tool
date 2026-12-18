@@ -1,9 +1,17 @@
 <section class="design-combined-matrix" aria-labelledby="combined-matrix-heading" data-combined-matrix hidden>
     <h4 id="combined-matrix-heading">Systematic sweep matrix</h4>
+    <div class="design-field design-combined-matrix-layout" data-combined-matrix-layout-field hidden>
+        <label for="combined-matrix-layout">Matrix layout</label>
+        <select id="combined-matrix-layout" data-combined-matrix-layout aria-describedby="combined-matrix-help" disabled>
+            <option value="joint" selected>Joint allocations: in vitro × in vivo</option>
+            <option value="slice">N × n in the explored environment</option>
+        </select>
+    </div>
     <p class="design-help" data-combined-matrix-caption></p>
-    <div class="design-preview-table">
+    <p class="design-help design-combined-matrix-legend" data-combined-matrix-legend hidden><span class="design-combined-matrix-scale" data-combined-matrix-scale aria-hidden="true"></span><span data-combined-matrix-scale-label></span></p>
+    <div class="design-preview-table design-combined-matrix-scroll" tabindex="0" role="region" aria-labelledby="combined-matrix-heading" aria-describedby="combined-matrix-help">
         <table class="design-combined-matrix-table" data-combined-matrix-table></table>
     </div>
     <p class="design-help" data-combined-matrix-status role="status" aria-live="polite"></p>
-    <p class="design-help">Each cell represents N new distinct times and n independent replicates per proposed time. In a new study, a proposed time-zero measurement counts within N; retained observations do not. The comparison controls above set the environment and any fixed companion allocation. Named designs remain in the plot and comparison table.</p>
+    <p id="combined-matrix-help" class="design-help" data-combined-matrix-help>Each cell represents N new distinct times and n independent replicates per proposed time. In a new study, a proposed time-zero measurement counts within N; retained observations do not. The comparison controls above set the environment and any fixed companion allocation. Named designs remain in the plot and comparison table.</p>
 </section>
