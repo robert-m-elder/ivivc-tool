@@ -2,13 +2,7 @@
     <summary>Sampling effort and outcomes</summary>
     <div class="design-field-grid design-combined-performance-grid">
         <div class="design-field">
-            <label for="combined-effort-environment">Sampling environment</label>
-            <select id="combined-effort-environment" data-combined-effort-environment disabled>
-                {% for environment in comparison_overview.environments %}<option value="{{ environment.key }}">{{ environment.label }}</option>{% endfor %}
-            </select>
-        </div>
-        <div class="design-field">
-            <label for="combined-effort-axis">Horizontal axis</label>
+            <label for="combined-effort-axis">Plot horizontal axis</label>
             <select id="combined-effort-axis" data-combined-effort-axis disabled>
                 <option value="additional" selected>New distinct times (N)</option>
                 <option value="replicates">Replicates per proposed time (n)</option>
@@ -16,7 +10,7 @@
             </select>
         </div>
         <div class="design-field">
-            <label for="combined-view-scope">Candidates to display</label>
+            <label for="combined-view-scope">Candidates in plot</label>
             <select id="combined-view-scope" data-combined-view-scope disabled>
                 <option value="slice" selected>Displayed sweep slice and named designs</option>
                 <option value="all">All candidates</option>

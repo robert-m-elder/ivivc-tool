@@ -28,6 +28,46 @@
         return metric.label + (metric.quantity_label ? ' (' + metric.quantity_label + ')' : '');
     }
 
+    function defaultMetric(state, keys) {
+        const choices = state.overview.metrics.filter(item => keys.includes(item.key));
+        const usable = choices.filter(item => state.overview.candidates.some(candidate => candidate.simulated &&
+            finite(candidate.metrics[item.key]?.value) && candidate.metrics[item.key].count > 0));
+        return (usable.find(item => /\.(integrated_rmse|rmse)$/.test(item.key)) || usable[0] || choices[0])?.key;
+    }
+
+    function selectAssessment(state, key) {
+        const previous = state.currentAssessment;
+        const oldMetric = state.overview.metrics.find(item => item.key === state.metric.value);
+        if (previous) {
+            state.metricChoices.set(previous.key, state.metric.value);
+            state.environmentChoices.set(previous.key, state.environment.value);
+        }
+        const assessment = state.assessments.find(item => item.key === key) || state.assessments[0];
+        state.currentAssessment = assessment;
+        const keys = assessment.metric_keys;
+        const suffix = oldMetric?.key.slice((previous?.key || assessment.key).length);
+        const preferred = [state.metricChoices.get(assessment.key), oldMetric?.key,
+            assessment.key + suffix].find(value => keys.includes(value)) || defaultMetric(state, keys);
+        options(state.assessment, state.assessments, assessment.key);
+        options(state.metric, state.overview.metrics.filter(item => keys.includes(item.key))
+            .map(item => ({key: item.key, label: item.short_label || item.label})), preferred);
+        const relevant = state.overview.environments.filter(item => assessment.environments.includes(item.key));
+        const proposed = relevant.filter(item => state.overview.candidates.some(candidate =>
+            candidate.effort?.[item.key]?.measurements > 0 || candidate.allocation?.[item.key]?.number_of_times > 0));
+        const environments = proposed.length ? proposed : relevant.length > 1 ?
+            [relevant.find(item => item.key === state.defaultEnvironment) || relevant[0]] : relevant;
+        state.allowedEnvironments = environments.map(item => item.key);
+        const environment = [state.environmentChoices.get(assessment.key), state.environment.value, state.defaultEnvironment]
+            .find(value => environments.some(item => item.key === value)) || environments[0]?.key || '';
+        options(state.environment, environments, environment);
+        if (state.environmentField) state.environmentField.hidden = environments.length < 2;
+        if (state.companion) state.companion.value = state.companionChoices.get(environment) || '';
+        if (state.description) {
+            state.description.textContent = assessment.description;
+            state.description.hidden = !assessment.description;
+        }
+    }
+
     function metricResult(candidate, metric) {
         const value = candidate.metrics[metric.key];
         const available = candidate.simulated && finite(value?.value) && value.count > 0;
@@ -95,23 +135,30 @@
 
     function renderMatrix(state, metric) {
         const view = window.DesignCombinedViews.matrix(state.overview, {
-            environment: state.matrixEnvironment?.value || state.environment.value,
+            environment: state.environment.value,
             companion: state.companion?.value,
         });
         state.matrixView = view;
         if (state.matrix) state.matrix.hidden = !view.available;
         if (state.scope) {
-            state.scope.disabled = !view.available;
             if (!view.available) state.scope.value = 'all';
+            else if (state.scope.disabled || !['all', 'slice'].includes(state.scope.value)) state.scope.value = 'slice';
+            state.scope.disabled = !view.available;
+        }
+        options(state.companion, view.companions, view.companion);
+        if (state.companionField) state.companionField.hidden = view.companions.length < 2;
+        if (state.companionLabel) {
+            const other = state.overview.environments.find(item => item.key === view.companionSide);
+            state.companionLabel.textContent = other ? 'Fixed ' + other.label.toLowerCase() + ' counts' : 'Fixed companion counts';
+        }
+        if (view.companion) state.companionChoices.set(state.environment.value, view.companion);
+        if (state.countsContext) {
+            const environment = state.overview.environments.find(item => item.key === state.environment.value);
+            state.countsContext.textContent = 'Counts and sampling effort: ' + environment.label + '. ' +
+                (view.available ? view.context + ' ' : 'No systematic count grid is available for this environment. ') +
+                'The candidate table retains the full comparison.';
         }
         if (!view.available) return view;
-        options(state.matrixEnvironment, view.environments, view.environment);
-        const independent = view.mode === 'independent' && view.environments.length > 1;
-        if (state.matrixEnvironmentField) state.matrixEnvironmentField.hidden = !independent;
-        if (state.matrixEnvironment) state.matrixEnvironment.disabled = !independent;
-        options(state.companion, view.companions, view.companion);
-        if (state.companionField) state.companionField.hidden = !view.companions.length;
-        if (state.matrixControls) state.matrixControls.hidden = !independent && !view.companions.length;
         if (state.matrixCaption) state.matrixCaption.textContent = view.label + '. ' + view.context;
         if (state.matrixTable) {
             const heading = '<thead><tr><th scope="col">New distinct times (N)</th>' +
@@ -145,6 +192,9 @@
     }
 
     function render(state) {
+        if (!state.allowedEnvironments.includes(state.environment.value)) {
+            state.environment.value = state.allowedEnvironments[0] || '';
+        }
         const environment = state.overview.environments.find(item => item.key === state.environment.value);
         const metric = state.overview.metrics.find(item => item.key === state.metric.value);
         if (!environment || !metric) return;
@@ -172,52 +222,57 @@
     }
 
     function initialize(root) {
-        if (states.has(root) || !window.DesignCombinedViews) return;
+        if (states.has(root) || typeof window.DesignCombinedViews?.assessments !== 'function') return;
         let overview;
         try {
             overview = JSON.parse(root.querySelector('[data-combined-comparison-data]')?.textContent || 'null');
         } catch (error) { return; }
         if (!Array.isArray(overview?.candidates) || !overview.environments?.length || !overview.metrics?.length) return;
         const find = hook => root.querySelector('[data-combined-' + hook + ']');
-        const state = {overview, version: 0, disposed: false, companionChoices: new Map(),
+        const state = {overview, assessments: window.DesignCombinedViews.assessments(overview),
+            version: 0, disposed: false, companionChoices: new Map(), metricChoices: new Map(), environmentChoices: new Map(),
             byId: new Map(overview.candidates.map(candidate => [candidate.id, candidate])),
             screeningRows: Array.from(root.querySelectorAll('[data-combined-screening-row]')),
             screeningHeading: find('screening-heading'),
             outcomeContext: find('outcome-context'),
+            assessment: find('comparison-assessment'), description: find('comparison-description'),
+            countsContext: find('counts-context'), environmentField: find('effort-environment-field'),
             screeningAvailabilityHeading: find('screening-availability-heading'),
             environment: find('effort-environment'), metric: find('effort-metric'),
             axis: find('effort-axis'), scope: find('view-scope'), panel: find('effort-panel'),
             plot: find('effort-plot'), availability: find('effort-availability'),
-            matrix: find('matrix'), matrixControls: find('matrix-controls'), matrixTable: find('matrix-table'),
+            matrix: find('matrix'), matrixTable: find('matrix-table'),
             matrixCaption: find('matrix-caption'), matrixStatus: find('matrix-status'),
-            matrixEnvironment: find('matrix-environment'), matrixEnvironmentField: find('matrix-environment-field'),
-            companion: find('companion-select'), companionField: find('companion-field')};
-        if (!state.environment || !state.metric || !state.plot || !state.availability) return;
+            companion: find('companion-select'), companionField: find('companion-field'), companionLabel: find('companion-label')};
+        if (!state.assessments.length || !state.assessment || !state.environment || !state.metric || !state.plot || !state.availability) return;
         const hasAdditions = item => overview.candidates.some(candidate =>
             candidate.simulated && candidate.effort[item.key]?.measurements > 0);
         const environment = overview.environments.find(item => item.key === 'in_vivo' && hasAdditions(item)) ||
             overview.environments.find(hasAdditions) || overview.environments[0];
-        const view = window.DesignCombinedViews.matrix(overview, {environment: environment.key});
         const usableMetric = item => overview.candidates.some(candidate => candidate.simulated &&
             finite(candidate.metrics[item.key]?.value) && candidate.metrics[item.key].count > 0);
         const metric = overview.metrics.find(item => item.key === overview.default_metric_key) ||
             overview.metrics.find(item => /\.(integrated_rmse|rmse)$/.test(item.key) && usableMetric(item)) ||
             overview.metrics.find(usableMetric) || overview.metrics[0];
-        state.environment.value = view.available ? view.environment : environment.key;
-        if (state.matrixEnvironment) state.matrixEnvironment.value = view.environment || environment.key;
+        state.defaultEnvironment = environment.key;
         state.metric.value = metric.key;
-        state.environment.disabled = overview.environments.length < 2;
-        state.metric.disabled = overview.metrics.length < 2;
+        selectAssessment(state, state.assessments.find(item => item.metric_keys.includes(metric.key)).key);
         if (state.axis) { state.axis.value = 'additional'; state.axis.disabled = false; }
-        if (state.scope) { state.scope.value = view.available ? 'slice' : 'all'; state.scope.disabled = !view.available; }
         state.changed = event => {
-            if (event.target === state.matrixEnvironment) {
-                if (state.companion) state.companion.value = state.companionChoices.get(state.matrixEnvironment.value) || '';
-                state.environment.value = state.matrixEnvironment.value;
+            if (event.target === state.assessment) selectAssessment(state, state.assessment.value);
+            else if (event.target === state.metric) {
+                if (!state.currentAssessment.metric_keys.includes(state.metric.value)) {
+                    state.metric.value = state.metricChoices.get(state.currentAssessment.key) || defaultMetric(state, state.currentAssessment.metric_keys);
+                }
+                state.metricChoices.set(state.currentAssessment.key, state.metric.value);
+            } else if (event.target === state.environment) {
+                if (!state.allowedEnvironments.includes(state.environment.value)) { render(state); return; }
+                state.environmentChoices.set(state.currentAssessment.key, state.environment.value);
+                if (state.companion) state.companion.value = state.companionChoices.get(state.environment.value) || '';
             } else if (event.target === state.companion) {
-                state.companionChoices.set(state.matrixView.environment, state.companion.value);
+                state.companionChoices.set(state.environment.value, state.companion.value);
             }
-            if ([state.environment, state.metric, state.axis, state.scope, state.matrixEnvironment, state.companion].includes(event.target)) render(state);
+            if ([state.assessment, state.environment, state.metric, state.axis, state.scope, state.companion].includes(event.target)) render(state);
         };
         state.toggled = () => {
             if (state.panel?.open && typeof window.DesignPlots?.resize === 'function') {

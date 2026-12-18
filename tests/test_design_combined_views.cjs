@@ -122,21 +122,23 @@ test('independent grids fix both companion counts, preserve all 81 designs, and 
     assert.equal(data.candidates.length, 82);
 });
 
-test('one-environment and retained-only choices cannot sweep a held companion or invent historical replication', () => {
+test('explicit outcome environments can inspect a held allocation without inventing historical replication', () => {
     for (const side of sides) {
         const other = sides.find(item => item !== side), data = overview(side);
         const view = matrix(data, {environment: other});
-        assert.equal(view.environment, side);
-        assert.equal(view.companions.length, 0);
-        assert.equal(view.candidates.length, 9);
+        assert.equal(view.environment, other);
+        assert.equal(view.companionSide, side);
+        assert.equal(view.companions.length, 9);
+        assert.equal(view.candidates.length, 1);
         const held = performance(data, {environment: other, metric, matrix: view});
         assert.equal(held.specification.data.length, 1);
-        assert.equal(held.specification.data[0].mode, 'markers');
+        assert.equal(held.specification.data[0].mode, 'lines+markers');
         assert.deepEqual([...new Set(held.specification.data[0].x)], [6]);
         const fixedCompanion = matrix(overview(side, [3, 4, 5], [1, 2, 3], [side]));
         assert.equal(fixedCompanion.environments.length, 1);
         assert.equal(fixedCompanion.companionSide, null);
         assert.equal(fixedCompanion.candidates.length, 9);
+        assert.equal(matrix(overview(side, [3], [1], [side]), {environment: other}).available, false);
     }
     const data = overview();
     data.candidates = [named()];

@@ -78,7 +78,12 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
     const holder = new Element('data-combined-result'), root = holder.append(new Element('data-combined-comparison'));
     const add = (attribute, parent = root) => parent.append(new Element(attribute));
     const encoded = add('data-combined-comparison-data'); encoded.textContent = JSON.stringify(data);
-    const environment = add('data-combined-effort-environment'), metric = add('data-combined-effort-metric');
+    const sharedControls = add('data-combined-comparison-controls');
+    const assessment = add('data-combined-comparison-assessment', sharedControls);
+    const environmentField = add('data-combined-effort-environment-field', sharedControls);
+    const environment = add('data-combined-effort-environment', environmentField), metric = add('data-combined-effort-metric', sharedControls);
+    const description = add('data-combined-comparison-description');
+    const countsContext = add('data-combined-counts-context');
     const outcomeContext = add('data-combined-outcome-context');
     outcomeContext.setAttribute('id', 'combined-outcome-context');
     metric.setAttribute('aria-describedby', 'combined-outcome-context');
@@ -97,10 +102,9 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
             value: add('data-combined-screening-value', row),
             availability: add('data-combined-screening-availability', row)});
     }
-    const matrix = add('data-combined-matrix'), controls = add('data-combined-matrix-controls', matrix);
-    const matrixEnvironmentField = add('data-combined-matrix-environment-field', controls);
-    const matrixEnvironment = add('data-combined-matrix-environment', matrixEnvironmentField);
-    const companionField = add('data-combined-companion-field', controls);
+    const matrix = add('data-combined-matrix');
+    const companionField = add('data-combined-companion-field', sharedControls);
+    const companionLabel = add('data-combined-companion-label', companionField);
     const companion = add('data-combined-companion-select', companionField);
     const matrixTable = add('data-combined-matrix-table', matrix);
     add('data-combined-matrix-caption', matrix); add('data-combined-matrix-status', matrix);
@@ -139,7 +143,8 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
     // Same initialization order as the calculation controller, with the real
     // shared renderer handling queueing, replacement, and fallback behavior.
     window.DesignPlots?.initialize(holder);
-    return {holder, root, environment, metric, outcomeContext, axis, scope, matrix, matrixEnvironment, companion,
+    return {holder, root, assessment, environment, environmentField, metric, description, countsContext,
+        companionField, companionLabel, outcomeContext, axis, scope, matrix, companion,
         matrixTable, panel, target, fallback, status, encoded, availability, calls, window,
         screening, screeningHeading, screeningAvailabilityHeading, screeningRows,
         selection: () => plain(window.DesignCombinedInspection.getSelection(holder)),
@@ -151,7 +156,14 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
         cells: () => [...(matrixTable.innerHTML || '').matchAll(/data-combined-matrix-candidate="([^"]*)"/g)].map(match => match[1]),
         select(id, checked) { const control = screeningRows.get(id).control;
             control.checked = checked; control.dispatchEvent({type: 'change', bubbles: true}); },
-        change(field, value) { field.value = value; field.dispatchEvent({type: 'change', bubbles: true}); }};
+        change(field, value) {
+            if (field === metric) {
+                const group = window.DesignCombinedViews.assessments(data).find(item => item.metric_keys.includes(value));
+                if (group && assessment.value !== group.key) {
+                    assessment.value = group.key; assessment.dispatchEvent({type: 'change', bubbles: true});
+                }
+            }
+            field.value = value; field.dispatchEvent({type: 'change', bubbles: true}); }};
 }
 
 function independentPayload() {
@@ -173,6 +185,111 @@ function independentPayload() {
     data.candidates.push(named);
     return data;
 }
+
+function assessmentPayload({inverse = false} = {}) {
+    const data = independentPayload();
+    for (const [key, group, short_label] of [
+        ['recovery.in_vitro.integrated_rmse', 'recovery.in_vitro', 'Median integrated RMSE'],
+        ['recovery.in_vitro.mean_curve_interval_width', 'recovery.in_vitro', 'Median curve-interval width'],
+        ['recovery.in_vivo.mean_curve_interval_width', 'recovery.in_vivo', 'Median curve-interval width'],
+        ['recovery.in_vitro.endpoint-0.time', 'recovery.in_vitro.endpoints', 'Median T50 time'],
+        ['ivivc.relationship.rmse', 'ivivc.relationship', 'RMSE'],
+        ['ivivc.relationship.mean_interval_width', 'ivivc.relationship', 'Mean interval width'],
+    ]) {
+        data.metrics.push({key, group, short_label, axis_label: short_label, label: group + ' — ' + short_label,
+            quantity_label: 'Analyzed scale', denominator: 'studies'});
+        for (const [index, candidate] of data.candidates.entries()) candidate.metrics[key] = {
+            value: (index + 1) / 100, count: 2, total: 3};
+    }
+    const {assessments} = require('../static/js/design-combined-views.js');
+    data.assessments = assessments(data).map(row => ({...row, description: row.label + ' explanation.'}));
+    if (inverse) {
+        const row = data.assessments.find(item => item.key === 'ivivc.relationship');
+        Object.assign(row, {environments: ['in_vivo'], label: 'IVIVC: in vivo time at response levels',
+            description: 'Inverse mapping uses the in vivo fit. In vitro sampling can affect fit availability.'});
+        for (const metric of data.metrics.filter(item => row.metric_keys.includes(item.key))) {
+            metric.comparison_label = row.label;
+        }
+    }
+    data.default_metric_key = 'recovery.in_vitro.integrated_rmse';
+    return data;
+}
+
+test('assessment selection locks recovery counts to the correct environment and restricts metric choices', async () => {
+    const data = assessmentPayload(), before = JSON.stringify(data), f = fixture(data);
+    await settle();
+    assert.equal(f.assessment.value, 'recovery.in_vitro');
+    assert.equal(f.environment.value, 'in_vitro'); assert.equal(f.environment.disabled, true);
+    assert.equal(f.environmentField.hidden, true);
+    assert.match(f.metric.innerHTML, /endpoint-0.time/); assert.doesNotMatch(f.metric.innerHTML, /in_vivo|ivivc/);
+    assert.equal(f.companionLabel.textContent, 'Fixed in vivo counts');
+    assert.match(f.latest().layout.xaxis.title.text, /In vitro/);
+    for (const [id, x] of f.points()) assert.equal(x, data.candidates.find(item => item.id === id).effort.in_vitro.additional);
+    f.change(f.assessment, 'recovery.in_vivo'); await settle();
+    assert.equal(f.environment.value, 'in_vivo'); assert.equal(f.environmentField.hidden, true);
+    assert.doesNotMatch(f.metric.innerHTML, /in_vitro|ivivc/);
+    f.change(f.environment, 'in_vitro'); await settle();
+    assert.equal(f.environment.value, 'in_vivo');
+    assert.match(f.latest().layout.xaxis.title.text, /In vivo/);
+    assert.equal(f.screeningIds().length, 17);
+    assert.equal(f.encoded.textContent, before); assert.equal(JSON.stringify(data), before);
+});
+
+test('assessment round trips retain explicit metrics, carry compatible metrics, and keep endpoint metrics with recovery', async () => {
+    const f = fixture(assessmentPayload()); await settle();
+    f.change(f.metric, 'recovery.in_vitro.mean_curve_interval_width');
+    f.change(f.assessment, 'recovery.in_vivo'); await settle();
+    assert.equal(f.metric.value, 'recovery.in_vivo.mean_curve_interval_width');
+    f.change(f.metric, 'recovery.in_vivo.integrated_rmse');
+    f.change(f.assessment, 'recovery.in_vitro'); await settle();
+    assert.equal(f.metric.value, 'recovery.in_vitro.mean_curve_interval_width');
+    f.change(f.metric, 'recovery.in_vitro.endpoint-0.time');
+    assert.equal(f.assessment.value, 'recovery.in_vitro');
+    f.change(f.assessment, 'ivivc.relationship'); await settle();
+    assert.equal(f.metric.value, 'ivivc.relationship.rmse');
+    f.change(f.assessment, 'recovery.in_vivo'); await settle();
+    assert.equal(f.metric.value, 'recovery.in_vivo.integrated_rmse');
+    f.change(f.assessment, 'recovery.in_vitro'); await settle();
+    assert.equal(f.metric.value, 'recovery.in_vitro.endpoint-0.time');
+});
+
+test('inverse-response dependencies stay on in vivo counts while joint outputs remember the shared exploration and companion', async () => {
+    const data = assessmentPayload({inverse: true}), before = JSON.stringify(data), f = fixture(data);
+    await settle(); f.select(data.candidates.at(-1).id, true);
+    const selection = f.selection();
+    f.change(f.assessment, 'ivivc.prediction'); f.change(f.environment, 'in_vitro');
+    f.change(f.companion, '7:4'); await settle();
+    assert.equal(f.environmentField.hidden, false); assert.equal(f.environment.disabled, false);
+    const jointCells = f.cells();
+    f.change(f.assessment, 'ivivc.relationship'); await settle();
+    assert.equal(f.environment.value, 'in_vivo'); assert.equal(f.environmentField.hidden, true);
+    assert.match(f.description.textContent, /in vivo fit.*fit availability/);
+    assert.match(f.latest().layout.title.text, /in vivo time at response levels/);
+    f.change(f.metric, 'ivivc.relationship.mean_interval_width'); await settle();
+    assert.equal(f.environment.value, 'in_vivo');
+    f.change(f.assessment, 'ivivc.prediction'); await settle();
+    assert.equal(f.environment.value, 'in_vitro'); assert.equal(f.companion.value, '7:4');
+    assert.deepEqual(f.cells(), jointCells); assert.deepEqual(f.selection(), selection);
+    assert.equal(JSON.stringify(data), before); assert.equal(f.encoded.textContent, before);
+});
+
+test('a fixed outcome environment never falls back to the other environment count grid', async () => {
+    const data = assessmentPayload();
+    data.default_metric_key = 'recovery.in_vivo.integrated_rmse';
+    for (const candidate of data.candidates) {
+        if (candidate.allocation) delete candidate.allocation.in_vivo;
+        candidate.effort.in_vivo = {additional: 0, measurements: 0, replicates: null};
+    }
+    const f = fixture(data); await settle();
+    assert.equal(f.environment.value, 'in_vivo'); assert.equal(f.matrix.hidden, true);
+    assert.equal(f.scope.value, 'all'); assert.equal(f.scope.disabled, true);
+    assert.match(f.countsContext.textContent, /No systematic count grid/);
+    assert.ok(f.points().length); assert.ok(f.points().every(([, x]) => x === 0));
+    assert.equal(f.screeningIds().length, 17);
+    f.change(f.assessment, 'ivivc.relationship'); await settle();
+    assert.equal(f.environment.value, 'in_vitro'); assert.equal(f.environmentField.hidden, true);
+    assert.equal(f.matrix.hidden, false);
+});
 
 function visibleScreening(row) {
     return [row.value, row.availability].filter(cell => !cell.hidden).map(cell => cell.textContent).join(' ');
@@ -231,9 +348,9 @@ test('plot retains candidate identity, native values, and study or point counts 
         [['candidate-0', 3, .4, [3, 4]], ['candidate-1', 3, .3, [2, 4]]]);
     assert.equal(f.latest().data[0].customdata[0][2], '&lt;b&gt;Candidate A&lt;/b&gt;');
     const firstView = f.latest().layout.uirevision;
+    f.change(f.metric, 'ivivc.prediction.mean_interval_width');
     f.change(f.environment, 'in_vitro');
     f.change(f.axis, 'measurements');
-    f.change(f.metric, 'ivivc.prediction.mean_interval_width');
     await settle();
     assert.deepEqual(f.points(),
         [['candidate-0', 20, .25, [5, 8]]]);
@@ -347,12 +464,13 @@ test('independent matrix slices and plot axes retain exact candidates without ch
         assert.equal(x, candidate.effort.in_vivo.replicates);
         assert.equal(y, candidate.metrics[f.metric.value].value);
     }
-    f.change(f.matrixEnvironment, 'in_vitro');
+    f.change(f.metric, 'ivivc.prediction.mean_interval_width');
+    f.change(f.environment, 'in_vitro');
     f.change(f.companion, '7:4');
     await settle();
     assert.equal(f.environment.value, 'in_vitro');
     assert.deepEqual(f.cells().sort(), expected('in_vivo', 7, 4));
-    f.change(f.matrixEnvironment, 'in_vivo');
+    f.change(f.environment, 'in_vivo');
     await settle();
     assert.equal(f.companion.value, '7:4');
     assert.deepEqual(f.cells().sort(), expected('in_vitro', 7, 4));
@@ -490,7 +608,7 @@ test('outcome and view changes preserve every screening row and the real inspect
     assert.match(visibleScreening(f.screeningRows.get(failed.id)), /not simulated/i);
     checkStable();
     for (const [control, value] of [[f.companion, '7:4'], [f.axis, 'replicates'],
-        [f.scope, 'all'], [f.matrixEnvironment, 'in_vitro'], [f.scope, 'slice'],
+        [f.scope, 'all'], [f.environment, 'in_vitro'], [f.scope, 'slice'],
         [f.metric, data.metrics[0].key]]) {
         f.change(control, value);
         await settle();
@@ -542,14 +660,14 @@ test('compact labels retain full outcome context without changing selections or 
             assert.equal(value, expectedValue.value);
             assert.deepEqual(counts, [expectedValue.count, expectedValue.total]);
         }
-        f.change(f.matrixEnvironment, 'in_vitro');
+        f.change(f.environment, 'in_vitro');
         f.change(f.scope, 'all');
         await settle();
         assert.ok(matrixCaption(f).visible.includes(expected));
         assert.deepEqual(f.selection(), selected);
         assert.equal(f.encoded.textContent, before);
         assert.equal(JSON.stringify(data), before);
-        f.change(f.matrixEnvironment, 'in_vivo');
+        f.change(f.environment, 'in_vivo');
         f.change(f.scope, 'slice');
         await settle();
     }

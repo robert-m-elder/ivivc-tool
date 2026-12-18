@@ -1,8 +1,11 @@
-{% set screening = namespace(metric=none, all_complete=true) %}
+{% set screening = namespace(metric=none, assessment=none, all_complete=true) %}
 {% for metric in comparison_overview.metrics %}
     {% if metric.key == comparison_overview.get('default_metric_key') %}{% set screening.metric = metric %}{% endif %}
 {% endfor %}
 {% if screening.metric is none and comparison_overview.metrics %}{% set screening.metric = comparison_overview.metrics[0] %}{% endif %}
+{% for assessment in comparison_overview.get('assessments', []) %}
+    {% if screening.metric is not none and screening.metric.key in assessment.metric_keys %}{% set screening.assessment = assessment %}{% endif %}
+{% endfor %}
 {% if screening.metric is not none %}
     {% for candidate in comparison_overview.candidates %}
         {% set value = candidate.metrics[screening.metric.key] %}
@@ -12,17 +15,33 @@
 <section class="design-section" aria-labelledby="combined-comparison-heading" data-combined-comparison>
     <h3 id="combined-comparison-heading" tabindex="-1">Compare designs</h3>
     <script type="application/json" data-combined-comparison-data>{{ comparison_overview|tojson }}</script>
-    <p>Choose an outcome to compare across the matrix, performance plot, and table. Designs stay in their input order. Use the Inspect checkboxes to examine up to five designs below.</p>
+    <p>Choose an assessment and metric to compare across the matrix, performance plot, and table. Counts follow the selected output. Designs stay in their input order. Use the Inspect checkboxes to examine up to five designs below.</p>
     {% if comparison_overview.groups|selectattr('key', 'in', ['recovery.in_vitro', 'recovery.in_vivo'])|list %}<p class="design-help">Curve-recovery metrics report medians across available simulated studies. Means, 90th and 95th percentiles, and availability counts remain in the recovery values and diagnostics below.</p>{% endif %}
-    <div class="design-field-grid">
+    <div class="design-field-grid" data-combined-comparison-controls>
         <div class="design-field">
-            <label for="combined-effort-metric">Outcome</label>
+            <label for="combined-comparison-assessment">Assessment</label>
+            <select id="combined-comparison-assessment" data-combined-comparison-assessment aria-describedby="combined-comparison-description" disabled>
+                {% for assessment in comparison_overview.get('assessments', []) %}<option value="{{ assessment.key }}"{% if screening.assessment is not none and assessment.key == screening.assessment.key %} selected{% endif %}>{{ assessment.label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="design-field">
+            <label for="combined-effort-metric">Metric</label>
             <select id="combined-effort-metric" data-combined-effort-metric aria-describedby="combined-outcome-context" disabled>
-                {% for metric in comparison_overview.metrics %}<option value="{{ metric.key }}"{% if screening.metric is not none and metric.key == screening.metric.key %} selected{% endif %}>{{ metric.label }}</option>{% endfor %}
+                {% for metric in comparison_overview.metrics if screening.assessment is none or metric.key in screening.assessment.metric_keys %}<option value="{{ metric.key }}"{% if screening.metric is not none and metric.key == screening.metric.key %} selected{% endif %}>{{ metric.short_label|default(metric.label) }}</option>{% endfor %}
             </select>
             <p id="combined-outcome-context" class="design-help" data-combined-outcome-context{% if screening.metric is none or not screening.metric.quantity_label %} hidden{% endif %}>{% if screening.metric is not none %}{{ screening.metric.quantity_label }}{% endif %}</p>
         </div>
+        <div class="design-field" data-combined-effort-environment-field hidden>
+            <label for="combined-effort-environment">Explore counts in</label>
+            <select id="combined-effort-environment" data-combined-effort-environment aria-describedby="combined-counts-context" disabled></select>
+        </div>
+        <div class="design-field" data-combined-companion-field hidden>
+            <label for="combined-companion-allocation" data-combined-companion-label>Fixed counts in the other environment</label>
+            <select id="combined-companion-allocation" data-combined-companion-select aria-describedby="combined-counts-context" disabled></select>
+        </div>
     </div>
+    <p id="combined-comparison-description" class="design-help" data-combined-comparison-description{% if screening.assessment is none %} hidden{% endif %}>{% if screening.assessment is not none %}{{ screening.assessment.description }}{% endif %}</p>
+    <p id="combined-counts-context" class="design-help" data-combined-counts-context></p>
     {% include 'design/_combined_matrix.html' %}
     {% include 'design/_combined_comparison_plot.html' %}
     <h4 id="combined-screening-heading" class="design-combined-screening-heading">Designs and selected outcome</h4>

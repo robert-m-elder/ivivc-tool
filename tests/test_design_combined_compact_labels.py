@@ -42,9 +42,11 @@ class CombinedCompactLabels(unittest.TestCase):
         selector = tree.by_id('combined-effort-metric')
         self.assertIn(description['attrs']['id'], selector['attrs']['aria-describedby'].split())
         options = [node for node in tree.nodes if node['tag'] == 'option' and selector in node['ancestors']]
+        assessment = next(item for item in overview['assessments'] if metric['key'] in item['metric_keys'])
+        shown_metrics = [item for item in overview['metrics'] if item['key'] in assessment['metric_keys']]
         self.assertEqual([node['attrs']['value'] for node in options],
-                         [item['key'] for item in overview['metrics']])
-        self.assertEqual([node['text'] for node in options], [item['label'] for item in overview['metrics']])
+                         [item['key'] for item in shown_metrics])
+        self.assertEqual([node['text'] for node in options], [item['short_label'] for item in shown_metrics])
         values = tree.marked('data-combined-screening-value')
         self.assertEqual([node['text'].strip() for node in values],
                          [candidate['metrics'][metric['key']]['display'] for candidate in overview['candidates']])

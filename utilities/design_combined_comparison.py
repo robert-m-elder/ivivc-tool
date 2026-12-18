@@ -159,6 +159,52 @@ def _default_metric_key(metrics, candidates):
     return (usable or metrics)[0]['key'] if metrics else None
 
 
+def _assessments(settings, metrics):
+    """Describe which counts matter to each stored output, without recomputing it."""
+    rows = {}
+    for metric in metrics:
+        key = metric['group']
+        if key.startswith('recovery.'):
+            side = key.split('.')[1]
+            key = 'recovery.' + side
+            label = SIDE_LABELS[side] + ' curve recovery'
+            environments = [side]
+            description = (f'{SIDE_LABELS[side]} curve recovery uses this environment\'s observations. '
+                           'The other environment can affect whether a joint candidate is available, '
+                           'but does not enter this recovery calculation.')
+        else:
+            prediction = key == 'ivivc.prediction'
+            inverse = settings['method'] == 'observed_response_inverse'
+            label = 'Independent target predictions' if prediction else 'IVIVC relationship'
+            environments = ['in_vivo'] if inverse else ['in_vitro', 'in_vivo']
+            if inverse:
+                if prediction:
+                    description = ('Maps the independent target\'s supplied responses through the fitted in vivo curve. '
+                                   'Target response uncertainty and the in vivo fit determine the predicted times and intervals. ')
+                else:
+                    label = 'IVIVC: in vivo time at response levels'
+                    description = ('Observed-response inverse mapping assesses in vivo times at the specified response levels. '
+                                   'The fitted in vivo curve determines these times and intervals. ')
+                description += ('The in vitro calibration fit does not enter this inverse calculation, '
+                                'but in vitro sampling can still affect IVIVC fit availability.')
+            elif prediction:
+                description = ('Assesses predictions for the independent target using both calibration datasets. '
+                               'The target inputs remain fixed across candidate designs.')
+            else:
+                quantity = {'value_ratio': 'in vivo / in vitro response ratio',
+                            'tau_ratio': 'in vivo / in vitro time-constant ratio',
+                            'time_mapping': 'mapping from in vitro time to in vivo time'}[settings['method']]
+                description = f'Assesses the {quantity}. Both calibration datasets enter this output.'
+        row = rows.setdefault(key, dict(key=key, label=label, environments=environments,
+                                       description=description, metric_keys=[]))
+        row['metric_keys'].append(metric['key'])
+        metric['assessment_key'] = key
+        if key == 'ivivc.relationship' and settings['method'] == 'observed_response_inverse':
+            metric['label'] = label + ' — ' + metric['short_label']
+            metric['comparison_label'] = label
+    return list(rows.values())
+
+
 def build_combined_comparison(result, *, endpoint_inspection=None):
     """Return JSON-safe candidate data in requested order, including exclusions.
 
@@ -176,6 +222,7 @@ def build_combined_comparison(result, *, endpoint_inspection=None):
                            for side, data in endpoint_inspection.items()}
     environments = [dict(key=side, label=SIDE_LABELS[side]) for side in settings['active_sides']]
     metrics, groups = _definitions(settings, summaries)
+    assessments = _assessments(settings, metrics)
     variants = settings.get('candidate_manifest', {}).get('variants') or {
         name: dict(variant_id='candidate-' + str(index))
         for index, name in enumerate(result.designs)
@@ -216,7 +263,7 @@ def build_combined_comparison(result, *, endpoint_inspection=None):
             replicate_counts=variant.get('replicate_counts', {}),
             status='Simulated' if simulated else 'Not simulated', problems=problems,
             effort=effort, metrics=values, ivivc_fits=fits))
-    return dict(environments=environments, metrics=metrics, groups=groups, candidates=candidates,
+    return dict(environments=environments, metrics=metrics, groups=groups, assessments=assessments, candidates=candidates,
                 default_metric_key=_default_metric_key(metrics, candidates),
                 studies_per_candidate=(int(result.comparison.metadata['n_simulations'])
                                        if compared else None),

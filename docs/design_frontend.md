@@ -1351,12 +1351,13 @@ point-calculation or estimate/truth-pair counts. Missing truth leaves error
 unavailable even when a fit and its intervals are usable. Generation failure,
 assessment failure, and unavailable truth do not become zero-valued outcomes.
 
-One **Outcome** selector updates the screening table, systematic matrix, and
-performance plot. The initial server-rendered table and browser controls use
-the same selected outcome. The screening heading stays **Selected outcome**,
+Shared **Assessment** and **Metric** controls update the screening table,
+systematic matrix, and performance plot. Recovery endpoint metrics belong to
+their environment's recovery assessment. The initial server-rendered table and
+browser controls use the same selected metric and assessment. The screening heading stays **Selected outcome**,
 with the full outcome and units retained in its title and accessible label.
-The selector keeps the full outcome name and a shared scale/units description
-below it. A small shared formatter supplies concise matrix captions and plot
+The metric menu uses short names, with its scale/units immediately below and an
+assessment-specific explanation beside the shared controls. A small shared formatter supplies concise matrix captions and plot
 titles while preserving the recovery environment or IVIVC output context.
 Matrix replication headers use **n = value**, with their full meaning in hover
 and accessible text. The Inspect column has a nonwrapping minimum width;
@@ -1380,10 +1381,29 @@ unrequested cell is distinct from an unavailable requested result. If multiple
 candidates occupy a cell, they are identified as multiple results rather than
 averaged or silently overwritten.
 
-Matched sweeps show their joint count grid. One-environment sweeps show the
-varying environment and identify any held future companion. Independent
-sweeps offer an environment selector and a paired additional-time/replicate
-selector for the other environment. The matrix displays the resulting slice;
+`comparison_overview.assessments` partitions the metric keys and records each
+output's count environments and explanatory text. Curve recovery uses its own
+environment. Observed-response inverse relationship and target outputs use in
+vivo counts, because the in vitro calibration fit does not enter those time
+estimates or intervals. Their explanation retains the separate possibility of
+an in vitro fit failure affecting availability. Other IVIVC outputs depend on
+both calibration datasets. This metadata does not recompute or pool results.
+
+One **Explore counts in** selector is offered for joint outputs when both
+environments have proposed measurements; otherwise a text context identifies
+the applicable environment. It drives both matrix and plot. One companion
+allocation selector fixes the other environment's N and n where there are
+multiple companion allocations. It sits above both views and names the fixed
+environment. Assessment-specific metric and environment preferences, and
+companion preferences for each orientation, survive round trips. An initial
+switch carries a compatible metric where possible; unavailable selected metrics
+are retained rather than substituted with a different reported quantity.
+
+Matched sweeps show their joint count grid. An explicit outcome environment
+is respected even when it is held in a one-environment sweep; a companion
+selection then identifies a single joint candidate. If the selected environment
+has no systematic grid, no other environment's grid is substituted. Numerical
+table values and known plot effort remain available. The matrix displays the resulting slice;
 it never pools outcomes across companion allocations. Named designs remain
 outside the systematic matrix.
 

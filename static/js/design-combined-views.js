@@ -23,7 +23,7 @@
         const environment = array(overview.environments).find(item =>
             key === 'recovery.' + item.key || key.startsWith('recovery.' + item.key + '.'));
         const group = array(overview.groups).find(item => item.key === key);
-        const context = environment?.label || group?.label;
+        const context = metric.comparison_label || environment?.label || group?.label;
         const label = metric.axis_label || metric.short_label || metric.label;
         return context ? context + ' · ' + label : label;
     }
@@ -32,6 +32,27 @@
         // Plotly inserts UIDs into CSS selectors when cleaning up old traces.
         // Encoding preserves distinct keys even when names contain punctuation.
         return 'combined-' + Array.from(key, character => character.codePointAt(0).toString(16)).join('-');
+    }
+
+    function assessments(overview) {
+        // Older result records lack dependency metadata. Recovery still has an
+        // unambiguous environment; other legacy outputs retain both choices.
+        const rows = new Map();
+        for (const metric of array(overview.metrics)) {
+            const recovery = /^recovery\.(in_vitro|in_vivo)/.exec(metric.key);
+            const key = metric.assessment_key || (recovery ? 'recovery.' + recovery[1] :
+                metric.group || metric.key.split('.').slice(0, 2).join('.'));
+            const supplied = array(overview.assessments).find(item => item.key === key);
+            const group = array(overview.groups).find(item => item.key === key);
+            if (!rows.has(key)) rows.set(key, {key,
+                label: supplied?.label || group?.label || (recovery ?
+                    (recovery[1] === 'in_vitro' ? 'In vitro' : 'In vivo') + ' curve recovery' :
+                    key === 'ivivc.prediction' ? 'Independent target predictions' : 'IVIVC relationship'),
+                environments: supplied?.environments || (recovery ? [recovery[1]] : ['in_vitro', 'in_vivo']),
+                description: supplied?.description || '', metric_keys: []});
+            rows.get(key).metric_keys.push(metric.key);
+        }
+        return [...rows.values()];
     }
 
     function matrix(overview, {environment, companion} = {}) {
@@ -48,13 +69,14 @@
             return pair && count(pair.number_of_times) && count(pair.replicates);
         }));
         if (!environments.length) return empty;
-        const preferred = ['in_vitro', 'in_vivo'].includes(mode) ? mode : environment;
+        if (environment && !environments.some(item => item.key === environment)) return empty;
+        const preferred = environment || (['in_vitro', 'in_vivo'].includes(mode) ? mode : null);
         const shown = environments.find(item => item.key === preferred) ||
             environments.find(item => item.key === 'in_vivo') || environments[0];
         const other = environments.find(item => item.key !== shown.key);
         const companions = [];
         let selected = candidates, companionValue = null;
-        if (mode === 'independent' && other) {
+        if (mode !== 'matched' && other) {
             const options = new Map();
             candidates.forEach(candidate => {
                 const pair = allocation(candidate, other.key);
@@ -204,5 +226,5 @@
         return {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount: candidates.length};
     }
 
-    return Object.freeze({matrix, performance, outcomeLabel});
+    return Object.freeze({assessments, matrix, performance, outcomeLabel});
 });

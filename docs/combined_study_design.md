@@ -399,16 +399,37 @@ There is no overall score or automatic preferred candidate. Additional times,
 repeated retained times, new measurements, and historical observations have
 separate counts; unknown historical replicate totals are not inferred.
 
-In **Compare designs**, choose one outcome for the compact
-table, systematic matrix, and performance plot. Recovery options
+In **Compare designs**, choose an **Assessment**, then a **Metric** for the compact
+table, systematic matrix, and performance plot. The metric menu contains only
+the selected assessment's metrics; recovery endpoints stay with their environment's
+curve recovery. Metric choices are remembered by assessment, and compatible
+metrics carry between environments on the first switch. Recovery options
 include median integrated RMSE, median normalized RMSE, median maximum absolute error,
 and median curve-interval width across available simulated studies. Selected IVIVC relationship and independent
 target outputs offer RMSE and mean interval width. The table uses a compact
-**Selected outcome** heading. The selector identifies the full outcome, with
+**Selected outcome** heading. The controls identify the selected output, with
 its response scale or units immediately below. Matrix and performance-plot
 titles use short labels, such as **In vivo · Median interval width**. Full outcome
 names and units remain in hover text and accessible descriptions. Each value
 retains its own availability count and denominator.
+
+The shared controls above the matrix and plot choose the sampling counts to
+explore. Curve recovery automatically uses its own environment. Outputs that
+depend on both environments offer **Explore counts in** when both have proposed
+measurements. A fixed or retained-only companion does not need another count
+selector. A single applicable environment is identified in text. One companion
+allocation selector fixes the other environment's N and n for the matrix and
+the plot's slice; its label names that environment. Environment and companion
+choices are retained when switching assessments.
+
+**IVIVC: in vivo time at response levels** identifies the observed-response
+inverse relationship assessment. It uses the fitted in vivo curve to estimate
+times and intervals at the specified response levels. The in vitro calibration
+fit does not enter that inverse calculation, although in vitro sampling can
+affect IVIVC fit availability. Its count views therefore use in vivo sampling.
+Independent targets assessed by the same inverse method likewise use their
+supplied responses, supported target response uncertainty, and the in vivo fit.
+The method explanation appears beside the controls.
 
 Each recovery metric is calculated separately for each study before taking
 the median. For curve-interval width, each study's width is first averaged over
@@ -431,15 +452,19 @@ calculations or estimate/truth pairs.
 
 For systematic sweeps, the **Systematic sweep matrix** places additional
 distinct times in rows and replicates per time in columns. Matched sweeps use
-the joint count pairs directly. For independent sweeps, choose the environment
-whose counts form the matrix and fix one count pair in the other environment.
+the joint count pairs directly. For independent sweeps, the shared controls use
+the output's environment and fix one count pair in the other environment.
 This displays one slice of the comparison without averaging across different
 companion allocations. Matrix counts are sorted numerically. Unavailable
 outcomes remain in their requested cells as a dash; they are not zero error.
+An explicitly selected environment is never replaced with the other's count
+grid. If it has no systematic grid, the matrix is omitted and the plot and
+candidate table retain the comparison.
 
 The **Sampling effort and outcomes** plot shows the same selected outcome
 against additional times, replicates per proposed time, or new measurements in
-one environment. By default it shows the displayed sweep slice and all named
+the same environment as the matrix. **Plot horizontal axis** chooses the count
+quantity; **Candidates in plot** controls only the plot. By default it shows the displayed sweep slice and all named
 designs; **All candidates** gives a scatter view of the full comparison.
 Systematic lines compare candidates at fixed replicate counts, or fixed
 time counts when replicates form the horizontal axis. Gaps retain unavailable
