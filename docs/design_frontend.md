@@ -1322,12 +1322,18 @@ direct users to the values and diagnostics immediately below their plots.
 
 **Compare designs** places its compact **Designs and selected outcome** table after
 the matrix and performance plot, with measurement effort beside one selected
-assessment outcome. Every
-requested expanded candidate appears in entered order, including generated
-variants that could not be simulated. Each environment has its own
-additional-distinct-time, replication, and new-measurement entries. Repeated
-existing times and retained-only environments remain explicit; failed schedules
-do not acquire assumed effort. The app does not add measurement counts into a
+assessment outcome. A shared scope filter follows the displayed systematic
+slice plus named designs, all candidates, or the inspection selection. The
+server-rendered table retains every requested candidate in input order, including
+generated variants that could not be simulated. Compact rows use stable D01,
+D02, … display IDs and each environment's (N, n) pair. IDs are assigned by the
+presenter in manifest order and do not replace the manifest IDs used for selection.
+Named rows also show their base specification name. Native closed Details retain
+the full expanded name, total distinct times, new measurements, repeated existing
+times, and generation/timing notices. The summary retains a notice count.
+Retained-only environments have an explicit label and no future replication;
+failed schedules can show marked requested pairs without assuming actual effort.
+Unknown counts remain unavailable. The app does not add measurement counts into a
 common cost. The table uses normal text size, a keyboard-reachable scrolling
 region, and a header that stays visible while scrolling.
 
@@ -1364,7 +1370,7 @@ and accessible text. The Inspect column has a nonwrapping minimum width;
 sampling and outcome columns use narrower bounds without disabling table
 scrolling or wrapping design names. Complete values omit a repeated count; partial values show their actual
 availability denominator, and unavailable values retain a dash and an explicit
-status. The Availability column is hidden only when every requested candidate
+status. The Availability column is hidden only when every visible candidate
 has complete availability for that outcome. Exact counts remain in hover and
 accessible descriptions and in the full **All outcomes** table. The shared
 simulated-study count is stated once when available and is separate from
@@ -1391,7 +1397,7 @@ both calibration datasets. This metadata does not recompute or pool results.
 
 One **Explore counts in** selector is offered for joint outputs when both
 environments have proposed measurements; otherwise a text context identifies
-the applicable environment. It drives both matrix and plot. One companion
+the applicable environment. It drives the matrix and plot and the table's slice filter. One companion
 allocation selector fixes the other environment's N and n where there are
 multiple companion allocations. It sits above both views and names the fixed
 environment. Assessment-specific metric and environment preferences, and
@@ -1407,9 +1413,35 @@ table values and known plot effort remain available. The matrix displays the res
 it never pools outcomes across companion allocations. Named designs remain
 outside the systematic matrix.
 
+**Candidates in plot and table** is shared above both views. Current slice includes
+the matrix's systematic candidates plus all named candidates; All candidates retains
+every requested design; Show selected follows inspection across companion slices.
+The matrix remains on its systematic count grid regardless of the filter. Without
+a grid, only the Current slice option is disabled. All and selected scopes use
+markers in the plot and do not connect candidates from different slices. The table
+reports visible/total counts and selections outside the view, with an explicit empty
+state. Unavailable outcomes stay in the filtered table even when they have no marker.
+
+The table's sort control offers input order, either direction of the selected metric,
+and N then n / n then N ascending for each environment. Pure helpers in
+`design-combined-views.js` select and sort references to existing candidates without
+mutating the payload or pooling values. Metric sorting uses raw finite values with
+positive availability; unavailable, nonfinite, not-simulated, and beyond-horizon
+outcomes stay last in both directions. Ties use original input order. Count sorting
+uses actual effort first and requested counts only when effort is unavailable;
+unknown counts stay last and retained replication remains unknown.
+
+The controller hides rows for filtering and moves existing row elements for sorting,
+preserving checkboxes, open details, and colors. Sorting only refreshes the table;
+an outcome sort follows subsequent metric changes. Focus and table scroll survive
+row moves; hiding the focused row moves focus to another visible checkbox or the
+scope control. The controller reads the inspection module's public selection after
+its handlers run, including rejected sixth checks and Clear selection, and removes
+its listeners on disposal. It never owns or rewrites the inspection selection.
+
 The **Sampling effort and outcomes** plot offers new distinct times (N),
 replicates per proposed time (n), and new measurements for one explicit
-environment. The default scope includes the displayed systematic slice and
+environment. The default shared scope includes the displayed systematic slice and
 all named candidates. Within that slice, systematic lines hold replicate
 count fixed, or time count fixed when replicates are on the horizontal axis.
 Unavailable outcomes remain gaps. Held companion axes, duplicate horizontal

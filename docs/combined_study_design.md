@@ -419,7 +419,7 @@ depend on both environments offer **Explore counts in** when both have proposed
 measurements. A fixed or retained-only companion does not need another count
 selector. A single applicable environment is identified in text. One companion
 allocation selector fixes the other environment's N and n for the matrix and
-the plot's slice; its label names that environment. Environment and companion
+the plot/table slice; its label names that environment. Environment and companion
 choices are retained when switching assessments.
 
 **IVIVC: in vivo time at response levels** identifies the observed-response
@@ -439,13 +439,38 @@ details help identify very large or failed fits that a modest median can hide.
 The statistic change applies to every recovery model, including Logistic;
 model fitting, interval calculations, and availability rules are unchanged.
 
-**Designs and selected outcome** keeps every requested design in entered order,
-including generation failures, with concise effort for each environment and
-the selected outcome. The table scrolls within a bounded area and can be reached
-by keyboard. Complete outcomes show the value without repeating their counts.
+**Candidates in plot and table** applies one filter to both views. **Current slice
+and named designs** starts with the displayed sweep slice and all named designs;
+**All candidates** shows the full comparison, including generation failures;
+**Show selected** shows the designs checked for inspection, even when they belong
+to other slices. The matrix keeps its count grid in every view. When no systematic
+grid is available, All candidates and Show selected remain usable. With no selected
+designs, Show selected displays an empty view and explains how to return to the
+candidate list. The table status states how many designs are visible and how many
+selected designs are outside the current view.
+
+**Designs and selected outcome** shows a stable input-order ID (D01, D02, …), a
+compact (N, n) pair for each environment, and the selected outcome. Named designs
+also show their specification name. Expand **Details** for the full expanded name,
+total distinct times, new measurements, repeated existing times, and recorded
+generation/timing notices; a notice count stays visible while details are closed.
+Retained-only environments say **Retained only**, without inventing a future
+replicate count. Unavailable actual effort can show a clearly marked **Requested**
+pair; unknown counts remain a dash.
+
+**Sort candidate table** starts with **Input order**. Choose selected outcome from
+low to high or high to low, or either environment's N then n / n then N in ascending
+order. Outcome sorts use the underlying value rather than rounded text. Unavailable
+and beyond-horizon outcomes sort last in both directions; ties keep input order.
+Count sorts use actual effort where available, otherwise requested counts. Sorting
+does not change the plot, candidate IDs, open details, or Inspect selections.
+Changing the selected metric reapplies an outcome sort to that metric.
+
+The table scrolls within a bounded area and can be reached by keyboard.
+Complete outcomes show the value without repeating their counts.
 Partial outcomes show the available count and denominator; unavailable outcomes
 show a dash and their availability status. If every result is complete, the
-availability column is hidden. Exact counts remain in each value's hover and
+availability column is hidden when all visible designs are complete. Exact counts remain in each value's hover and
 accessible description and in **All outcomes** in Supporting information. The simulated-study count
 is stated once when available; IVIVC counts can instead refer to point
 calculations or estimate/truth pairs.
@@ -458,14 +483,15 @@ This displays one slice of the comparison without averaging across different
 companion allocations. Matrix counts are sorted numerically. Unavailable
 outcomes remain in their requested cells as a dash; they are not zero error.
 An explicitly selected environment is never replaced with the other's count
-grid. If it has no systematic grid, the matrix is omitted and the plot and
-candidate table retain the comparison.
+grid. If it has no systematic grid, the matrix is omitted; the shared candidate
+filter still controls the plot and table.
 
 The **Sampling effort and outcomes** plot shows the same selected outcome
 against additional times, replicates per proposed time, or new measurements in
 the same environment as the matrix. **Plot horizontal axis** chooses the count
-quantity; **Candidates in plot** controls only the plot. By default it shows the displayed sweep slice and all named
-designs; **All candidates** gives a scatter view of the full comparison.
+quantity; **Candidates in plot and table** controls the candidate scope.
+**All candidates** gives a scatter view of the full comparison; **Show selected**
+uses markers for selected designs from any slice.
 Systematic lines compare candidates at fixed replicate counts, or fixed
 time counts when replicates form the horizontal axis. Gaps retain unavailable
 outcomes. Generated times can change with replicate count, so these comparisons
@@ -485,12 +511,14 @@ all selected outcomes and counts, and generation reasons. It starts collapsed
 inside Supporting information and always retains every requested design. Changing result
 selectors only changes the display. Counts from the two
 environments are not added into a common cost; candidates without a usable
-metric remain in the table even if they have no plot marker. A retained-only
+metric remain in the applicable table view even if they have no plot marker. A retained-only
 baseline can appear at zero new measurements or additional times; it has no
 future replicate count.
 
 Use the **Inspect** checkboxes in **Designs and selected outcome** to compare up to
 five designs in the detailed sections below. Changes take effect immediately.
+Filtering and sorting preserve selections and their colors, including selections
+outside the current slice. Use Show selected to review or remove those selections.
 The first requested candidate is
 selected initially; this is an input-order default, not a performance ranking.
 Colors stay consistent across the selected schedules, recovery curves, and

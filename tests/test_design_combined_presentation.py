@@ -1,6 +1,7 @@
 """Results keep warnings and selection visible while details remain reachable."""
 
 from html.parser import HTMLParser
+from copy import deepcopy
 import json
 from pathlib import Path
 import unittest
@@ -206,6 +207,67 @@ class CombinedResultsOrganization(unittest.TestCase):
             for problem in candidate['problems']:
                 self.assertIn(problem['message'] or problem['status'], row['text'])
         self.assertFalse(tree.supporting(tree.by_id('combined-sampling-details-heading')))
+
+    def test_candidate_controls_share_scope_and_keep_full_records_in_closed_details(self):
+        context, tree = self.render()
+        shared, = tree.marked('data-combined-comparison-controls')
+        scope, = tree.marked('data-combined-view-scope')
+        self.assertIn(shared, scope['ancestors'])
+        choices = [node['attrs'].get('value') for node in tree.nodes
+                   if node['tag'] == 'option' and scope in node['ancestors']]
+        self.assertEqual(choices, ['slice', 'all', 'selected'])
+        sort, = tree.marked('data-combined-screening-sort')
+        sorts = [node['attrs'].get('value') for node in tree.nodes
+                 if node['tag'] == 'option' and sort in node['ancestors']]
+        self.assertEqual(sorts, ['input', 'metric-asc', 'metric-desc',
+                                'in_vitro-times', 'in_vitro-replicates', 'in_vivo-times', 'in_vivo-replicates'])
+        self.assertEqual(tree.marked('data-combined-screening-status')[0]['attrs']['aria-live'], 'polite')
+        body, = tree.marked('data-combined-screening-body')
+        for candidate, row in zip(context['comparison_overview']['candidates'], tree.marked('data-combined-screening-row')):
+            self.assertNotIn('hidden', row['attrs'])  # All records remain available without scripting.
+            self.assertIn(body, row['ancestors'])
+            details, = [node for node in tree.marked('data-combined-candidate-details') if row in node['ancestors']]
+            self.assertNotIn('open', details['attrs'])
+            summary, = [node for node in tree.nodes if node['tag'] == 'summary' and details in node['ancestors']]
+            self.assertIn(candidate['display_id'], summary['text'])
+            self.assertIn(candidate['specification_name'], summary['text'])
+            self.assertIn(candidate['name'], details['text'])
+            checkbox, = [node for node in tree.marked('data-combined-inspection-select') if row in node['ancestors']]
+            self.assertIn(candidate['display_id'], checkbox['attrs']['aria-label'])
+            self.assertIn(candidate['name'], checkbox['attrs']['aria-label'])
+
+    def test_compact_pairs_distinguish_actual_retained_and_requested_effort_and_keep_notices_visible(self):
+        overview = deepcopy(present_combined_result(self.result)['comparison_overview'])
+        first, requested = overview['candidates']
+        first.update(origin='systematic', name='Long <generated> & full allocation name',
+                     problems=[dict(side='In vivo', message='Recorded <notice>', status='warning')])
+        requested.update(simulated=False, effort={'in_vitro': None, 'in_vivo': None},
+                         allocation={'in_vitro': {'number_of_times': None, 'replicates': 2},
+                                     'in_vivo': {'number_of_times': 7, 'replicates': 4}})
+        template = self.template.environment.get_template('design/_combined_comparison.html')
+        tree = ResultTree(template.render(comparison_overview=overview, schedule_sections=[dict(
+            candidate_id=first['id'], side='In vivo',
+            timing_flag=dict(title='Recorded timing <explanation>', label='Timing flag'))]))
+        first_row, requested_row = tree.marked('data-combined-screening-row')
+        details = tree.marked('data-combined-candidate-details')
+        summary = next(node for node in tree.nodes if node['tag'] == 'summary' and details[0] in node['ancestors'])
+        self.assertIn('D01', summary['text'])
+        self.assertIn('2 notices', summary['text'])
+        self.assertNotIn(first['name'], summary['text'])
+        self.assertIn(first['name'], details[0]['text'])
+        self.assertIn('Recorded <notice>', details[0]['text'])
+        self.assertIn('Recorded timing <explanation>', details[0]['text'])
+        for row, expected in ((first_row, ['Retained only', '(3, 3)']),
+                              (requested_row, ['(—, 2)Requested', '(7, 4)Requested'])):
+            cells = [node for node in tree.nodes if node['attrs'].get('class') == 'design-combined-screening-effort'
+                     and row in node['ancestors']]
+            self.assertEqual([' '.join(cell['text'].split()) for cell in cells], expected)
+        effort = first['effort']['in_vivo']
+        self.assertIn(f"{effort['measurements']} new measurements", details[0]['text'])
+        self.assertIn(f"{effort['total']} total distinct times", details[0]['text'])
+        self.assertIn('Retained observations only · 0 new measurements', details[0]['text'])
+        self.assertIn('Actual sampling effort unavailable.', details[1]['text'])
+        self.assertFalse(any(node['tag'] in ('generated', 'notice', 'explanation') for node in tree.nodes))
 
     def test_fit_and_output_exceptions_keep_their_study_and_point_denominators(self):
         failed = run(ivivc_form(combined_ivivc_in_vivo_model='double_exponential'),

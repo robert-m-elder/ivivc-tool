@@ -684,6 +684,7 @@
 .design-page .design-combined-inspection-controls > p { flex: 1 1 20rem; margin: 0; }
 .design-page .design-combined-inspection-controls > button { width: auto; }
 .design-page .design-combined-screening-heading { margin: .25rem 0 .5rem; }
+.design-page .design-combined-screening-sort { max-width: 25rem; }
 .design-page .design-preview-table.design-combined-screening {
     max-height: 24rem;
     margin-top: .75rem;
@@ -692,7 +693,7 @@
     border-radius: var(--app-radius-small);
 }
 .design-page .design-preview-table.design-combined-screening table {
-    min-width: 42rem;
+    min-width: 36rem;
     font-size: 1rem;
 }
 .design-page .design-combined-screening thead th {
@@ -704,14 +705,21 @@
 }
 .design-page .design-combined-screening thead th:first-child,
 .design-page .design-combined-screening tbody td:first-child {
-    width: 6rem;
-    min-width: 6rem;
+    width: 4.75rem;
+    min-width: 4.75rem;
     white-space: nowrap;
     overflow-wrap: normal;
 }
-.design-page .design-combined-screening tbody th { min-width: 11rem; max-width: 18rem; }
+.design-page .design-combined-screening tbody th { min-width: 9rem; max-width: 18rem; }
 .design-page .design-combined-screening [data-combined-screening-heading] { min-width: 9rem; max-width: 13rem; overflow-wrap: normal; }
-.design-page .design-combined-screening-effort { min-width: 10rem; max-width: 14rem; }
+.design-page .design-combined-screening-effort { min-width: 6rem; }
+.design-page .design-combined-count-pair { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.design-page .design-combined-requested-counts,
+.design-page .design-combined-candidate-detail-label { display: block; font-size: .85em; font-weight: normal; }
+.design-page .design-combined-candidate-details { font-weight: normal; }
+.design-page .design-combined-candidate-details summary { cursor: pointer; }
+.design-page .design-combined-candidate-id { font-weight: 700; white-space: nowrap; }
+.design-page .design-combined-candidate-details p { margin: .5rem 0; overflow-wrap: anywhere; }
 .design-page .design-combined-screening [data-combined-screening-availability] { min-width: 9rem; }
 
 /* Four shared rows keep a row's labels, controls, help, and errors independent.

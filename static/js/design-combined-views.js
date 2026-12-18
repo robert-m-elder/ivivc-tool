@@ -127,7 +127,7 @@
         const value = candidate.metrics?.[metric];
         const y = candidate.simulated && finite(value?.value) && value.count > 0 ? value.value : null;
         return {candidate, x: finite(x) ? x : null, y,
-            custom: [value?.count || 0, value?.total || 0, escape(candidate.name),
+            custom: [value?.count || 0, value?.total || 0, escape(candidate.display_id ? candidate.display_id + ' · ' + candidate.name : candidate.name),
                 candidate.id, escape(candidate.status || (candidate.simulated ? 'Simulated' : 'Not simulated'))]};
     }
 
@@ -147,7 +147,44 @@
         };
     }
 
-    function performance(overview, {environment, metric, axis = 'additional', scope = 'slice', matrix: view} = {}) {
+    function visibleCandidates(overview, {scope = 'slice', matrix: view, selectedIds = []} = {}) {
+        const selected = new Set(selectedIds);
+        const slice = new Set(array(view?.candidates).map(candidate => candidate.id));
+        return array(overview.candidates).filter(candidate => scope === 'selected' ? selected.has(candidate.id) :
+            scope !== 'slice' || !view?.available || candidate.origin !== 'systematic' || slice.has(candidate.id));
+    }
+
+    function countPair(candidate, environment) {
+        const effort = candidate.effort?.[environment], requested = allocation(candidate, environment);
+        return effort ? {number_of_times: effort.additional, replicates: effort.replicates} :
+            {number_of_times: requested?.number_of_times ?? null, replicates: requested?.replicates ?? null};
+    }
+
+    function sortCandidates(overview, candidates, {sort = 'input', metric} = {}) {
+        const indices = new Map(array(overview.candidates).map((candidate, index) => [candidate.id, index]));
+        const compare = (a, b, descending = false) => {
+            if (!finite(a) || !finite(b)) return finite(a) ? -1 : finite(b) ? 1 : 0;
+            return (a - b) * (descending ? -1 : 1);
+        };
+        const value = candidate => {
+            const item = candidate.metrics?.[metric];
+            return candidate.simulated && item?.status !== 'beyond_horizon' && item?.count > 0 && finite(item.value) ? item.value : null;
+        };
+        return [...candidates].sort((first, second) => {
+            let result = 0;
+            if (sort === 'metric-asc' || sort === 'metric-desc') result = compare(value(first), value(second), sort === 'metric-desc');
+            const match = /^(in_vitro|in_vivo)-(times|replicates)$/.exec(sort);
+            if (match) {
+                const a = countPair(first, match[1]), b = countPair(second, match[1]);
+                const primary = match[2] === 'times' ? 'number_of_times' : 'replicates';
+                const secondary = primary === 'replicates' ? 'number_of_times' : 'replicates';
+                result = compare(a[primary], b[primary]) || compare(a[secondary], b[secondary]);
+            }
+            return result || indices.get(first.id) - indices.get(second.id);
+        });
+    }
+
+    function performance(overview, {environment, metric, axis = 'additional', scope = 'slice', matrix: view, selectedIds = []} = {}) {
         const shown = array(overview.environments).find(item => item.key === environment) ||
             overview.environments?.[0] || {key: '', label: 'Environment'};
         const measure = array(overview.metrics).find(item => item.key === metric) ||
@@ -159,9 +196,8 @@
         const yLabel = measure.axis_label || measure.short_label || measure.label;
         const valueLabel = measure.label +
             (measure.quantity_label ? ' (' + measure.quantity_label + ')' : '');
-        const slice = scope !== 'all' && view?.available;
-        const candidates = slice ? [...view.candidates,
-            ...array(overview.candidates).filter(candidate => candidate.origin !== 'systematic')] : array(overview.candidates);
+        const slice = scope === 'slice' && view?.available;
+        const candidates = visibleCandidates(overview, {scope, matrix: view, selectedIds});
         const points = candidates.map(candidate => point(candidate, shown.key, measure.key, axis));
         const availableCount = points.filter(item => finite(item.x) && finite(item.y)).length;
         const fixedKey = axis === 'replicates' ? 'number_of_times' : 'replicates';
@@ -203,7 +239,7 @@
                     escape(measure.denominator) + '<br>%{customdata[4]}<extra>%{fullData.name}</extra>',
             });
         }
-        const key = ['combined-performance', shown.key, measure.key, axis, slice ? 'slice' : 'all',
+        const key = ['combined-performance', shown.key, measure.key, axis, scope,
             view?.environment || '', view?.companion || ''].join('-');
         const specification = {data, render_key: key, layout: {
             title: {text: escape(outcomeLabel(overview, measure)), x: 0, xref: 'container', xanchor: 'left',
@@ -219,12 +255,12 @@
             hovermode: 'closest', uirevision: key,
         }};
         if (!availableCount) {
-            specification.empty_message = 'No available values for this selection. All candidates remain in the comparison table.';
+            specification.empty_message = 'No available values for this selection. Change the candidate filter or inspect availability in the table.';
             specification.layout.annotations = [{xref: 'paper', yref: 'paper', x: .5, y: .5,
                 text: 'No available values for this selection.', showarrow: false}];
         }
         return {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount: candidates.length};
     }
 
-    return Object.freeze({assessments, matrix, performance, outcomeLabel});
+    return Object.freeze({assessments, matrix, performance, outcomeLabel, visibleCandidates, countPair, sortCandidates});
 });

@@ -41,17 +41,29 @@ function payload() {
 }
 
 function fixture(data = payload(), {missingRenderer = false} = {}) {
+    const document = {activeElement: null};
     class Element {
         constructor(attribute = '') {
             this.attributes = {[attribute]: ''}; this.children = []; this.listeners = {};
             this.dataset = {}; this.parentElement = null; this.textContent = ''; this.value = '';
             this.hidden = false; this.disabled = true; this.checked = false;
+            this.ownerDocument = document; this.scrollTop = 0; this.scrollLeft = 0;
         }
         get textContent() { return this._text + this.children.map(child => child.textContent).join(''); }
         set textContent(value) { this._text = String(value); this.children = []; this._html = ''; }
         get innerHTML() { return this._html || this.textContent; }
         set innerHTML(value) { this._html = String(value); this._text = ''; this.children = []; }
-        append(child) { child.parentElement = this; this.children.push(child); return child; }
+        append(child) {
+            if (child.parentElement) {
+                const siblings = child.parentElement.children;
+                siblings.splice(siblings.indexOf(child), 1);
+                if (child.contains(document.activeElement)) document.activeElement = null;
+            }
+            child.parentElement = this; this.children.push(child); return child;
+        }
+        contains(element) { return this === element || this.children.some(child => child.contains(element)); }
+        closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector); }
+        focus() { document.activeElement = this; }
         matches(selector) {
             const match = selector.match(/^\[([^=\]]+)(?:=["']([^"']*)["'])?\]$/);
             return !!match && Object.hasOwn(this.attributes, match[1]) &&
@@ -87,18 +99,23 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
     const outcomeContext = add('data-combined-outcome-context');
     outcomeContext.setAttribute('id', 'combined-outcome-context');
     metric.setAttribute('aria-describedby', 'combined-outcome-context');
-    const axis = add('data-combined-effort-axis'), scope = add('data-combined-view-scope');
+    const axis = add('data-combined-effort-axis'), scope = add('data-combined-view-scope', sharedControls);
+    for (const value of ['slice', 'all', 'selected']) add('value', scope).setAttribute('value', value);
+    const sort = add('data-combined-screening-sort'), tableStatus = add('data-combined-screening-status');
+    const tableEmpty = add('data-combined-screening-empty'), clear = add('data-combined-inspection-clear');
     const screening = add('data-combined-screening');
     const screeningHeading = add('data-combined-screening-heading', screening);
     const screeningAvailabilityHeading = add('data-combined-screening-availability-heading', screening);
+    const screeningBody = add('data-combined-screening-body', screening);
     const screeningRows = new Map();
     for (const candidate of data.candidates) {
-        const row = add('data-combined-screening-row', screening);
+        const row = add('data-combined-screening-row', screeningBody);
         row.setAttribute('data-combined-screening-row', candidate.id);
-        const name = add('data-screening-name', row); name.textContent = candidate.name;
+        const details = add('data-combined-candidate-details', row); details.open = false;
+        const name = add('data-screening-name', details); name.textContent = candidate.name;
         const control = add('data-combined-inspection-select', row);
         control.setAttribute('data-combined-inspection-select', candidate.id);
-        screeningRows.set(candidate.id, {row, control,
+        screeningRows.set(candidate.id, {row, control, details,
             value: add('data-combined-screening-value', row),
             availability: add('data-combined-screening-availability', row)});
     }
@@ -146,10 +163,12 @@ function fixture(data = payload(), {missingRenderer = false} = {}) {
     return {holder, root, assessment, environment, environmentField, metric, description, countsContext,
         companionField, companionLabel, outcomeContext, axis, scope, matrix, companion,
         matrixTable, panel, target, fallback, status, encoded, availability, calls, window,
-        screening, screeningHeading, screeningAvailabilityHeading, screeningRows,
+        screening, screeningHeading, screeningAvailabilityHeading, screeningRows, sort, tableStatus, tableEmpty, clear, document,
         selection: () => plain(window.DesignCombinedInspection.getSelection(holder)),
         screeningIds: () => screening.querySelectorAll('[data-combined-screening-row]')
             .map(row => row.getAttribute('data-combined-screening-row')),
+        visibleIds: () => screening.querySelectorAll('[data-combined-screening-row]')
+            .filter(row => !row.hidden).map(row => row.getAttribute('data-combined-screening-row')),
         latest: () => calls.draws.at(-1),
         points: () => calls.draws.at(-1).data.flatMap(trace => trace.x.map((x, index) =>
             [trace.meta.candidate_ids[index], x, trace.y[index], trace.customdata[index].slice(0, 2)])),
@@ -282,7 +301,8 @@ test('a fixed outcome environment never falls back to the other environment coun
     }
     const f = fixture(data); await settle();
     assert.equal(f.environment.value, 'in_vivo'); assert.equal(f.matrix.hidden, true);
-    assert.equal(f.scope.value, 'all'); assert.equal(f.scope.disabled, true);
+    assert.equal(f.scope.value, 'all'); assert.equal(f.scope.disabled, false);
+    assert.equal(f.scope.querySelector('[value="slice"]').disabled, true);
     assert.match(f.countsContext.textContent, /No systematic count grid/);
     assert.ok(f.points().length); assert.ok(f.points().every(([, x]) => x === 0));
     assert.equal(f.screeningIds().length, 17);
@@ -588,7 +608,8 @@ test('outcome and view changes preserve every screening row and the real inspect
             assert.equal(f.screening.querySelector('[data-combined-screening-row="' +
                 row.row.getAttribute('data-combined-screening-row') + '"]'), row.row);
             assert.equal(row.row.querySelector('[data-combined-inspection-select]'), row.control);
-            assert.equal(row.row.hidden, false);
+            const id = row.row.getAttribute('data-combined-screening-row');
+            assert.equal(row.row.hidden, f.scope.value === 'slice' && !f.cells().includes(id) && id !== data.candidates.at(-1).id);
             assert.equal(row.control.checked, selection.selectedIds.includes(row.control.dataset.combinedInspectionSelect));
         }
         assert.equal(f.matrix.hidden, false);
@@ -732,4 +753,130 @@ test('complete counts stay accessible while zero, partial, missing, and empty ou
     f.change(f.metric, complete.key);
     await settle();
     assertComplete();
+});
+
+test('plot and table share slices and selected scope while hidden selections and colors survive changes', async () => {
+    const data = independentPayload(), before = JSON.stringify(data), f = fixture(data);
+    await settle();
+    const named = data.candidates.at(-1).id;
+    const initial = ['3_1_3_1', '3_1_3_4', '3_1_7_1', '3_1_7_4', named];
+    assert.deepEqual(f.visibleIds(), initial);
+    assert.match(f.tableStatus.textContent, /Showing 5 of 17 designs/);
+    assert.equal(f.scope.parentElement.getAttribute('data-combined-comparison-controls'), '');
+    const offSlice = '7_4_7_4';
+    f.change(f.scope, 'all'); await settle();
+    assert.equal(f.visibleIds().length, 17);
+    f.select(offSlice, true); await settle();
+    const chosen = f.selection();
+    assert.ok(chosen.selectedIds.includes(offSlice));
+    f.change(f.scope, 'slice'); await settle();
+    assert.deepEqual(f.visibleIds(), initial);
+    assert.deepEqual(f.selection(), chosen);
+    assert.match(f.tableStatus.textContent, /2 selected \(1 outside view\)/);
+    const grid = f.cells();
+    f.change(f.scope, 'selected'); await settle();
+    assert.deepEqual(f.visibleIds(), chosen.selectedIds);
+    assert.deepEqual(new Set(f.points().map(point => point[0])), new Set(chosen.selectedIds));
+    assert.ok(f.latest().data.every(trace => trace.mode === 'markers'));
+    assert.deepEqual(f.cells(), grid);
+    f.change(f.companion, '7:4'); f.change(f.sort, 'metric-desc');
+    f.change(f.metric, data.metrics[1].key); f.change(f.environment, 'in_vitro');
+    await settle();
+    assert.equal(f.scope.value, 'selected');
+    assert.deepEqual(new Set(f.visibleIds()), new Set(chosen.selectedIds));
+    assert.deepEqual(f.selection(), chosen);
+    for (const id of chosen.selectedIds) assert.equal(f.screeningRows.get(id).control.checked, true);
+    assert.equal(f.encoded.textContent, before); assert.equal(JSON.stringify(data), before);
+});
+
+test('table sorting reuses rows and open details, follows the metric, and restores input order', async () => {
+    const data = independentPayload(), before = JSON.stringify(data), f = fixture(data);
+    await settle(); f.change(f.scope, 'all'); await settle();
+    const selection = f.selection(), rows = [...f.screeningRows.values()];
+    const focused = f.screeningRows.get(data.candidates[0].id);
+    focused.details.open = true; focused.control.focus(); f.screening.scrollTop = 72;
+    const plot = f.latest(), draws = f.calls.draws.length;
+    f.change(f.sort, 'metric-asc'); await settle();
+    const ids = f.screeningIds();
+    assert.equal(ids[0], '7_4_7_4');
+    assert.equal(f.calls.draws.length, draws); assert.equal(f.latest(), plot);
+    assert.equal(f.document.activeElement, focused.control); assert.equal(f.screening.scrollTop, 72);
+    assert.equal(focused.details.open, true);
+    f.change(f.sort, 'metric-desc'); await settle();
+    assert.equal(f.screeningIds()[0], data.candidates.at(-1).id);
+    f.change(f.sort, 'in_vivo-replicates'); await settle();
+    const counts = f.screeningIds().map(id => data.candidates.find(item => item.id === id).effort.in_vivo);
+    assert.ok(counts.every((item, index) => !index || counts[index - 1].replicates < item.replicates ||
+        counts[index - 1].replicates === item.replicates && counts[index - 1].additional <= item.additional));
+    f.change(f.sort, 'input'); await settle();
+    assert.deepEqual(f.screeningIds(), data.candidates.map(item => item.id));
+    for (const row of rows) {
+        assert.equal(f.screening.querySelector('[data-combined-screening-row="' + row.control.dataset.combinedInspectionSelect + '"]'), row.row);
+        assert.equal(row.row.querySelector('[data-combined-inspection-select]'), row.control);
+    }
+    assert.deepEqual(f.selection(), selection);
+    assert.equal(JSON.stringify(data), before); assert.equal(f.encoded.textContent, before);
+});
+
+test('Show selected follows deselection, the inspection limit, clear, and an empty selection without a grid', async () => {
+    const data = independentPayload(), f = fixture(data);
+    await settle(); f.change(f.scope, 'all');
+    for (const candidate of data.candidates.slice(1, 6)) f.select(candidate.id, true);
+    await settle();
+    assert.equal(f.selection().selectedIds.length, 5);
+    assert.equal(f.screeningRows.get(data.candidates[5].id).control.checked, false);
+    f.change(f.scope, 'selected'); await settle();
+    assert.equal(f.visibleIds().length, 5); assert.equal(f.tableEmpty.hidden, true);
+    const [first, second] = f.visibleIds(), control = f.screeningRows.get(first).control;
+    control.focus(); f.select(first, false); await settle();
+    assert.equal(f.screeningRows.get(first).row.hidden, true);
+    assert.equal(f.document.activeElement, f.screeningRows.get(second).control);
+    assert.equal(f.points().some(point => point[0] === first), false);
+    f.clear.dispatchEvent({type: 'click', bubbles: true}); await settle();
+    assert.deepEqual(f.visibleIds(), []); assert.deepEqual(f.selection().selectedIds, []);
+    assert.equal(f.tableEmpty.hidden, false); assert.equal(f.screeningAvailabilityHeading.hidden, true);
+    assert.match(f.tableStatus.textContent, /Showing 0 of 17 designs · 0 selected/);
+    assert.deepEqual(f.latest().data, []);
+    f.change(f.scope, 'all'); await settle();
+    assert.equal(f.visibleIds().length, 17); assert.equal(f.tableEmpty.hidden, true);
+
+    const namedOnly = fixture(payload()); await settle();
+    assert.equal(namedOnly.scope.querySelector('[value="slice"]').disabled, true);
+    assert.equal(namedOnly.scope.disabled, false);
+    namedOnly.change(namedOnly.scope, 'selected'); await settle();
+    assert.deepEqual(namedOnly.visibleIds(), namedOnly.selection().selectedIds);
+    const last = namedOnly.visibleIds()[0];
+    namedOnly.screeningRows.get(last).control.focus(); namedOnly.select(last, false); await settle();
+    assert.equal(namedOnly.document.activeElement, namedOnly.scope);
+    assert.equal(namedOnly.tableEmpty.hidden, false);
+});
+
+test('metric sorting responds to outcome changes and ignores availability exceptions outside the filtered view', async () => {
+    const data = independentPayload();
+    data.candidates.at(-1).metrics[data.metrics[1].key].value = 0;
+    const f = fixture(data);
+    await settle(); f.change(f.scope, 'all'); f.change(f.sort, 'metric-asc'); await settle();
+    assert.equal(f.screeningIds()[0], '7_4_7_4');
+    f.change(f.metric, data.metrics[1].key); await settle();
+    assert.equal(f.screeningIds()[0], data.candidates.at(-1).id);
+    assert.equal(f.sort.value, 'metric-asc');
+
+    const complete = independentPayload();
+    for (const candidate of complete.candidates) candidate.metrics[complete.metrics[0].key] = {value: .5, count: 3, total: 3};
+    const missing = complete.candidates.at(-2);
+    missing.metrics[complete.metrics[0].key] = {value: null, count: 0, total: 3};
+    const g = fixture(complete); await settle();
+    assert.equal(g.screeningRows.get(missing.id).row.hidden, true);
+    assert.equal(g.screeningAvailabilityHeading.hidden, true);
+    g.change(g.scope, 'all'); await settle();
+    assert.equal(g.screeningAvailabilityHeading.hidden, false);
+    g.change(g.sort, 'metric-desc'); await settle();
+    assert.equal(g.screeningIds().at(-1), missing.id);
+    const status = g.tableStatus.textContent, ids = g.screeningIds();
+    g.select(missing.id, true);
+    g.window.DesignCombinedComparison.dispose(g.holder);
+    await settle();
+    assert.equal(g.tableStatus.textContent, status);
+    g.change(g.sort, 'input');
+    assert.deepEqual(g.screeningIds(), ids);
 });

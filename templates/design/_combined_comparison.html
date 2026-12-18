@@ -15,7 +15,7 @@
 <section class="design-section" aria-labelledby="combined-comparison-heading" data-combined-comparison>
     <h3 id="combined-comparison-heading" tabindex="-1">Compare designs</h3>
     <script type="application/json" data-combined-comparison-data>{{ comparison_overview|tojson }}</script>
-    <p>Choose an assessment and metric to compare across the matrix, performance plot, and table. Counts follow the selected output. Designs stay in their input order. Use the Inspect checkboxes to examine up to five designs below.</p>
+    <p>Choose an assessment and metric to compare across the matrix, performance plot, and table. Counts follow the selected output. Filter the plot and table together, then sort the table to find designs to inspect below.</p>
     {% if comparison_overview.groups|selectattr('key', 'in', ['recovery.in_vitro', 'recovery.in_vivo'])|list %}<p class="design-help">Curve-recovery metrics report medians across available simulated studies. Means, 90th and 95th percentiles, and availability counts remain in the recovery values and diagnostics below.</p>{% endif %}
     <div class="design-field-grid" data-combined-comparison-controls>
         <div class="design-field">
@@ -39,12 +39,34 @@
             <label for="combined-companion-allocation" data-combined-companion-label>Fixed counts in the other environment</label>
             <select id="combined-companion-allocation" data-combined-companion-select aria-describedby="combined-counts-context" disabled></select>
         </div>
+        <div class="design-field">
+            <label for="combined-view-scope">Candidates in plot and table</label>
+            <select id="combined-view-scope" data-combined-view-scope aria-describedby="combined-view-scope-help" disabled>
+                <option value="slice" selected>Current slice and named designs</option>
+                <option value="all">All candidates</option>
+                <option value="selected">Show selected</option>
+            </select>
+            <p id="combined-view-scope-help" class="design-help">Current slice uses the counts above. The matrix keeps its count grid in every view.</p>
+        </div>
     </div>
     <p id="combined-comparison-description" class="design-help" data-combined-comparison-description{% if screening.assessment is none %} hidden{% endif %}>{% if screening.assessment is not none %}{{ screening.assessment.description }}{% endif %}</p>
     <p id="combined-counts-context" class="design-help" data-combined-counts-context></p>
     {% include 'design/_combined_matrix.html' %}
     {% include 'design/_combined_comparison_plot.html' %}
     <h4 id="combined-screening-heading" class="design-combined-screening-heading">Designs and selected outcome</h4>
+    <div class="design-field design-combined-screening-sort">
+        <label for="combined-screening-sort">Sort candidate table</label>
+        <select id="combined-screening-sort" data-combined-screening-sort aria-describedby="combined-screening-help" disabled>
+            <option value="input" selected>Input order</option>
+            <option value="metric-asc">Selected outcome: low to high</option>
+            <option value="metric-desc">Selected outcome: high to low</option>
+            {% for environment in comparison_overview.environments %}
+            <option value="{{ environment.key }}-times">{{ environment.label }}: N, then n</option>
+            <option value="{{ environment.key }}-replicates">{{ environment.label }}: n, then N</option>
+            {% endfor %}
+        </select>
+    </div>
+    <p class="design-help" data-combined-screening-status role="status" aria-live="polite">Showing all {{ comparison_overview.candidates|length }} designs in input order.</p>
     <p id="combined-inspection-help" class="design-help">Inspect selects the schedules, recovery curves, and IVIVC results shown below; it does not rerun the calculation.</p>
     <div class="design-combined-inspection-controls">
         <p class="design-help" data-combined-inspection-status role="status" aria-live="polite">All candidate details are shown until inspection controls are available.</p>
@@ -52,15 +74,18 @@
     </div>
     <div id="combined-screening-table" class="design-preview-table design-combined-screening" data-combined-screening tabindex="0" role="region" aria-labelledby="combined-screening-heading" aria-describedby="combined-screening-help">
         <table>
-            <caption class="design-sr-only">Every requested candidate, sampling effort, and the selected outcome</caption>
+            <caption class="design-sr-only">Candidate allocations (N, n) and the selected outcome; expand a candidate for its full details</caption>
             <thead><tr>
                 <th scope="col">Inspect</th>
                 <th scope="col">Candidate</th>
-                {% for environment in comparison_overview.environments %}<th scope="col">{{ environment.label }} sampling</th>{% endfor %}
+                {% for environment in comparison_overview.environments %}<th scope="col">{{ environment.label }}<br>(N, n)</th>{% endfor %}
                 <th scope="col" data-combined-screening-heading{% if screening.metric is not none %} title="{{ screening.metric.label }} ({{ screening.metric.quantity_label }})" aria-label="Selected outcome: {{ screening.metric.label }} ({{ screening.metric.quantity_label }})"{% endif %}>Selected outcome</th>
                 <th scope="col" data-combined-screening-availability-heading{% if screening.all_complete %} hidden{% endif %}>Availability</th>
             </tr></thead>
-            <tbody>{% for candidate in comparison_overview.candidates %}
+            <tbody data-combined-screening-body>{% for candidate in comparison_overview.candidates %}
+                {% set display_id = candidate.get('display_id', 'D%02d'|format(loop.index)) %}
+                {% set timing_flags = schedule_sections|selectattr('candidate_id', 'equalto', candidate.id)|selectattr('timing_flag')|list %}
+                {% set notice_count = candidate.problems|length + timing_flags|length %}
                 {% set value = candidate.metrics[screening.metric.key] if screening.metric is not none else none %}
                 {% set available = candidate.simulated and value is not none and value.value is not none and value.count > 0 %}
                 {% set beyond = candidate.simulated and value is not none and value.get('status') == 'beyond_horizon' and value.count > 0 %}
@@ -71,16 +96,26 @@
                 {% set description = candidate.name ~ ': ' ~ (screening.metric.label ~ ' (' ~ screening.metric.quantity_label ~ '); ' if screening.metric is not none else '') ~ value_text ~ ('; ' ~ count_text if count_text else '') ~ ('; Not simulated' if not candidate.simulated else ('; Unavailable' if not available and not beyond else '')) %}
                 <tr data-combined-screening-row="{{ candidate.id }}" data-combined-availability-state="{{ state }}">
                     <td><label class="design-schedule-checkbox" for="combined-inspect-{{ candidate.id }}">
-                        <input id="combined-inspect-{{ candidate.id }}" type="checkbox" data-combined-inspection-select="{{ candidate.id }}" aria-label="Inspect {{ candidate.name }}" aria-describedby="combined-inspection-help" disabled>
+                        <input id="combined-inspect-{{ candidate.id }}" type="checkbox" data-combined-inspection-select="{{ candidate.id }}" aria-label="Inspect {{ display_id }}: {{ candidate.name }}" aria-describedby="combined-inspection-help" disabled>
                         <span class="design-schedule-swatch" data-combined-inspection-swatch="{{ candidate.id }}" aria-hidden="true" hidden></span>
                     </label></td>
-                    <th scope="row">{{ candidate.name }}
-                        {% for problem in candidate.problems %}<p class="design-help">{{ problem.side }}: {{ problem.message or problem.status }}</p>{% endfor %}
-                        {% for section in schedule_sections if section.candidate_id == candidate.id and section.timing_flag %}<p class="design-help" title="{{ section.timing_flag.title }}">{{ section.side }}: {{ section.timing_flag.label }}. {{ section.timing_flag.title }}</p>{% endfor %}
+                    <th scope="row">
+                        <details class="design-combined-candidate-details" data-combined-candidate-details>
+                            <summary><span class="design-combined-candidate-id">{{ display_id }}</span>{% if candidate.origin != 'systematic' %} · {{ candidate.specification_name or candidate.name }}{% endif %} <span class="design-combined-candidate-detail-label">Details{% if notice_count %} · {{ notice_count }} {% if notice_count == 1 %}notice{% else %}notices{% endif %}{% endif %}</span></summary>
+                            <p>{{ candidate.name }}</p>
+                            {% for environment in comparison_overview.environments %}
+                            {% set effort = candidate.effort[environment.key] %}
+                            {% set requested = (candidate.get('allocation') or {}).get(environment.key) %}
+                            <p class="design-help"><strong>{{ environment.label }}:</strong> {% if effort is not none %}{% if effort.measurements == 0 %}Retained observations only · 0 new measurements · {{ effort.total }} total distinct times{% else %}{{ effort.additional }} new distinct · {{ effort.total }} total distinct times. {% if effort.get('replicates') is not none %}{{ effort.replicates }} reps/proposed time · {% endif %}{{ effort.measurements }} new measurements{% if effort.repeated %} · {{ effort.repeated }} repeated existing {% if effort.repeated == 1 %}time{% else %}times{% endif %}{% endif %}{% endif %}{% else %}{% if requested %}Requested: N = {{ requested.get('number_of_times') if requested.get('number_of_times') is not none else '—' }}, n = {{ requested.get('replicates') if requested.get('replicates') is not none else '—' }}. {% endif %}Actual sampling effort unavailable.{% endif %}</p>
+                            {% endfor %}
+                            {% for problem in candidate.problems %}<p class="design-help">{{ problem.side }}: {{ problem.message or problem.status }}</p>{% endfor %}
+                            {% for section in timing_flags %}<p class="design-help" title="{{ section.timing_flag.title }}">{{ section.side }}: {{ section.timing_flag.label }}. {{ section.timing_flag.title }}</p>{% endfor %}
+                        </details>
                     </th>
                     {% for environment in comparison_overview.environments %}
                     {% set effort = candidate.effort[environment.key] %}
-                    <td class="design-combined-screening-effort">{% if effort is not none %}{% if effort.measurements == 0 %}Retained observations only<br>0 new measurements · {{ effort.total }} total distinct times{% else %}{{ effort.additional }} new distinct · {{ effort.total }} total<br>{% if effort.get('replicates') is not none %}{{ effort.replicates }} reps/proposed time · {% endif %}{{ effort.measurements }} new measurements{% if effort.repeated %}<br>{{ effort.repeated }} repeated existing {% if effort.repeated == 1 %}time{% else %}times{% endif %}{% endif %}{% endif %}{% else %}—{% endif %}</td>
+                    {% set requested = (candidate.get('allocation') or {}).get(environment.key) %}
+                    <td class="design-combined-screening-effort">{% if effort is not none %}{% if effort.measurements == 0 %}Retained only{% else %}<span class="design-combined-count-pair" aria-label="{{ environment.label }}: N = {{ effort.additional }}, n = {{ effort.get('replicates') if effort.get('replicates') is not none else 'unavailable' }}">({{ effort.additional }}, {{ effort.get('replicates') if effort.get('replicates') is not none else '—' }})</span>{% endif %}{% elif requested %}<span class="design-combined-count-pair">({{ requested.get('number_of_times') if requested.get('number_of_times') is not none else '—' }}, {{ requested.get('replicates') if requested.get('replicates') is not none else '—' }})</span><span class="design-combined-requested-counts">Requested</span>{% else %}—{% endif %}</td>
                     {% endfor %}
                     <td data-combined-screening-value title="{{ description }}" aria-label="{{ description }}">{{ value_text }}</td>
                     <td data-combined-screening-availability title="{{ description }}" aria-label="{{ description }}"{% if screening.all_complete %} hidden{% endif %}>{% if not candidate.simulated %}Not simulated{% elif complete %}{% elif available or beyond %}{{ count_text }}{% else %}Unavailable{% if value is not none and value.total > 0 %} · {{ count_text }}{% endif %}{% endif %}</td>
@@ -88,5 +123,6 @@
             {% endfor %}</tbody>
         </table>
     </div>
-    <p id="combined-screening-help" class="design-help">N counts new distinct times, including a new distinct zero and excluding retained times; total distinct times includes both. n applies only to proposed measurements. With only a retained zero, N = 3 gives four total distinct times. Availability appears when incomplete; full counts remain beside each plot and in All outcomes. A dash means unavailable. Counts stay separate by environment.</p>
+    <p class="design-help" data-combined-screening-empty role="status" hidden>No designs in this view. Choose Current slice or All candidates to select designs for inspection.</p>
+    <p id="combined-screening-help" class="design-help">Pairs show (N, n): new distinct times and independent replicates per proposed time. N includes a new distinct zero and excludes retained times; n applies only to proposed measurements. With only a retained zero, N = 3 gives four total distinct times. Expand Details for full names, total times, repeated times, new measurements, and notices. D IDs follow input order and stay fixed when sorting. Count sorts ascend; unavailable outcomes sort last in either direction. Availability appears when incomplete; full counts remain beside each plot and in All outcomes. A dash means unavailable. Counts stay separate by environment.</p>
 </section>

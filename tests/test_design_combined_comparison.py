@@ -195,6 +195,8 @@ class CombinedIntegratedComparison(unittest.TestCase):
         overview = context['comparison_overview']
         variants = result.settings['candidate_manifest']['variants']
         self.assertEqual([row['name'] for row in overview['candidates']], list(variants))
+        self.assertEqual([row['display_id'] for row in overview['candidates']],
+                         [f'D{index + 1:02d}' for index in range(len(variants))])
         self.assertEqual({row['key'] for row in overview['environments']}, {'in_vitro', 'in_vivo'})
         self.assertEqual({metric['key'] for metric in overview['metrics']}, {
             'recovery.in_vivo.integrated_rmse', 'recovery.in_vivo.normalized_integrated_rmse',
@@ -340,6 +342,8 @@ class CombinedIntegratedComparison(unittest.TestCase):
                 self.assertEqual(overview['specifications'],
                                  result.settings['candidate_manifest']['specifications'])
                 self.assertEqual([row['name'] for row in overview['candidates']], list(variants))
+                self.assertEqual([row['display_id'] for row in overview['candidates']],
+                                 [f'D{index + 1:02d}' for index in range(len(variants))])
                 compared = {} if result.comparison is None else result.comparison.results
                 self.assertEqual(sum(row['simulated'] for row in overview['candidates']), len(compared))
                 if not compared:

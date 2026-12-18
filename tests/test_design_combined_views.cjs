@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {matrix, performance} = require('../static/js/design-combined-views.js');
+const {matrix, performance, visibleCandidates, sortCandidates} = require('../static/js/design-combined-views.js');
 
 const sides = ['in_vitro', 'in_vivo'];
 const metric = 'recovery.in_vivo.integrated_rmse';
@@ -43,6 +43,69 @@ function named(id = 'named-0', changes = {}) {
         metrics: {[metric]: {value: .25, count: 6, total: 10}}, ...changes};
 }
 function plottedIds(result) { return result.specification.data.flatMap(trace => trace.meta.candidate_ids); }
+
+test('shared candidate scopes keep named designs with the slice and selected designs across companion slices', () => {
+    const data = overview('independent', [3, 7], [1, 4]);
+    const failed = data.candidates[1];
+    failed.simulated = false; failed.effort = {};
+    failed.metrics[metric] = {value: null, count: 0, total: 0};
+    data.candidates.push(named());
+    freeze(data);
+    const view = matrix(data, {environment: 'in_vivo', companion: '3:1'});
+    const ids = options => visibleCandidates(data, {matrix: view, ...options}).map(item => item.id);
+    assert.deepEqual(ids({scope: 'slice'}), ['s-0', 's-1', 's-2', 's-3', 'named-0']);
+    assert.equal(ids({scope: 'all'}).length, 17);
+    const selectedIds = ['s-15', 's-1', 'named-0', 'no-such-design'];
+    assert.deepEqual(ids({scope: 'selected', selectedIds}), ['s-1', 's-15', 'named-0']);
+    const plot = performance(data, {environment: 'in_vivo', metric, scope: 'selected', selectedIds, matrix: view});
+    assert.equal(plot.requestedCount, 3); assert.equal(plot.availableCount, 2);
+    assert.deepEqual(plottedIds(plot), ['s-15', 'named-0']);
+    assert.ok(plot.specification.data.every(trace => trace.mode === 'markers'));
+    assert.deepEqual(visibleCandidates(data, {scope: 'selected'}), []);
+    const empty = performance(data, {scope: 'selected'});
+    assert.equal(empty.requestedCount, 0); assert.deepEqual(empty.specification.data, []);
+    assert.ok(empty.specification.empty_message);
+});
+
+test('candidate metric sorting uses raw values, preserves ties, and leaves missing or censored outcomes last both ways', () => {
+    const data = overview();
+    data.candidates = ['high', 'zero', 'tie', 'nan', 'infinite', 'missing', 'no-count', 'not-simulated', 'beyond']
+        .map(id => named(id));
+    const values = [1.00000002, 0, 1.00000002, NaN, Infinity, null, -5, -10, .1];
+    data.candidates.forEach((candidate, index) => {
+        candidate.metrics[metric] = {value: values[index], display: 'rounded', count: 2, total: 3};
+    });
+    data.candidates[6].metrics[metric].count = 0;
+    data.candidates[7].simulated = false;
+    data.candidates[8].metrics[metric].status = 'beyond_horizon';
+    freeze(data);
+    const reversed = Object.freeze([...data.candidates].reverse());
+    const ids = sort => sortCandidates(data, reversed, {sort, metric}).map(item => item.id);
+    const unavailable = ['nan', 'infinite', 'missing', 'no-count', 'not-simulated', 'beyond'];
+    assert.deepEqual(ids('metric-asc'), ['zero', 'high', 'tie', ...unavailable]);
+    assert.deepEqual(ids('metric-desc'), ['high', 'tie', 'zero', ...unavailable]);
+    assert.deepEqual(ids('input'), data.candidates.map(item => item.id));
+    assert.equal(reversed[0].id, 'beyond');
+});
+
+test('count sorts use actual effort, requested fallback, and unknown counts without inventing retained replication', () => {
+    for (const side of sides) {
+        const data = overview();
+        const rows = [
+            ['a', 7, 1], ['b', 3, 4], ['c', 3, 1], ['requested', null, null],
+            ['retained', 0, null], ['unknown', null, null],
+        ];
+        data.candidates = rows.map(([id, additional, replicates]) => named(id, {
+            effort: {[side]: additional === null ? null : {additional, replicates}},
+            allocation: {[side]: {number_of_times: id === 'requested' ? 4 : null,
+                replicates: id === 'requested' ? 2 : 1}},
+        }));
+        freeze(data);
+        const ids = sort => sortCandidates(data, data.candidates, {sort}).map(item => item.id);
+        assert.deepEqual(ids(side + '-times'), ['retained', 'c', 'b', 'requested', 'a', 'unknown']);
+        assert.deepEqual(ids(side + '-replicates'), ['c', 'a', 'unknown', 'requested', 'b', 'retained']);
+    }
+});
 
 test('trace UIDs are selector-safe, unique, and stable across axes and scopes without changing group keys', () => {
     const data = overview('independent', [3, 4], [1, 2]);

@@ -254,7 +254,7 @@ def build_combined_comparison(result, *, endpoint_inspection=None):
         if simulated and settings['assess_ivivc']:
             fits = dict(count=int(candidate.ivivc.fit_success.sum()), total=int(candidate.n_simulations))
         candidates.append(dict(
-            id=str(variant['variant_id']), name=name, simulated=simulated,
+            id=str(variant['variant_id']), display_id=f'D{len(candidates) + 1:02d}', name=name, simulated=simulated,
             origin=variant.get('origin', 'named'), sweep_mode=variant.get('sweep_mode'),
             sweep_id=variant.get('sweep_id'), allocation=variant.get('allocation'),
             shared_coordinates=variant.get('shared_coordinates'),
