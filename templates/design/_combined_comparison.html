@@ -15,7 +15,7 @@
 <section class="design-section" aria-labelledby="combined-comparison-heading" data-combined-comparison>
     <h3 id="combined-comparison-heading" tabindex="-1">Compare designs</h3>
     <script type="application/json" data-combined-comparison-data>{{ comparison_overview|tojson }}</script>
-    <p>Choose an assessment and metric to compare across the matrix, performance plot, and table. Counts follow the selected output. Filter the plot and table together, then sort the table to find designs to inspect below.</p>
+    <p>Choose an assessment and metric, then switch between a matrix and an effort plot in Visual comparison. Use the candidate table below to filter, sort, and select designs for inspection.</p>
     {% if comparison_overview.groups|selectattr('key', 'in', ['recovery.in_vitro', 'recovery.in_vivo'])|list %}<p class="design-help">Curve-recovery metrics report medians across available simulated studies. Means, 90th and 95th percentiles, and availability counts remain in the recovery values and diagnostics below.</p>{% endif %}
     <div class="design-field-grid" data-combined-comparison-controls>
         <div class="design-field">
@@ -31,29 +31,19 @@
             </select>
             <p id="combined-outcome-context" class="design-help" data-combined-outcome-context{% if screening.metric is none or not screening.metric.quantity_label %} hidden{% endif %}>{% if screening.metric is not none %}{{ screening.metric.quantity_label }}{% endif %}</p>
         </div>
-        <div class="design-field" data-combined-effort-environment-field hidden>
-            <label for="combined-effort-environment">Explore counts in</label>
-            <select id="combined-effort-environment" data-combined-effort-environment aria-describedby="combined-counts-context" disabled></select>
-        </div>
-        <div class="design-field" data-combined-companion-field hidden>
-            <label for="combined-companion-allocation" data-combined-companion-label>Fixed counts in the other environment</label>
-            <select id="combined-companion-allocation" data-combined-companion-select aria-describedby="combined-counts-context" disabled></select>
-        </div>
-        <div class="design-field">
-            <label for="combined-view-scope">Candidates in plot and table</label>
-            <select id="combined-view-scope" data-combined-view-scope aria-describedby="combined-view-scope-help" disabled>
-                <option value="slice" selected>Current slice and named designs</option>
-                <option value="all">All candidates</option>
-                <option value="selected">Show selected</option>
-            </select>
-            <p id="combined-view-scope-help" class="design-help">Current slice uses the counts above. The matrix keeps its count grid in every view.</p>
-        </div>
     </div>
     <p id="combined-comparison-description" class="design-help" data-combined-comparison-description{% if screening.assessment is none %} hidden{% endif %}>{% if screening.assessment is not none %}{{ screening.assessment.description }}{% endif %}</p>
-    <p id="combined-counts-context" class="design-help" data-combined-counts-context></p>
-    {% include 'design/_combined_matrix.html' %}
-    {% include 'design/_combined_comparison_plot.html' %}
+    {% include 'design/_combined_visualization.html' %}
     <h4 id="combined-screening-heading" class="design-combined-screening-heading">Designs and selected outcome</h4>
+    <div class="design-field-grid design-combined-screening-controls" data-combined-screening-controls>
+    <div class="design-field">
+        <label for="combined-screening-scope">Candidates in table</label>
+        <select id="combined-screening-scope" data-combined-screening-scope aria-describedby="combined-screening-context" disabled>
+            <option value="all" selected>All candidates</option>
+            <option value="selected">Show selected</option>
+        </select>
+        <p id="combined-screening-context" class="design-help" data-combined-screening-context>The table filter applies to this table. Every requested joint design remains available.</p>
+    </div>
     <div class="design-field design-combined-screening-sort">
         <label for="combined-screening-sort">Sort candidate table</label>
         <select id="combined-screening-sort" data-combined-screening-sort aria-describedby="combined-screening-help" disabled>
@@ -65,6 +55,7 @@
             <option value="{{ environment.key }}-replicates">{{ environment.label }}: n, then N</option>
             {% endfor %}
         </select>
+    </div>
     </div>
     <p class="design-help" data-combined-screening-status role="status" aria-live="polite">Showing all {{ comparison_overview.candidates|length }} designs in input order.</p>
     <p id="combined-inspection-help" class="design-help">Inspect selects the schedules, recovery curves, and IVIVC results shown below; it does not rerun the calculation.</p>
@@ -123,6 +114,6 @@
             {% endfor %}</tbody>
         </table>
     </div>
-    <p class="design-help" data-combined-screening-empty role="status" hidden>No designs in this view. Choose Current slice or All candidates to select designs for inspection.</p>
+    <p class="design-help" data-combined-screening-empty role="status" hidden>No designs in this table view. Choose All candidates to select designs for inspection.</p>
     <p id="combined-screening-help" class="design-help">Pairs show (N, n): new distinct times and independent replicates per proposed time. N includes a new distinct zero and excludes retained times; n applies only to proposed measurements. With only a retained zero, N = 3 gives four total distinct times. Expand Details for full names, total times, repeated times, new measurements, and notices. D IDs follow input order and stay fixed when sorting. Count sorts ascend; unavailable outcomes sort last in either direction. Availability appears when incomplete; full counts remain beside each plot and in All outcomes. A dash means unavailable. Counts stay separate by environment.</p>
 </section>

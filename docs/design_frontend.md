@@ -1261,13 +1261,14 @@ starting-point identifier or label is submitted as a second configuration.
 
 Combined results follow this order: **Calculation used for these results**, a closed
 **Complete settings used** disclosure immediately below, expanded **References
-and source data**, systematic matrix and
-performance plot, compact **Designs and selected outcome** table, selected sampling and
+and source data**, the collapsible **Visual comparison** panel,
+compact **Designs and selected outcome** table, selected sampling and
 recovery/IVIVC plots, then collapsed **Supporting information and calculation
 details**. The concise source/model choices use registry display names. The
 complete record retains model keys/equations, imported provenance, all settings,
 and candidate-count combinations. It appears once, above the comparison,
-independently of the inspection selection. Both overview plots remain visible.
+independently of the inspection selection. Visual comparison shows one matrix
+or effort plot at a time; its candidate table remains visible below it.
 
 Ordinary planning and calibration use the same opening summary/disclosure
 pattern while retaining their existing result sections afterward. Their longer
@@ -1320,10 +1321,13 @@ Plot failures keep local numerical disclosures reachable. Timeline fallbacks ret
 actual selected coordinates; recovery/IVIVC fallbacks avoid unselected SVGs and
 direct users to the values and diagnostics immediately below their plots.
 
-**Compare designs** places its compact **Designs and selected outcome** table after
-the matrix and performance plot, with measurement effort beside one selected
-assessment outcome. A shared scope filter follows the displayed systematic
-slice plus named designs, all candidates, or the inspection selection. The
+**Compare designs** keeps shared Assessment and Metric controls above one
+initially open **Visual comparison** disclosure. A single View selector offers
+the joint allocation matrix, N × n matrix, and effort plot as applicable.
+Exactly one visual view is visible. The candidate table and its independent
+filter/sort controls sit below the disclosure and stay usable when it is closed.
+The table initially shows all candidates; it can show the inspection selection
+or a linked set of equivalent schedule variants. The
 server-rendered table retains every requested candidate in input order, including
 generated variants that could not be simulated. Compact rows use stable D01,
 D02, … display IDs and each environment's (N, n) pair. IDs are assigned by the
@@ -1395,31 +1399,45 @@ estimates or intervals. Their explanation retains the separate possibility of
 an in vitro fit failure affecting availability. Other IVIVC outputs depend on
 both calibration datasets. This metadata does not recompute or pool results.
 
-One **Explore counts in** selector is offered for joint outputs when both
-environments have proposed measurements; otherwise a text context identifies
-the applicable environment. It drives the plot, table slice, and N-by-n matrix. One companion
-allocation selector fixes the other environment's N and n where there are
-multiple companion allocations. It sits above both views and names the fixed
-environment. Assessment-specific metric and environment preferences, and
-companion preferences for each orientation, survive round trips. An initial
-switch carries a compatible metric where possible; unavailable selected metrics
-are retained rather than substituted with a different reported quantity.
+Count controls belong to the visual panel. The applicable environment is
+automatic for single-environment outputs. An Explore counts in selector
+appears for joint outputs in the count matrix and effort plot when both
+environments have proposed measurements. Companion counts are offered only
+when they define the active view's slice: they are absent from the full joint
+matrix, single-environment outputs, and all/selected-candidate effort plots.
 
-Matched sweeps show their joint count grid. An explicit outcome environment
-is respected even when it is held in a one-environment sweep; a companion
-selection then identifies a single joint candidate. If the selected environment
-has no systematic grid, no other environment's grid is substituted. Numerical
-table values and known plot effort remain available. The N-by-n matrix displays the resulting slice;
-it never pools outcomes across companion allocations. Named designs remain
-outside the systematic matrix.
+Single-environment assessments default to the N × n matrix if available;
+joint assessments default to the joint allocation matrix if available.
+The fallback is the count matrix or, without a grid, the effort plot.
+Assessment-specific metric, view, environment, plot-axis, and plot-scope
+preferences survive round trips, as do companion preferences for each
+orientation. A compatible metric carries on the first assessment switch.
 
-For independent sweeps with valid requested allocations in both environments,
-**Matrix layout** defaults to **Joint allocations: in vitro × in vivo**. Its
-local alternate is the N-by-n slice. Matched, single-environment, and legacy
-results without joint allocation metadata keep the N-by-n layout and hide
-the layout choice. The joint layout stays on in vitro (N, n) rows and in vivo
-(N, n) columns for every assessment. It is independent of the plot/table
-environment, fixed companion, candidate scope, and table sort.
+For single-environment count views, `matrix(..., {singleEnvironment: true})`
+includes all companion allocations rather than choosing one. The presenter
+records each available design's actual per-environment times and observation
+model in `comparison_overview.candidates[].schedules`. Unknown schedules stay
+null. `DesignCombinedViews.groupCandidates` conservatively groups simulated
+variants within the same sweep or named specification only when those
+schedules, actual effort, and every comparison metric for the selected
+assessment are identical. Single-environment IVIVC outputs also require equal
+IVIVC fit counts. No values or availability counts are averaged or added.
+Different results, unavailable joint candidates, and older records without
+schedule metadata retain their individual identities.
+
+The N × n matrix shows a shared value for an equivalent group and a link to
+all its joint design IDs. Distinct results in one count cell remain separate.
+Grouped effort points retain the representative's original value and denominator,
+with all member IDs in `meta.candidate_groups` and hover text. Selecting plot
+members filters before grouping. Named specifications retain separate legend
+identities. The complete table and detailed inspection keep every joint
+candidate and its original outcomes.
+
+Matched sweeps keep their requested grid. An explicit outcome environment
+is respected even when held in a one-environment sweep. With no grid for that
+environment, no other environment's grid is substituted. The plot and table
+still provide known actual effort and outcomes. The joint allocation view,
+when available, always keeps in vitro (N, n) rows and in vivo (N, n) columns.
 
 `DesignCombinedViews.jointMatrix` groups existing systematic candidates by the
 two requested allocation pairs and sorts each axis numerically by N then n.
@@ -1439,22 +1457,26 @@ status without numeric shading. The grid works without Plotly, uses a bounded
 keyboard-scrollable region, and keeps column and row headings visible while scrolling.
 
 Choosing a cell's design ID reveals the existing candidate-table row, opens its
-Details, and focuses Inspect. A hidden target switches the plot/table filter
-to All candidates while preserving sort and inspection state. At the five-design
+Details, and focuses Inspect. A hidden target switches only the table filter
+to All candidates while preserving sort, visual view, and inspection state. At the five-design
 limit, an unchecked target instead focuses its Details summary. The action
 does not alter selection or colors. Its delegated listener is removed on disposal.
 For observed-response inverse outputs, repeated values across in vitro rows at
 fixed in vivo counts are expected; the existing assessment explanation still
 identifies the separate possibility of in vitro fit availability affecting results.
 
-**Candidates in plot and table** is shared above both views. Current slice includes
-the current N-by-n slice's systematic candidates plus all named candidates; All candidates retains
-every requested design; Show selected follows inspection across companion slices.
-The matrix remains on its selected count layout regardless of the filter. Without
-a grid, only the Current slice option is disabled. All and selected scopes use
-markers in the plot and do not connect candidates from different slices. The table
-reports visible/total counts and selections outside the view, with an explicit empty
-state. Unavailable outcomes stay in the filtered table even when they have no marker.
+The table’s Candidates in table filter starts at All candidates, can follow
+the inspection selection, or can show a snapshot of matching IDs linked from
+an equivalent matrix group. It does not inherit plot scope or companion counts.
+Its visible/total status includes selections outside the current table view,
+and its empty state leaves All candidates available.
+
+Designs in plot belongs to the effort plot. Single-environment outputs offer
+All schedules and Show selected. Joint outputs offer the current count slice
+plus named designs, All candidates, or Show selected. All/selected joint
+scopes use markers across companion slices. Equivalent single-environment
+variants can use the existing fixed-N or fixed-n systematic series without
+introducing duplicate coordinates.
 
 The table's sort control offers input order, either direction of the selected metric,
 and N then n / n then N ascending for each environment. Pure helpers in
@@ -1475,8 +1497,8 @@ its listeners on disposal. It never owns or rewrites the inspection selection.
 
 The **Sampling effort and outcomes** plot offers new distinct times (N),
 replicates per proposed time (n), and new measurements for one explicit
-environment. The default shared scope includes the displayed systematic slice and
-all named candidates. Within that slice, systematic lines hold replicate
+environment. The joint-output slice scope includes the displayed systematic
+slice and all named candidates. Within that slice, systematic lines hold replicate
 count fixed, or time count fixed when replicates are on the horizontal axis.
 Unavailable outcomes remain gaps. Held companion axes, duplicate horizontal
 coordinates, and long series lists use markers rather than ambiguous or
@@ -1507,10 +1529,18 @@ the accessible chart description, and the numerical tables.
 The numerical **All outcomes** table retains entered order and every
 outcome with its full count, including candidates without plot markers and
 the reasons for generation failures. It starts collapsed inside Supporting
-information below the selected plots. The matrix and performance plot
-remain displayed; the plot starts open. The screening table and matrix remain
-usable if interactive plotting fails, and the initial screening values and
-full outcome table remain available if browser scripting fails.
+information below the selected plots. The active matrix or effort plot lives
+inside Visual comparison. Matrix data and the candidate table remain usable
+if Plotly fails; the initial table values and full outcome table remain
+available without browser scripting.
+
+The controller keeps the same plot wrapper and rendered chart while changing
+visual visibility. It defers plot rendering while another view is active or
+the disclosure is closed. A signature of actual plot inputs avoids a redraw
+when switching back to an unchanged plot; activation resizes it instead,
+preserving zoom and legend state. Changed inputs render on the next activation.
+Selection changes refresh a selected-only plot only while it is visible.
+Table-only filtering and sorting never redraw the plot.
 Changing selectors does not fit, simulate, or request new calculations. There
 is no overall ranking, combined score, or automatic best candidate. Compare
 availability and the other environment's effort before interpreting a lower

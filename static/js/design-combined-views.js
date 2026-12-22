@@ -55,7 +55,7 @@
         return [...rows.values()];
     }
 
-    function matrix(overview, {environment, companion} = {}) {
+    function matrix(overview, {environment, companion, singleEnvironment = false} = {}) {
         const empty = {available: false, mode: null, environment: null, environments: [],
             companionSide: null, companions: [], companion: null, candidates: [],
             rowValues: [], columnValues: [], rows: [], label: '', context: ''};
@@ -73,7 +73,7 @@
         const preferred = environment || (['in_vitro', 'in_vivo'].includes(mode) ? mode : null);
         const shown = environments.find(item => item.key === preferred) ||
             environments.find(item => item.key === 'in_vivo') || environments[0];
-        const other = environments.find(item => item.key !== shown.key);
+        const other = singleEnvironment ? null : environments.find(item => item.key !== shown.key);
         const companions = [];
         let selected = candidates, companionValue = null;
         if (mode !== 'matched' && other) {
@@ -103,14 +103,16 @@
             })}))}));
         let label = shown.label + ' new distinct times and replicates';
         let context = 'Each cell identifies a requested systematic candidate.';
-        if (mode === 'matched' && environments.length > 1) {
+        if (singleEnvironment) {
+            context = 'All companion allocations are included; counts describe ' + shown.label.toLowerCase() + ' schedules.';
+        } else if (mode === 'matched' && environments.length > 1) {
             label = 'Both environments — matched counts';
             context = 'Both environments use these count pairs; their actual generated times may differ.';
         } else if (other) {
             const pair = allocation(selected[0] || first, other.key);
             context = other.label + ' held at ' + (pair ? pairLabel(pair) : 'the selected allocation') + '.';
         }
-        return {available: true, mode, environment: shown.key, environments,
+        return {available: true, mode, environment: shown.key, environments, singleEnvironment,
             companionSide: other?.key || null, companions, companion: companionValue,
             candidates: selected, rowValues, columnValues, rows, label, context};
     }
@@ -199,6 +201,30 @@
             scope !== 'slice' || !view?.available || candidate.origin !== 'systematic' || slice.has(candidate.id));
     }
 
+    function groupCandidates(overview, candidates, {assessment, environment} = {}) {
+        if (assessment?.environments?.length !== 1 || assessment.environments[0] !== environment) return [...candidates];
+        const groups = new Map();
+        for (const candidate of candidates) {
+            const schedule = candidate.schedules?.[environment];
+            // Counts alone cannot establish equivalence: actual times and the
+            // measurement model must be known, and all reported outcomes agree.
+            const known = candidate.simulated && Array.isArray(schedule?.times) &&
+                schedule.times.every(finite) && Object.hasOwn(schedule, 'observation_model');
+            const specification = candidate.origin === 'systematic' ? ['systematic', candidate.sweep_id] :
+                ['named', candidate.specification_index ?? candidate.specification_name ?? candidate.id];
+            const key = known ? JSON.stringify([specification, schedule, candidate.effort?.[environment],
+                assessment.metric_keys.map(key => [key, candidate.metrics[key] ?? null]),
+                assessment.key.startsWith('ivivc.') ? candidate.ivivc_fits : null]) : 'candidate:' + candidate.id;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(candidate);
+        }
+        const labels = new Map(array(overview.candidates).map((candidate, index) =>
+            [candidate.id, candidate.display_id || 'D' + String(index + 1).padStart(2, '0')]));
+        return [...groups.values()].map(members => members.length === 1 ? members[0] : {...members[0],
+            comparison_ids: members.map(candidate => candidate.id),
+            comparison_labels: members.map(candidate => labels.get(candidate.id))});
+    }
+
     function countPair(candidate, environment) {
         const effort = candidate.effort?.[environment], requested = allocation(candidate, environment);
         return effort ? {number_of_times: effort.additional, replicates: effort.replicates} :
@@ -229,7 +255,7 @@
         });
     }
 
-    function performance(overview, {environment, metric, axis = 'additional', scope = 'slice', matrix: view, selectedIds = []} = {}) {
+    function performance(overview, {environment, metric, axis = 'additional', scope = 'slice', matrix: view, selectedIds = [], assessment} = {}) {
         const shown = array(overview.environments).find(item => item.key === environment) ||
             overview.environments?.[0] || {key: '', label: 'Environment'};
         const measure = array(overview.metrics).find(item => item.key === metric) ||
@@ -241,8 +267,9 @@
         const yLabel = measure.axis_label || measure.short_label || measure.label;
         const valueLabel = measure.label +
             (measure.quantity_label ? ' (' + measure.quantity_label + ')' : '');
-        const slice = scope === 'slice' && view?.available;
-        const candidates = visibleCandidates(overview, {scope, matrix: view, selectedIds});
+        const slice = view?.available && (scope === 'slice' || view.singleEnvironment && scope === 'all');
+        const requested = visibleCandidates(overview, {scope, matrix: view, selectedIds});
+        const candidates = groupCandidates(overview, requested, {assessment, environment: shown.key});
         const points = candidates.map(candidate => point(candidate, shown.key, measure.key, axis));
         const availableCount = points.filter(item => finite(item.x) && finite(item.y)).length;
         const fixedKey = axis === 'replicates' ? 'number_of_times' : 'replicates';
@@ -254,6 +281,7 @@
         const groups = new Map();
         points.forEach(item => {
             const candidate = item.candidate, systematic = candidate.origin === 'systematic';
+            item.custom.push(escape(candidate.comparison_labels ? 'Matching joint designs: ' + candidate.comparison_labels.join(', ') : ''));
             const fixed = allocation(candidate, shown.key)?.[fixedKey];
             const connected = systematic && lines && count(fixed);
             const key = systematic ? 'systematic' + (connected ? ':' + fixed : '') :
@@ -278,10 +306,11 @@
                 line: {color, width: 2}, marker: {color, size: 9,
                     symbol: group.key.startsWith('named:') ? 'diamond' : 'circle'},
                 customdata: rows.map(item => item.custom),
-                meta: {candidate_ids: rows.map(item => item.candidate.id)},
+                meta: {candidate_ids: rows.map(item => item.candidate.id),
+                    candidate_groups: rows.map(item => item.candidate.comparison_ids || [item.candidate.id])},
                 hovertemplate: '%{customdata[2]}<br>' + escape(xLabel) + ': %{x:.6g}<br>' +
                     escape(valueLabel) + ': %{y:.6g}<br>Available: %{customdata[0]} / %{customdata[1]} ' +
-                    escape(measure.denominator) + '<br>%{customdata[4]}<extra>%{fullData.name}</extra>',
+                    escape(measure.denominator) + '<br>%{customdata[4]}<br>%{customdata[5]}<extra>%{fullData.name}</extra>',
             });
         }
         const key = ['combined-performance', shown.key, measure.key, axis, scope,
@@ -304,8 +333,8 @@
             specification.layout.annotations = [{xref: 'paper', yref: 'paper', x: .5, y: .5,
                 text: 'No available values for this selection.', showarrow: false}];
         }
-        return {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount: candidates.length};
+        return {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount: candidates.length, candidateCount: requested.length};
     }
 
-    return Object.freeze({assessments, matrix, jointMatrix, matrixShade, performance, outcomeLabel, visibleCandidates, countPair, sortCandidates});
+    return Object.freeze({assessments, matrix, jointMatrix, matrixShade, performance, outcomeLabel, visibleCandidates, groupCandidates, countPair, sortCandidates});
 });

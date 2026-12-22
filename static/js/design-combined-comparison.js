@@ -41,9 +41,15 @@
         if (previous) {
             state.metricChoices.set(previous.key, state.metric.value);
             state.environmentChoices.set(previous.key, state.environment.value);
+            state.viewChoices.set(previous.key, state.view.value);
+            state.plotChoices.set(previous.key, {axis: state.axis?.value, scope: state.scope?.value});
         }
         const assessment = state.assessments.find(item => item.key === key) || state.assessments[0];
         state.currentAssessment = assessment;
+        state.view.value = state.viewChoices.get(assessment.key) || '';
+        const plotChoice = state.plotChoices.get(assessment.key);
+        if (state.axis) state.axis.value = plotChoice?.axis || 'additional';
+        if (state.scope) state.scope.value = plotChoice?.scope || (assessment.environments.length === 1 ? 'all' : 'slice');
         const keys = assessment.metric_keys;
         const suffix = oldMetric?.key.slice((previous?.key || assessment.key).length);
         const preferred = [state.metricChoices.get(assessment.key), oldMetric?.key,
@@ -60,8 +66,7 @@
         const environment = [state.environmentChoices.get(assessment.key), state.environment.value, state.defaultEnvironment]
             .find(value => environments.some(item => item.key === value)) || environments[0]?.key || '';
         options(state.environment, environments, environment);
-        if (state.environmentField) state.environmentField.hidden = environments.length < 2;
-        if (state.companion) state.companion.value = state.companionChoices.get(environment) || '';
+        state.pendingCompanion = state.companionChoices.get(environment) || '';
         if (state.description) {
             state.description.textContent = assessment.description;
             state.description.hidden = !assessment.description;
@@ -88,9 +93,9 @@
     }
 
     function renderScreening(state, metric) {
-        const visible = new Set(window.DesignCombinedViews.visibleCandidates(state.overview, {
-            scope: state.scope?.value || 'all', matrix: state.matrixView, selectedIds: state.selectedIds,
-        }).map(candidate => candidate.id));
+        const scope = state.tableScope?.value || 'all';
+        const visible = new Set(scope === 'matching' ? state.matchingIds : scope === 'selected' ?
+            state.selectedIds : state.overview.candidates.map(candidate => candidate.id));
         const ordered = window.DesignCombinedViews.sortCandidates(state.overview, state.overview.candidates, {
             sort: state.screeningSort?.value || 'input', metric: metric.key,
         }).map(candidate => state.rowsById.get(candidate.id)).filter(Boolean);
@@ -144,7 +149,7 @@
         if (activeRow?.hidden) {
             const index = ordered.indexOf(activeRow);
             const next = [...ordered.slice(index + 1), ...ordered.slice(0, index)].find(row => !row.hidden);
-            (next?.querySelector('[data-combined-inspection-select]') || state.scope)?.focus?.({preventScroll: true});
+            (next?.querySelector('[data-combined-inspection-select]') || state.tableScope)?.focus?.({preventScroll: true});
         } else if (activeRow && reordered) active.focus?.({preventScroll: true});
         if (reordered && state.screening) {
             state.screening.scrollTop = scrollTop;
@@ -161,25 +166,33 @@
             state.selectionPending = false;
             if (state.disposed) return;
             state.selectedIds = window.DesignCombinedInspection?.getSelection(state.owner).selectedIds || [];
-            if (state.scope?.value === 'selected') render(state);
-            else {
-                const metric = state.overview.metrics.find(item => item.key === state.metric.value);
-                if (metric) renderScreening(state, metric);
-            }
+            const metric = state.overview.metrics.find(item => item.key === state.metric.value);
+            if (metric) renderScreening(state, metric);
+            if (state.scope?.value === 'selected') renderPlot(state);
         });
     }
 
-    function matrixCell(candidates, metric) {
+    function matrixCell(state, candidates, metric) {
         if (!candidates.length) return '<td>Not requested</td>';
-        if (candidates.length > 1) {
-            return '<td title="' + escape(candidates.map(candidate => candidate.name).join('\n')) +
-                '">' + candidates.length + ' candidates; see screening table</td>';
-        }
-        const candidate = candidates[0], shown = metricResult(candidate, metric);
-        return '<td data-combined-matrix-candidate="' + escape(candidate.id) +
-            '" data-combined-availability-state="' + shown.state + '" title="' + escape(shown.description) +
-            '" aria-label="' + escape(shown.description) + '"><strong>' + escape(shown.result) + '</strong>' +
-            (shown.note ? '<span class="design-combined-cell-count">' + escape(shown.note) + '</span>' : '') + '</td>';
+        const groups = window.DesignCombinedViews.groupCandidates(state.overview, candidates, {
+            assessment: state.currentAssessment, environment: state.environment.value});
+        const entries = groups.map(candidate => {
+            const shown = metricResult(candidate, metric), members = candidate.comparison_ids;
+            if (members) state.groupsById.set(candidate.id, members);
+            const description = shown.description + (members ? '\nMatching designs: ' + candidate.comparison_labels.join(', ') : '');
+            const content = '<button type="button" class="design-combined-matrix-link" data-combined-matrix-' +
+                (members ? 'group' : 'reveal') + '="' + escape(candidate.id) + '" aria-label="' +
+                escape(members ? 'Show matching designs: ' + candidate.comparison_labels.join(', ') :
+                    'Show ' + state.displayIds.get(candidate.id) + ': ' + candidate.name + ' in the candidate table') + '">' +
+                escape(members ? members.length + ' designs' : state.displayIds.get(candidate.id)) + '</button><strong>' +
+                escape(shown.result) + '</strong>' + (shown.note ? '<span class="design-combined-cell-count">' + escape(shown.note) + '</span>' : '');
+            return {candidate, shown, description, content};
+        });
+        if (entries.length > 1) return '<td>' + entries.length + ' distinct results<ul class="design-combined-matrix-duplicates">' +
+            entries.map(item => '<li title="' + escape(item.description) + '">' + item.content + '</li>').join('') + '</ul></td>';
+        const item = entries[0];
+        return '<td data-combined-matrix-candidate="' + escape(item.candidate.id) + '" data-combined-availability-state="' +
+            item.shown.state + '" title="' + escape(item.description) + '" aria-label="' + escape(item.description) + '">' + item.content + '</td>';
     }
 
     function jointCell(state, candidates, metric, scale) {
@@ -226,7 +239,7 @@
             '<colgroup><col></colgroup><colgroup span="' + joint.columnPairs.length + '"></colgroup>' + heading + '<tbody>' + rows + '</tbody>';
         if (state.matrixCaption) state.matrixCaption.textContent =
             'Full independent sweep: in vitro (N, n) pairs in rows; in vivo (N, n) pairs in columns. ' +
-            'The candidate view selected above applies to the plot and table.';
+            'Candidate-table filters are independent of this grid.';
         if (state.matrixScaleLabel) {
             const {minimum, maximum} = joint.scale;
             state.matrixScaleLabel.textContent = !finite(minimum) ? 'No available numerical values to shade.' : minimum === maximum ?
@@ -244,7 +257,10 @@
     function revealCandidate(state, id) {
         const row = state.rowsById.get(id);
         if (!row) return;
-        if (row.hidden && state.scope) { state.scope.value = 'all'; render(state); }
+        if (row.hidden) {
+            tableScope(state, 'all');
+            renderScreening(state, state.overview.metrics.find(item => item.key === state.metric.value));
+        }
         const details = row.querySelector('[data-combined-candidate-details]');
         if (details) details.open = true;
         const control = row.querySelector('[data-combined-inspection-select]');
@@ -253,71 +269,100 @@
         (target || state.screening)?.focus?.({preventScroll: true});
     }
 
-    function renderMatrix(state, metric) {
-        const view = window.DesignCombinedViews.matrix(state.overview, {
-            environment: state.environment.value,
-            companion: state.companion?.value,
-        });
-        state.matrixView = view;
+    function tableScope(state, value) {
+        const rows = [{key: 'all', label: 'All candidates'}, {key: 'selected', label: 'Show selected'}];
+        if (state.matchingIds.length) rows.push({key: 'matching', label: 'Matching designs (' + state.matchingIds.length + ')'});
+        if (!rows.some(row => row.key === value)) value = 'all';
+        options(state.tableScope, rows, value);
+        if (state.tableContext) state.tableContext.textContent = value === 'matching' ?
+            'Linked from ' + state.matchingLabel + '. Choose All candidates to clear this filter.' :
+            'The table filter applies to this table. Every requested joint design remains available.';
+    }
+
+    function prepareViews(state, metric) {
+        const singleEnvironment = state.currentAssessment.environments.length === 1;
+        // A native select drops values absent from its current options. Keep a
+        // restored companion in state until this environment's options exist.
+        const companion = state.pendingCompanion === undefined ? state.companion?.value : state.pendingCompanion;
+        state.pendingCompanion = undefined;
+        const slice = window.DesignCombinedViews.matrix(state.overview, {
+            environment: state.environment.value, companion, singleEnvironment});
         const joint = window.DesignCombinedViews.jointMatrix(state.overview, {metric: metric.key});
-        if (state.matrixLayout) {
-            if (!['joint', 'slice'].includes(state.matrixLayout.value)) state.matrixLayout.value = 'joint';
-            state.matrixLayout.disabled = !joint.available;
+        state.matrixView = slice;
+        state.jointView = joint;
+        const choices = [];
+        if (joint.available) choices.push({key: 'joint', label: 'Joint allocation matrix'});
+        if (slice.available) choices.push({key: 'slice', label: 'N × n matrix'});
+        choices.push({key: 'plot', label: 'Effort plot'});
+        const preferred = singleEnvironment ? (slice.available ? 'slice' : 'plot') :
+            joint.available ? 'joint' : slice.available ? 'slice' : 'plot';
+        options(state.view, choices, choices.some(item => item.key === state.view.value) ? state.view.value : preferred);
+        const plotted = state.view.value === 'plot', jointShown = state.view.value === 'joint';
+        if (state.matrix) state.matrix.hidden = plotted;
+        if (state.plotPanel) state.plotPanel.hidden = !plotted;
+        if (state.environmentField) state.environmentField.hidden = jointShown || state.allowedEnvironments.length < 2;
+        const scopes = [{key: 'all', label: 'All schedules'}, {key: 'selected', label: 'Show selected'}];
+        if (!singleEnvironment && slice.available) {
+            scopes.unshift({key: 'slice', label: 'Current slice and named designs'});
+            scopes[1].label = 'All candidates';
         }
-        if (state.matrixLayoutField) state.matrixLayoutField.hidden = !joint.available;
-        const jointShown = joint.available && state.matrixLayout?.value === 'joint';
-        if (state.matrix) state.matrix.hidden = !jointShown && !view.available;
-        if (state.matrixLegend) state.matrixLegend.hidden = !jointShown;
-        if (state.matrixTable) state.matrixTable.setAttribute('data-combined-matrix-mode', jointShown ? 'joint' : 'slice');
-        if (state.scope) {
-            if (!['all', 'slice', 'selected'].includes(state.scope.value)) state.scope.value = view.available ? 'slice' : 'all';
-            if (!view.available && state.scope.value === 'slice') state.scope.value = 'all';
-            const slice = state.scope.querySelector('[value="slice"]');
-            if (slice) slice.disabled = !view.available;
-            state.scope.disabled = false;
-        }
-        options(state.companion, view.companions, view.companion);
-        if (state.companionField) state.companionField.hidden = view.companions.length < 2;
+        options(state.scope, scopes, scopes.some(item => item.key === state.scope?.value) ? state.scope.value : scopes[0].key);
+        options(state.companion, slice.companions, slice.companion);
+        if (state.companionField) state.companionField.hidden = jointShown || singleEnvironment ||
+            slice.companions.length < 2 || plotted && state.scope?.value !== 'slice';
         if (state.companionLabel) {
-            const other = state.overview.environments.find(item => item.key === view.companionSide);
+            const other = state.overview.environments.find(item => item.key === slice.companionSide);
             state.companionLabel.textContent = other ? 'Fixed ' + other.label.toLowerCase() + ' counts' : 'Fixed companion counts';
         }
-        if (view.companion) state.companionChoices.set(state.environment.value, view.companion);
+        if (slice.companion) state.companionChoices.set(state.environment.value, slice.companion);
         if (state.countsContext) {
             const environment = state.overview.environments.find(item => item.key === state.environment.value);
-            state.countsContext.textContent = (jointShown ? 'Plot and table slice: ' : 'Counts and sampling effort: ') + environment.label + '. ' +
-                (view.available ? view.context + ' ' : 'No systematic count grid is available for this environment. ') +
-                'The candidate filter applies to the plot and table.';
+            state.countsContext.textContent = jointShown ?
+                'Full independent sweep. Rows show in vitro allocations; columns show in vivo allocations.' :
+                'Counts and sampling effort: ' + environment.label + '. ' +
+                (singleEnvironment ? 'Equivalent schedule variants are grouped when actual schedules and comparison metrics match. ' :
+                    plotted && state.scope?.value !== 'slice' ? 'The plot shows ' +
+                        (state.scope?.value === 'selected' ? 'the selected designs. ' : 'all candidates. ') :
+                        slice.available ? slice.context + ' ' : '') +
+                'Every joint design remains available in the candidate table.';
         }
+    }
+
+    function renderMatrix(state, metric) {
+        const view = state.matrixView, jointShown = state.view.value === 'joint';
+        const joint = state.jointView;
+        state.groupsById.clear();
+        if (state.matrixLegend) state.matrixLegend.hidden = !jointShown;
+        if (state.matrixTable) state.matrixTable.setAttribute('data-combined-matrix-mode', jointShown ? 'joint' : 'slice');
+        if (state.matrixHeading) state.matrixHeading.textContent = jointShown ? 'Joint allocation matrix' : 'N × n matrix';
         if (state.matrixHelp) state.matrixHelp.textContent = jointShown ?
             'Pairs are requested (N, n): new distinct times and independent replicates per proposed time. ' +
-            'Each design retains its own outcome and availability; unrequested combinations and unavailable outcomes are distinct. ' +
             'Choose a design ID to reveal its candidate-table details, then use Inspect for the plots below. Named designs remain in the plot and table.' :
-            'Each cell represents N new distinct times and n independent replicates per proposed time. In a new study, a proposed time-zero measurement counts within N; retained observations do not. ' +
-            'The comparison controls above set the environment and any fixed companion allocation. Named designs remain in the plot and comparison table.';
-        if (!jointShown && !view.available) return view;
+            'N counts new distinct times; n counts independent replicates per proposed time. Retained times stay separate. ' +
+            (view.singleEnvironment ? 'Equivalent variants within a schedule specification share a value when actual times, measurement models, and all comparison metrics for the assessment agree. ' : '') +
+            'Choose a design link to reach its candidate-table details. Named designs remain in the plot and table.';
         if (jointShown && state.matrixTable) renderJointMatrix(state, metric, joint);
-        else if (state.matrixTable) {
+        else if (view.available && state.matrixTable) {
             if (state.matrixCaption) state.matrixCaption.textContent = view.label + '. ' + view.context;
             const heading = '<thead><tr><th scope="col">New distinct times (N)</th>' +
                 view.columnValues.map(value => '<th scope="col" title="Independent replicates per proposed time" aria-label="n = ' +
-                    number(value) + ' independent replicates per proposed time">n = ' + number(value) + '</th>').join('') +
-                '</tr></thead>';
+                    number(value) + ' independent replicates per proposed time">n = ' + number(value) + '</th>').join('') + '</tr></thead>';
             const rows = view.rows.map(row => '<tr><th scope="row">' + number(row.number_of_times) + '</th>' +
-                row.cells.map(cell => matrixCell(cell.candidates, metric)).join('') + '</tr>').join('');
+                row.cells.map(cell => matrixCell(state, cell.candidates, metric)).join('') + '</tr>').join('');
             const description = view.label + ': ' + metricDescription(metric);
             state.matrixTable.innerHTML = '<caption title="' + escape(description) +
                 '" aria-label="' + escape(description) + '">' +
-                escape(window.DesignCombinedViews.outcomeLabel(state.overview, metric)) + '</caption>' +
-                heading + '<tbody>' + rows + '</tbody>';
+                escape(window.DesignCombinedViews.outcomeLabel(state.overview, metric)) + '</caption>' + heading + '<tbody>' + rows + '</tbody>';
         }
-        if (state.matrixStatus) {
+        if (state.matrixStatus && (jointShown || view.available)) {
             const candidates = jointShown ? joint.candidates : view.candidates;
-            const available = candidates.filter(candidate => ['complete', 'partial'].includes(metricResult(candidate, metric).state)).length;
-            state.matrixStatus.textContent = available + ' of ' + candidates.length +
-                ' systematic candidates in this view have an available value. Counts are shown for incomplete results; full counts remain in All outcomes.';
+            const groups = jointShown ? candidates : window.DesignCombinedViews.groupCandidates(state.overview, candidates,
+                {assessment: state.currentAssessment, environment: state.environment.value});
+            const available = groups.filter(candidate => ['complete', 'partial'].includes(metricResult(candidate, metric).state)).length;
+            state.matrixStatus.textContent = available + ' of ' + groups.length +
+                (groups.length === candidates.length ? ' systematic candidates' : ' schedule/outcome groups from ' + candidates.length + ' joint candidates') +
+                ' in this view have an available value. Full counts remain in All outcomes.';
         }
-        return view;
     }
 
     function fallback(state) {
@@ -326,38 +371,52 @@
         const status = state.plot.querySelector('[data-design-plot-status]');
         if (target) target.hidden = true;
         if (values) values.hidden = false;
-        if (status) status.textContent = 'Interactive plot unavailable. Numerical values and availability remain in the matrix and candidate tables.';
+        if (status) status.textContent = 'Interactive plot unavailable. Numerical values and availability remain in the candidate table.';
+    }
+
+    function resizePlot(state) {
+        if (state.disposed || state.view.value !== 'plot' || !state.panel.open) return;
+        try { window.DesignPlots?.resize?.(state.plot); } catch (error) { /* Numerical values remain available. */ }
+    }
+
+    function renderPlot(state) {
+        if (state.disposed || state.view.value !== 'plot' || !state.panel.open) return;
+        const metric = state.overview.metrics.find(item => item.key === state.metric.value);
+        const signature = JSON.stringify([state.environment.value, metric.key, state.axis?.value, state.scope?.value,
+            state.matrixView.companion, state.scope?.value === 'selected' ? state.selectedIds : []]);
+        if (signature === state.plotSignature && !state.plotFailed) { resizePlot(state); return; }
+        const {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount, candidateCount} = window.DesignCombinedViews.performance(
+            state.overview, {environment: state.environment.value, metric: metric.key,
+                axis: state.axis?.value || 'additional', scope: state.scope?.value || 'all',
+                matrix: state.matrixView, selectedIds: state.selectedIds, assessment: state.currentAssessment});
+        const target = state.plot.querySelector('[data-design-plot-target]');
+        if (target) target.setAttribute('aria-label', (valueLabel || yLabel) + ' versus ' + xLabel + '.');
+        state.availability.textContent = availableCount + ' of ' + requestedCount +
+            (requestedCount === candidateCount ? ' candidates' : ' schedule/outcome groups from ' + candidateCount + ' joint candidates') +
+            ' in this plot have a value. Every requested design remains in the candidate table.';
+        if (typeof window.DesignPlots?.update !== 'function') { fallback(state); return; }
+        const version = ++state.version;
+        state.plotSignature = signature;
+        state.plotFailed = false;
+        try {
+            Promise.resolve(window.DesignPlots.update(state.plot, specification)).then(result => {
+                if (state.disposed || state.version !== version) return;
+                if (result?.ok === false) { state.plotFailed = true; fallback(state); }
+                else resizePlot(state);
+            }).catch(() => {
+                if (!state.disposed && state.version === version) { state.plotFailed = true; fallback(state); }
+            });
+        } catch (error) { state.plotFailed = true; fallback(state); }
     }
 
     function render(state) {
-        if (!state.allowedEnvironments.includes(state.environment.value)) {
-            state.environment.value = state.allowedEnvironments[0] || '';
-        }
-        const environment = state.overview.environments.find(item => item.key === state.environment.value);
+        if (!state.allowedEnvironments.includes(state.environment.value)) state.environment.value = state.allowedEnvironments[0] || '';
         const metric = state.overview.metrics.find(item => item.key === state.metric.value);
-        if (!environment || !metric) return;
-        const view = renderMatrix(state, metric);
+        if (!metric || !state.environment.value) return;
+        prepareViews(state, metric);
+        renderMatrix(state, metric);
         renderScreening(state, metric);
-        const version = ++state.version;
-        const {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount} = window.DesignCombinedViews.performance(
-            state.overview, {environment: environment.key, metric: metric.key,
-                axis: state.axis?.value || 'measurements', scope: state.scope?.value || 'all', matrix: view,
-                selectedIds: state.selectedIds});
-        const target = state.plot.querySelector('[data-design-plot-target]');
-        if (target) target.setAttribute('aria-label', (valueLabel || yLabel) + ' versus ' + xLabel + '.');
-        state.availability.textContent = availableCount + ' of ' + requestedCount + ' candidates in this plot selection have a value (' +
-            state.overview.candidates.length + ' requested overall). All outcomes retains the full comparison.';
-        if (typeof window.DesignPlots?.update !== 'function') {
-            fallback(state);
-            return;
-        }
-        try {
-            Promise.resolve(window.DesignPlots.update(state.plot, specification)).then(result => {
-                if (!state.disposed && state.version === version && result?.ok === false) fallback(state);
-            }).catch(() => {
-                if (!state.disposed && state.version === version) fallback(state);
-            });
-        } catch (error) { fallback(state); }
+        renderPlot(state);
     }
 
     function initialize(root) {
@@ -369,13 +428,15 @@
         if (!Array.isArray(overview?.candidates) || !overview.environments?.length || !overview.metrics?.length) return;
         const find = hook => root.querySelector('[data-combined-' + hook + ']');
         const state = {root, owner: root.closest('[data-combined-result]') || root,
-            overview, assessments: window.DesignCombinedViews.assessments(overview), selectedIds: [],
+            overview, assessments: window.DesignCombinedViews.assessments(overview), selectedIds: [], matchingIds: [],
             version: 0, disposed: false, companionChoices: new Map(), metricChoices: new Map(), environmentChoices: new Map(),
+            viewChoices: new Map(), plotChoices: new Map(), groupsById: new Map(),
             byId: new Map(overview.candidates.map(candidate => [candidate.id, candidate])),
             displayIds: new Map(overview.candidates.map((candidate, index) =>
                 [candidate.id, candidate.display_id || 'D' + String(index + 1).padStart(2, '0')])),
             screeningRows: Array.from(root.querySelectorAll('[data-combined-screening-row]')),
             screening: find('screening'), screeningBody: find('screening-body'), screeningSort: find('screening-sort'),
+            tableScope: find('screening-scope'), tableContext: find('screening-context'),
             screeningStatus: find('screening-status'), screeningEmpty: find('screening-empty'),
             screeningHeading: find('screening-heading'),
             outcomeContext: find('outcome-context'),
@@ -383,16 +444,19 @@
             countsContext: find('counts-context'), environmentField: find('effort-environment-field'),
             screeningAvailabilityHeading: find('screening-availability-heading'),
             environment: find('effort-environment'), metric: find('effort-metric'),
-            axis: find('effort-axis'), scope: find('view-scope'), panel: find('effort-panel'),
+            axis: find('effort-axis'), scope: find('view-scope'), panel: find('visualization'),
+            view: find('visual-view'), plotPanel: find('effort-panel'),
             plot: find('effort-plot'), availability: find('effort-availability'),
             matrix: find('matrix'), matrixTable: find('matrix-table'),
             matrixCaption: find('matrix-caption'), matrixStatus: find('matrix-status'),
-            matrixLayout: find('matrix-layout'), matrixLayoutField: find('matrix-layout-field'), matrixHelp: find('matrix-help'),
+            matrixHeading: find('matrix-heading'), matrixHelp: find('matrix-help'),
             matrixLegend: find('matrix-legend'), matrixScale: find('matrix-scale'), matrixScaleLabel: find('matrix-scale-label'),
             companion: find('companion-select'), companionField: find('companion-field'), companionLabel: find('companion-label')};
-        if (!state.assessments.length || !state.assessment || !state.environment || !state.metric || !state.plot || !state.availability) return;
+        if (!state.assessments.length || !state.assessment || !state.environment || !state.metric || !state.plot ||
+            !state.availability || !state.view || !state.panel || !state.tableScope) return;
         state.rowsById = new Map(state.screeningRows.map(row => [row.getAttribute('data-combined-screening-row'), row]));
         state.rowOrder = [...state.screeningRows];
+        tableScope(state, 'all');
         if (state.screeningSort) { state.screeningSort.value = 'input'; state.screeningSort.disabled = false; }
         const hasAdditions = item => overview.candidates.some(candidate =>
             candidate.simulated && candidate.effort[item.key]?.measurements > 0);
@@ -406,7 +470,7 @@
         state.defaultEnvironment = environment.key;
         state.metric.value = metric.key;
         selectAssessment(state, state.assessments.find(item => item.metric_keys.includes(metric.key)).key);
-        if (state.axis) { state.axis.value = 'additional'; state.axis.disabled = false; }
+        if (state.axis) state.axis.disabled = false;
         state.changed = event => {
             if (event.target === state.assessment) selectAssessment(state, state.assessment.value);
             else if (event.target === state.metric) {
@@ -417,17 +481,18 @@
             } else if (event.target === state.environment) {
                 if (!state.allowedEnvironments.includes(state.environment.value)) { render(state); return; }
                 state.environmentChoices.set(state.currentAssessment.key, state.environment.value);
-                if (state.companion) state.companion.value = state.companionChoices.get(state.environment.value) || '';
+                state.pendingCompanion = state.companionChoices.get(state.environment.value) || '';
             } else if (event.target === state.companion) {
                 state.companionChoices.set(state.environment.value, state.companion.value);
             }
-            if (event.target === state.matrixLayout) {
-                const metric = state.overview.metrics.find(item => item.key === state.metric.value);
-                if (metric) renderMatrix(state, metric);
-            } else if (event.target === state.screeningSort) {
+            if (event.target === state.view) state.viewChoices.set(state.currentAssessment.key, state.view.value);
+            if ([state.axis, state.scope].includes(event.target)) state.plotChoices.set(state.currentAssessment.key,
+                {axis: state.axis?.value, scope: state.scope?.value});
+            if ([state.screeningSort, state.tableScope].includes(event.target)) {
+                if (event.target === state.tableScope) tableScope(state, state.tableScope.value);
                 const metric = state.overview.metrics.find(item => item.key === state.metric.value);
                 if (metric) renderScreening(state, metric);
-            } else if ([state.assessment, state.environment, state.metric, state.axis, state.scope, state.companion].includes(event.target)) render(state);
+            } else if ([state.assessment, state.environment, state.metric, state.axis, state.scope, state.companion, state.view].includes(event.target)) render(state);
         };
         state.selectionChanged = event => {
             if (event.target.matches?.('[data-combined-inspection-select]')) syncSelection(state);
@@ -438,12 +503,18 @@
         state.clicked = event => {
             const button = event.target.closest?.('[data-combined-matrix-reveal]');
             if (button && state.matrix?.contains(button)) revealCandidate(state, button.getAttribute('data-combined-matrix-reveal'));
-        };
-        state.toggled = () => {
-            if (state.panel?.open && typeof window.DesignPlots?.resize === 'function') {
-                try { window.DesignPlots.resize(state.plot); } catch (error) { /* Numerical values remain available. */ }
+            const group = event.target.closest?.('[data-combined-matrix-group]');
+            if (group && state.matrix?.contains(group)) {
+                const ids = state.groupsById.get(group.getAttribute('data-combined-matrix-group'));
+                if (!ids?.length) return;
+                state.matchingIds = [...ids];
+                state.matchingLabel = state.currentAssessment.label + ': ' + ids.map(id => state.displayIds.get(id)).join(', ');
+                tableScope(state, 'matching');
+                renderScreening(state, state.overview.metrics.find(item => item.key === state.metric.value));
+                revealCandidate(state, ids[0]);
             }
         };
+        state.toggled = () => { if (state.panel.open) renderPlot(state); };
         root.addEventListener('change', state.changed);
         root.addEventListener('click', state.clicked);
         state.owner.addEventListener('change', state.selectionChanged);

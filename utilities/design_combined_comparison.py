@@ -231,9 +231,14 @@ def build_combined_comparison(result, *, endpoint_inspection=None):
     for name, variant in variants.items():
         candidate = compared.get(name)
         simulated = candidate is not None
-        effort = {}
+        effort, schedules = {}, {}
+        design = result.designs.get(name)
         for environment in environments:
             side = environment['key']
+            actual_model = None if design is None else getattr(design, side + '_observation_model')
+            schedules[side] = (None if design is None else dict(
+                times=[float(time) for time in getattr(design, side + '_times')],
+                observation_model=None if actual_model is None else actual_model.to_metadata()))
             counts = None if candidate is None else candidate.sampling_counts[side]
             model = (None if counts is None or not counts.new_measurements else
                      getattr(result.designs[name], side + '_observation_model'))
@@ -262,7 +267,7 @@ def build_combined_comparison(result, *, endpoint_inspection=None):
             specification_name=variant.get('specification_name', name),
             replicate_counts=variant.get('replicate_counts', {}),
             status='Simulated' if simulated else 'Not simulated', problems=problems,
-            effort=effort, metrics=values, ivivc_fits=fits))
+            effort=effort, schedules=schedules, metrics=values, ivivc_fits=fits))
     return dict(environments=environments, metrics=metrics, groups=groups, assessments=assessments, candidates=candidates,
                 default_metric_key=_default_metric_key(metrics, candidates),
                 studies_per_candidate=(int(result.comparison.metadata['n_simulations'])

@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {matrix, jointMatrix, matrixShade, performance, visibleCandidates, sortCandidates} = require('../static/js/design-combined-views.js');
+const {assessments, matrix, jointMatrix, matrixShade, performance, visibleCandidates, groupCandidates, sortCandidates} = require('../static/js/design-combined-views.js');
 
 const sides = ['in_vitro', 'in_vivo'];
 const metric = 'recovery.in_vivo.integrated_rmse';
@@ -43,6 +43,92 @@ function named(id = 'named-0', changes = {}) {
         metrics: {[metric]: {value: .25, count: 6, total: 10}}, ...changes};
 }
 function plottedIds(result) { return result.specification.data.flatMap(trace => trace.meta.candidate_ids); }
+
+function equivalentRecoveryPayload() {
+    const data = overview('independent', [3, 7], [1, 4]);
+    for (const candidate of data.candidates) {
+        const pair = candidate.allocation.in_vivo;
+        candidate.schedules = {in_vivo: {times: Array.from({length: pair.number_of_times}, (_, i) => i * 2),
+            observation_model: {kind: 'constant_sd', value: .05, replicates_per_time: pair.replicates}}};
+        candidate.metrics[metric] = {value: 1 / (pair.number_of_times * pair.replicates), count: 8, total: 10};
+    }
+    return data;
+}
+
+test('single-environment matrices include every companion allocation and group only known equivalent schedules and results', () => {
+    const data = equivalentRecoveryPayload(); freeze(data);
+    const before = JSON.stringify(data), assessment = assessments(data)[0];
+    const view = matrix(data, {environment: 'in_vivo', companion: '7:4', singleEnvironment: true});
+    assert.equal(view.candidates.length, 16); assert.deepEqual(view.companions, []);
+    assert.equal(view.companionSide, null); assert.equal(view.companion, null);
+    for (const row of view.rows) for (const cell of row.cells) {
+        const groups = groupCandidates(data, cell.candidates, {assessment, environment: 'in_vivo'});
+        assert.equal(groups.length, 1); assert.equal(groups[0].comparison_ids.length, 4);
+        assert.equal(groups[0].metrics[metric], cell.candidates[0].metrics[metric]);
+        assert.deepEqual(groups[0].comparison_ids, cell.candidates.map(candidate => candidate.id));
+    }
+    assert.equal(JSON.stringify(data), before);
+});
+
+test('count equality cannot merge distinct times, measurement assumptions, effort, or assessment availability', () => {
+    for (const change of [
+        candidate => { delete candidate.schedules; },
+        candidate => { candidate.schedules.in_vivo.times[1] += .1; },
+        candidate => { candidate.schedules.in_vivo.observation_model.value = .2; },
+        candidate => { candidate.effort.in_vivo.measurements += 1; },
+        candidate => { candidate.metrics[metric].count = 0; },
+        candidate => { candidate.metrics[metric].status = 'beyond_horizon'; },
+        candidate => { candidate.simulated = false; },
+    ]) {
+        const data = equivalentRecoveryPayload(); change(data.candidates[0]); freeze(data);
+        const groups = groupCandidates(data, data.candidates, {assessment: assessments(data)[0], environment: 'in_vivo'});
+        assert.equal(groups.length, 5);
+        assert.equal(groups[0].id, data.candidates[0].id);
+        assert.equal(groups[0].comparison_ids, undefined);
+    }
+});
+
+test('grouping compares all outcomes in the chosen assessment while retaining other assessments and named identities', () => {
+    const data = equivalentRecoveryPayload(), other = 'recovery.in_vivo.other';
+    data.metrics.push({...data.metrics[0], key: other});
+    for (const [index, candidate] of data.candidates.entries()) {
+        candidate.metrics[other] = {value: .5, count: 8, total: 10};
+        candidate.ivivc_fits = {count: index, total: 20};
+    }
+    const assessment = assessments(data)[0];
+    assert.equal(groupCandidates(data, data.candidates, {assessment, environment: 'in_vivo'}).length, 4);
+    data.candidates[0].metrics[other].value = .6;
+    assert.equal(groupCandidates(data, data.candidates, {assessment, environment: 'in_vivo'}).length, 5);
+    const first = {...clone(data.candidates[0]), id: 'named-a', origin: 'named', specification_index: 0};
+    const second = {...clone(first), id: 'named-b', specification_index: 1};
+    data.candidates.push(first, second); freeze(data);
+    const groups = groupCandidates(data, data.candidates, {assessment, environment: 'in_vivo'});
+    assert.equal(groups.length, 7);
+    assert.equal(groups.at(-2), first); assert.equal(groups.at(-1), second);
+});
+
+test('selected plot scopes group only selected members and keep representative values, counts, and matching IDs', () => {
+    const data = equivalentRecoveryPayload(), assessment = assessments(data)[0]; freeze(data);
+    const selectedIds = ['s-0', 's-4', 's-15'];
+    const view = matrix(data, {environment: 'in_vivo', singleEnvironment: true});
+    const result = performance(data, {environment: 'in_vivo', metric, scope: 'selected', selectedIds, matrix: view, assessment});
+    assert.equal(result.candidateCount, 3); assert.equal(result.requestedCount, 2); assert.equal(result.availableCount, 2);
+    const trace = result.specification.data[0];
+    assert.deepEqual(trace.meta.candidate_groups, [['s-0', 's-4'], ['s-15']]);
+    assert.deepEqual(trace.y, [1 / 3, 1 / 28]);
+    assert.deepEqual(trace.customdata[0].slice(0, 2), [8, 10]);
+    assert.match(trace.customdata[0][5], /D01, D05/);
+    assert.equal(trace.mode, 'markers');
+    const all = performance(data, {environment: 'in_vivo', metric, scope: 'all', matrix: view, assessment});
+    assert.equal(all.requestedCount, 4); assert.ok(all.specification.data.every(trace => trace.mode === 'lines+markers'));
+});
+
+test('joint outputs and older payloads retain every candidate rather than assuming schedule equivalence', () => {
+    const data = equivalentRecoveryPayload(); freeze(data);
+    assert.equal(groupCandidates(data, data.candidates, {assessment: {environments: ['in_vitro', 'in_vivo']}, environment: 'in_vivo'}).length, 16);
+    const legacy = overview('independent', [3, 7], [1, 4]); freeze(legacy);
+    assert.equal(groupCandidates(legacy, legacy.candidates, {assessment: assessments(legacy)[0], environment: 'in_vivo'}).length, 16);
+});
 
 test('joint matrices sort allocation pairs numerically and retain rectangular independent sweeps without named designs', () => {
     const data = overview('independent', [7, 3], [4, 1]);

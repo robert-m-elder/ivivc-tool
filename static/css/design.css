@@ -657,7 +657,12 @@
 /* Numerical sweep grids and plots share the existing result-control sizing. */
 .design-page .design-combined-matrix { margin: .5rem 0 1.25rem; }
 .design-page .design-combined-matrix > h4 { margin: 0 0 .75rem; }
-.design-page .design-combined-matrix-layout { max-width: 28rem; }
+.design-page .design-combined-visualization { margin: .75rem 0 1.25rem; padding: .75rem; border: 1px solid var(--design-border); border-radius: var(--app-radius-small); }
+.design-page .design-combined-visualization > summary { font-weight: 600; cursor: pointer; }
+.design-page .design-combined-visualization[open] > summary { margin-bottom: .75rem; }
+.design-page .design-combined-visual-view { max-width: 28rem; }
+.design-page .design-combined-screening-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.design-page .design-combined-performance > h4 { margin: .25rem 0 .75rem; }
 .design-page .design-combined-matrix-scroll { max-height: 30rem; overflow: auto; }
 .design-page .design-combined-matrix-table[data-combined-matrix-mode="joint"] { border-collapse: separate; border-spacing: 0; }
 .design-page .design-combined-matrix-table[data-combined-matrix-mode="joint"] thead { position: sticky; top: 0; z-index: 2; }
@@ -683,7 +688,6 @@
 }
 .design-page .design-combined-performance,
 .design-page .design-combined-all-outcomes { margin-top: 1rem; }
-.design-page .design-combined-performance > summary,
 .design-page .design-combined-all-outcomes > summary,
 .design-page [data-combined-supporting] > summary {
     font-weight: 600;

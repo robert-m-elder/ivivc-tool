@@ -210,12 +210,16 @@ class CombinedResultsOrganization(unittest.TestCase):
 
     def test_candidate_controls_share_scope_and_keep_full_records_in_closed_details(self):
         context, tree = self.render()
-        shared, = tree.marked('data-combined-comparison-controls')
+        plot, = tree.marked('data-combined-effort-panel')
         scope, = tree.marked('data-combined-view-scope')
-        self.assertIn(shared, scope['ancestors'])
+        self.assertIn(plot, scope['ancestors'])
         choices = [node['attrs'].get('value') for node in tree.nodes
                    if node['tag'] == 'option' and scope in node['ancestors']]
         self.assertEqual(choices, ['slice', 'all', 'selected'])
+        table_scope, = tree.marked('data-combined-screening-scope')
+        table_choices = [node for node in tree.nodes if node['tag'] == 'option' and table_scope in node['ancestors']]
+        self.assertEqual([node['attrs']['value'] for node in table_choices], ['all', 'selected'])
+        self.assertIn('selected', table_choices[0]['attrs'])
         sort, = tree.marked('data-combined-screening-sort')
         sorts = [node['attrs'].get('value') for node in tree.nodes
                  if node['tag'] == 'option' and sort in node['ancestors']]

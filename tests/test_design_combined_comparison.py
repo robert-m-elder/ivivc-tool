@@ -26,6 +26,16 @@ class CombinedIntegratedComparison(unittest.TestCase):
 
     def assert_inspection_identity(self, result, context):
         identifiers = {row['name']: row['id'] for row in context['comparison_overview']['candidates']}
+        for row in context['comparison_overview']['candidates']:
+            design = result.designs.get(row['name'])
+            for side in result.settings['active_sides']:
+                schedule = row['schedules'][side]
+                if design is None:
+                    self.assertIsNone(schedule)
+                    continue
+                self.assertEqual(schedule['times'], [float(time) for time in getattr(design, side + '_times')])
+                model = getattr(design, side + '_observation_model')
+                self.assertEqual(schedule['observation_model'], None if model is None else model.to_metadata())
         self.assertEqual([item['side'] for item in context['schedule_timelines']],
                          list(result.settings['active_sides']))
         for timeline in context['schedule_timelines']:

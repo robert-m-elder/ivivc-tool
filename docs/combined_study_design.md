@@ -369,8 +369,11 @@ Import mappings, detailed parameters, response transformations, reference-update
 diagnostics, and empirical ratio weights stay collapsed nearby. **References**
 in the navigation returns to this section.
 
-The matrix and performance plot follow, then the compact screening table and
-selected schedule and recovery/IVIVC plots. Both overview views stay visible.
+An initially open **Visual comparison** panel follows. Its **View** selector
+shows one of **Joint allocation matrix**, **N × n matrix**, or **Effort plot**
+at a time. The compact candidate table stays visible below the panel, followed
+by selected schedule and recovery/IVIVC plots. Collapsing Visual comparison
+leaves the candidate table and inspection controls available.
 The collapsed **Exact times and explanations** and **Sampling counts and timing
 checks** panels sit with the selected sampling timelines. Each recovery and
 IVIVC plot has its own closed values-and-diagnostics panel, including distributions,
@@ -413,15 +416,29 @@ titles use short labels, such as **In vivo · Median interval width**. Full outc
 names and units remain in hover text and accessible descriptions. Each value
 retains its own availability count and denominator.
 
-The shared controls above the matrix and plot choose the sampling counts to
-explore. Curve recovery automatically uses its own environment. Outputs that
-depend on both environments offer **Explore counts in** when both have proposed
-measurements. A fixed or retained-only companion does not need another count
-selector. A single applicable environment is identified in text. One companion
-allocation selector fixes the other environment's N and n for the plot/table
-slice and the optional N-by-n matrix; its label names that environment. The
-joint allocation matrix keeps the full independent sweep. Environment and companion
-choices are retained when switching assessments.
+Count controls sit inside Visual comparison, beside the view they affect.
+Single-environment outputs, including curve recovery, start with an N × n
+matrix when a grid exists; outputs that depend on both environments start
+with the joint allocation matrix when available. Named-only results start
+with the effort plot. Only applicable views are offered. View, metric,
+count-environment, and plot preferences are remembered by assessment.
+
+Curve recovery automatically uses its own environment and includes every
+companion allocation. Equivalent variants within a systematic sweep or named
+specification share one displayed result when their actual sampling times,
+measurement model, sampling effort, and all comparison metrics for the
+assessment agree. This does not combine different numerical values. Older
+records without actual schedule metadata, unavailable joint candidates, and
+differing schedules or outcomes stay separate. Group links in the N × n
+matrix reveal the matching joint designs in the candidate table; grouped
+plot hovers identify their D IDs.
+
+Outputs that depend on both environments offer **Explore counts in** for
+the N × n matrix and effort plot when both environments have proposed
+measurements. A fixed companion selector appears beside these views when
+it defines a count slice. It is hidden for a full joint matrix, for
+single-environment outputs, and for an effort plot showing all or selected
+designs. A single applicable environment is identified in text.
 
 **IVIVC: in vivo time at response levels** identifies the observed-response
 inverse relationship assessment. It uses the fitted in vivo curve to estimate
@@ -440,15 +457,14 @@ details help identify very large or failed fits that a modest median can hide.
 The statistic change applies to every recovery model, including Logistic;
 model fitting, interval calculations, and availability rules are unchanged.
 
-**Candidates in plot and table** applies one filter to both views. **Current slice
-and named designs** starts with the displayed sweep slice and all named designs;
-**All candidates** shows the full comparison, including generation failures;
-**Show selected** shows the designs checked for inspection, even when they belong
-to other slices. The matrix keeps its count grid in every view. When no systematic
-grid is available, All candidates and Show selected remain usable. With no selected
-designs, Show selected displays an empty view and explains how to return to the
-candidate list. The table status states how many designs are visible and how many
-selected designs are outside the current view.
+The candidate table has independent **Candidates in table** and **Sort
+candidate table** controls directly above it. It starts with **All candidates**.
+**Show selected** displays the designs checked for inspection. Choosing an
+equivalent-schedule group in the N × n matrix adds a **Matching designs**
+filter. Changing the visual view, count slice, or plot scope preserves the
+table's filter, sort, and selections. Choose All candidates to clear a linked
+filter. The table status reports visible/total designs and selections outside
+the table view. An empty selected view explains how to return to all candidates.
 
 **Designs and selected outcome** shows a stable input-order ID (D01, D02, …), a
 compact (N, n) pair for each environment, and the selected outcome. Named designs
@@ -476,8 +492,8 @@ accessible description and in **All outcomes** in Supporting information. The si
 is stated once when available; IVIVC counts can instead refer to point
 calculations or estimate/truth pairs.
 
-For independent sweeps in both environments, **Systematic sweep matrix** starts
-with **Joint allocations: in vitro × in vivo**. Rows are requested in vitro
+For independent sweeps in both environments, the **Joint allocation matrix**
+view shows all joint allocations. Rows are requested in vitro
 (N, n) pairs; columns are requested in vivo pairs, both sorted by N then n. Each
 cell shows its design ID and the selected metric with availability. Shading
 runs from lighter to darker as the numeric value increases, using the full
@@ -488,36 +504,41 @@ candidates in a cell retain separate values. Counts and outcomes are never
 averaged across allocations. The grid scrolls with its headers visible.
 
 The joint matrix stays on the full independent sweep when the environment,
-fixed companion counts, or plot/table candidate filter changes. Choose a
+fixed companion counts, or candidate-table filter changes. Choose a
 cell's design ID to reveal that design in the candidate table with Details
-expanded. If needed, the candidate filter changes to All candidates; the
+expanded. If needed, the table filter changes to All candidates; the
 current sort and Inspect selections stay intact. Use Inspect to add the design
 to the detailed plots. Named designs stay in the plot and candidate table.
 
-**Matrix layout** also offers **N × n in the explored environment**. This places
-new distinct times in rows and replicates per time in columns for the current
-companion allocation. Matched and single-environment sweeps use this layout
-without an extra layout choice. Matched sweeps use the joint count pairs directly.
-An explicitly selected environment is never replaced with the other's count
-grid. If no applicable grid exists, the matrix is omitted; the shared candidate
-filter still controls the plot and table.
+The **N × n matrix** view places new distinct times in rows and replicates
+per time in columns. Single-environment outputs include all companion
+allocations, grouping only equivalent schedule variants and comparison
+results. Joint outputs use the selected companion allocation. Matched sweeps
+keep their requested counts. An explicitly selected environment is never
+replaced with the other's count grid. When there is no applicable grid,
+the effort plot and complete candidate table remain available.
 
 For the observed-response inverse IVIVC method, values can repeat across
 in vitro rows at the same in vivo allocation: the in vitro fit does not enter
 the inverse estimates. Its fit availability can still affect which outcomes
 are available.
 
-The **Sampling effort and outcomes** plot shows the same selected outcome
-against additional times, replicates per proposed time, or new measurements in
-the environment identified by the shared controls. **Plot horizontal axis** chooses the count
-quantity; **Candidates in plot and table** controls the candidate scope.
-**All candidates** gives a scatter view of the full comparison; **Show selected**
-uses markers for selected designs from any slice.
-Systematic lines compare candidates at fixed replicate counts, or fixed
+The **Effort plot** view shows the selected outcome against new distinct
+times, replicates per proposed time, or new measurements. Its horizontal-axis
+and **Designs in plot** controls sit with the plot. For a single-environment
+output, choose **All schedules** or **Show selected**; equivalent variants
+share a marker or series value. Joint outputs also offer **Current slice and
+named designs** and **All candidates**. The latter gives a scatter view of the
+full comparison; selected designs likewise use markers across count slices.
+
+Systematic lines compare schedules at fixed replicate counts, or fixed
 time counts when replicates form the horizontal axis. Gaps retain unavailable
 outcomes. Generated times can change with replicate count, so these comparisons
-do not isolate replication at unchanged sampling times. Named designs remain
-separate markers and are not added to matrix cells.
+do not isolate replication at unchanged sampling times. Named specifications
+retain separate markers and remain outside systematic matrix cells.
+Switching visual views or collapsing and reopening the panel preserves an
+unchanged effort plot's zoom and legend state. A changed plot is rendered
+when it becomes visible.
 
 The horizontal axis focuses on the counts in the displayed comparison rather
 than starting at zero. A retained-only design still appears at its actual zero
@@ -539,7 +560,7 @@ future replicate count.
 Use the **Inspect** checkboxes in **Designs and selected outcome** to compare up to
 five designs in the detailed sections below. Changes take effect immediately.
 Filtering and sorting preserve selections and their colors, including selections
-outside the current slice. Use Show selected to review or remove those selections.
+outside the current table view. Use the table’s Show selected option to review or remove those selections.
 The first requested candidate is
 selected initially; this is an input-order default, not a performance ranking.
 Colors stay consistent across the selected schedules, recovery curves, and

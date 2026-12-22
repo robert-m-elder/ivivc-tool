@@ -1,5 +1,5 @@
-<details class="design-combined-performance" data-combined-effort-panel open>
-    <summary>Sampling effort and outcomes</summary>
+<section class="design-combined-performance" data-combined-effort-panel aria-labelledby="combined-effort-heading" hidden>
+    <h4 id="combined-effort-heading">Sampling effort and outcomes</h4>
     <div class="design-field-grid design-combined-performance-grid">
         <div class="design-field">
             <label for="combined-effort-axis">Plot horizontal axis</label>
@@ -9,6 +9,15 @@
                 <option value="measurements">New measurements</option>
             </select>
         </div>
+        <div class="design-field">
+            <label for="combined-view-scope">Designs in plot</label>
+            <select id="combined-view-scope" data-combined-view-scope aria-describedby="combined-view-scope-help" disabled>
+                <option value="slice" selected>Current slice and named designs</option>
+                <option value="all">All candidates</option>
+                <option value="selected">Show selected</option>
+            </select>
+            <p id="combined-view-scope-help" class="design-help">This control applies to the effort plot.</p>
+        </div>
     </div>
     <p class="design-help">Lines compare complete generated schedules; their actual times can change with replicate count. Gaps indicate unavailable outcomes. Named designs use separate markers. Counts stay separate by environment and do not represent a common cost or number of animals. Changing the display does not run another simulation.</p>
     <p class="design-help" data-combined-effort-availability role="status" aria-live="polite"></p>
@@ -17,4 +26,4 @@
         <div data-design-plot-fallback><p class="design-help">Numerical values and availability are provided in the candidate comparison table.</p></div>
         <p class="design-help" data-design-plot-status role="status" aria-live="polite"></p>
     </div>
-</details>
+</section>
