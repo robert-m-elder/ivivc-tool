@@ -1,0 +1,24 @@
+<details class="design-combined-visualization" data-combined-visualization open>
+    <summary id="combined-visualization-heading">Visual comparison</summary>
+    <div class="design-field design-combined-visual-view">
+        <label for="combined-visual-view">View</label>
+        <select id="combined-visual-view" data-combined-visual-view aria-describedby="combined-counts-context" disabled>
+            <option value="joint">Joint allocation matrix</option>
+            <option value="slice">N × n matrix</option>
+            <option value="plot">Effort plot</option>
+        </select>
+    </div>
+    <div class="design-field-grid" data-combined-visual-controls>
+        <div class="design-field" data-combined-effort-environment-field hidden>
+            <label for="combined-effort-environment">Explore counts in</label>
+            <select id="combined-effort-environment" data-combined-effort-environment aria-describedby="combined-counts-context" disabled></select>
+        </div>
+        <div class="design-field" data-combined-companion-field hidden>
+            <label for="combined-companion-allocation" data-combined-companion-label>Fixed counts in the other environment</label>
+            <select id="combined-companion-allocation" data-combined-companion-select aria-describedby="combined-counts-context" disabled></select>
+        </div>
+    </div>
+    <p id="combined-counts-context" class="design-help" data-combined-counts-context></p>
+    {% include 'design/_combined_matrix.html' %}
+    {% include 'design/_combined_comparison_plot.html' %}
+</details>
