@@ -164,6 +164,15 @@ If an imported target is needed to count
 the evaluation points, the complete point-draw total is checked during
 calculation. The summary does not predict elapsed runtime.
 
+Repeated IVIVC assessments calculate time constants and their sampled uncertainty
+only when the selected prediction method is time-constant rescaling. Response
+ratios and observed-response inverse mapping retain both calibration fits but
+omit these unused derived quantities. Starting-point searches retain their full
+random and model-specific starting sets, seeds and optimization settings. Their
+objective evaluations share the enclosing optimizer's runtime-warning filter
+and use one finite-value check; the residual weighting and sum-of-squares
+objective are unchanged. Study counts and uncertainty-draw defaults are unchanged.
+
 While calculating, the spinner shows **Processed X / Y candidate-study
 simulations**, the current design and assessment, and that assessment's study
 count. Each candidate-study counts once across the selected recoveries and IVIVC;

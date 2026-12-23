@@ -17,6 +17,7 @@ def make_pair_fitter(
     analysis_config: Mapping[str, object] | None = None,
     config_defaults: Mapping[str, object] | None = None,
     profile_fitter: Callable[..., ProfileFit] = fit_profile,
+    calculate_tau: bool = True,
 ) -> Callable[[Approach2ModelPair], IVIVCModelFit]:
     """Bind two profiles/settings and return a fitter for validated model pairs.
 
@@ -24,6 +25,9 @@ def make_pair_fitter(
     it is used; no cache is shared across analyses. Both successful fits and
     failed attempts are reused by environment/model. Results that share a
     component reference the same ``ProfileFit`` instance.
+
+    ``calculate_tau=False`` omits only derived time constants and their sampled
+    uncertainty. The default retains them for callers that may use tau rescaling.
 
     Registry eligibility is checked by the caller's selection parser. Passing
     the caller's profile fitter preserves the API and legacy adapter test seams
@@ -35,7 +39,7 @@ def make_pair_fitter(
         'analysis_config': None if analysis_config is None else dict(analysis_config),
         'config_defaults': None if config_defaults is None else dict(config_defaults),
         'approach_id': 'approach2',
-        'calculate_tau': True,
+        'calculate_tau': calculate_tau,
     }
     outcomes: dict[tuple[str, str], ProfileFit | Exception] = {}
 

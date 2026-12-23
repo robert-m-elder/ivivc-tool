@@ -201,6 +201,8 @@ def assess_ivivc_calibration(
     No measurements or future in vivo measurement noise are generated here.
     Propagation clones a supplied RNG so it cannot advance a study's noise
     stream, and adding a target does not alter relationship intervals.
+    Time constants and their uncertainty are calculated only for ``tau_ratio``;
+    other methods leave the retained profile fits' derived tau fields unset.
 
     Invalid configuration raises. Data/preprocessing, fitting, and evaluation
     failures are recorded by stage unless ``fail_fast`` is true. A failure in
@@ -317,7 +319,7 @@ def assess_ivivc_calibration(
     try:
         result.analysis = fit_ivivc(
             prepared, selections=selection, selected_metrics=['rmse'],
-            analysis_config=config, fail_fast=fail_fast,
+            analysis_config=config, fail_fast=fail_fast, calculate_tau=method == 'tau_ratio',
         )
         if selection in result.analysis.errors:
             result.errors['fit'] = result.analysis.errors[selection]

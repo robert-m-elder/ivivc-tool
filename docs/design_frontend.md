@@ -2070,6 +2070,19 @@ median of sampled truth values. Clearing the selection leaves that generating
 context while removing candidate estimates and ranges. Its numerical values
 and an explicit explanation when unavailable are rendered without JavaScript.
 
+The repeated calibration assessor requests derived time constants and their
+sampled uncertainty only for `tau_ratio`. Response-ratio and observed-response
+inverse assessments still fit both environments, retaining the same coefficients,
+covariances and selected output evaluations. Their unused profile `tau_estimate`
+and `tau_sd` fields remain unset. The general `fit_ivivc` API defaults to
+`calculate_tau=True`; callers restricted to methods that do not need tau can opt
+out explicitly with `calculate_tau=False`. Approach 1 continues to omit tau.
+The shared starting-value search retains its complete random/model-specific
+start set, optimizer and seed. Runtime warnings are suppressed around each
+optimizer, including in process workers, instead of resetting that filter at
+every objective evaluation. A single finite-value check replaces separate NaN
+and infinity checks; the weighted/unweighted residual sum of squares is unchanged.
+
 Relationships keep the selected method's native quantity and coordinate:
 response ratio versus in vitro time, in vivo versus in vitro time, time versus
 response, or a scalar time-constant ratio compared by design. Target predictions

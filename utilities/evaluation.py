@@ -192,25 +192,28 @@ def _validated_observation_sigma(sigma, n_observations):
 
 
 def auto_grid_search(func, x, y, param_min=-1e6, param_max=1e6, num_points=100, num_cores=None, random_state=12345, initial_points=None, *, sigma=None):
-    """Search for starting values using the same residual weights as fitting."""
+    """Search for starting values using the same residual weights as fitting.
+
+    Each optimizer's warning scope also covers its objective evaluations, so
+    the inner loop need not rebuild the same filter for every model call.
+    """
     sigma = _validated_observation_sigma(sigma, len(y))
     num_params = len(inspect.signature(func).parameters) - 1  # subtract 1 for 'x'
     rng = np.random.default_rng(None if random_state in (None, '') else int(random_state))
     
-    # Define the objective function with warning filter
+    # Runtime warnings are suppressed once around each optimizer below. This
+    # also applies when joblib executes an optimizer in a child process.
     def objective(params):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            try:
-                pred = func(x, *params)
-                if np.any(np.isnan(pred)) or np.any(np.isinf(pred)):
-                    return np.inf
-                residuals = y - pred
-                if sigma is not None:
-                    residuals = residuals / sigma
-                return np.sum(residuals**2)
-            except Exception:
+        try:
+            pred = func(x, *params)
+            if not np.all(np.isfinite(pred)):
                 return np.inf
+            residuals = y - pred
+            if sigma is not None:
+                residuals = residuals / sigma
+            return np.sum(residuals**2)
+        except Exception:
+            return np.inf
     
     # Generate random starting points. Bounds are interpreted directly in real
     # space, while magnitudes are sampled logarithmically within those bounds.
@@ -232,7 +235,6 @@ def auto_grid_search(func, x, y, param_min=-1e6, param_max=1e6, num_points=100, 
     def minimize_wrapper(x0):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
-            #return sp.optimize.minimize(objective, x0, method='BFGS', tol=1e-4)
             return sp.optimize.minimize(objective, x0, method='Nelder-Mead')
 
     # Parallel optimization with warning filter

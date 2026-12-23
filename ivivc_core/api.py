@@ -196,6 +196,7 @@ def fit_ivivc(
     analysis_config: Mapping[str, object] | None = None,
     config_defaults: Mapping[str, object] | None = None,
     fail_fast: bool = False,
+    calculate_tau: bool = True,
 ) -> IVIVCAnalysis:
     """Fit selected IVIVC approaches without creating presentation output.
 
@@ -219,7 +220,15 @@ def fit_ivivc(
     Component fitting failures identify the environment and model. Mixed pairs
     support all three Approach 2 prediction methods and their ensembles,
     subject to each method's existing numerical availability checks.
+
+    ``calculate_tau`` defaults to True for Approach 2. Callers restricted to
+    response-ratio or inverse-response outputs can set it to False to omit
+    derived time constants and their uncertainty; profile fitting is unchanged.
+    Such analyses do not provide the time constants required by tau rescaling.
+    Approach 1 continues to fit its time mapping without calculating tau.
     """
+    if not isinstance(calculate_tau, (bool, np.bool_)):
+        raise TypeError('calculate_tau must be a boolean.')
     if not prepared_data.has_in_vivo:
         raise ValueError('Paired in vitro and in vivo data are required for IVIVC fitting.')
     _validate_calibration_uncertainty_transport(prepared_data)
@@ -234,6 +243,7 @@ def fit_ivivc(
         analysis_config=analysis_config,
         config_defaults=config_defaults,
         profile_fitter=fit_profile,
+        calculate_tau=bool(calculate_tau),
     )
 
     for selection in dict.fromkeys(_as_string_tuple(selections)):
