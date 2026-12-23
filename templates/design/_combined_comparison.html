@@ -53,6 +53,8 @@
             {% for environment in comparison_overview.environments %}
             <option value="{{ environment.key }}-times">{{ environment.label }}: N, then n</option>
             <option value="{{ environment.key }}-replicates">{{ environment.label }}: n, then N</option>
+            <option value="{{ environment.key }}-measurements-asc">{{ environment.label }}: new measurements, low to high</option>
+            <option value="{{ environment.key }}-measurements-desc">{{ environment.label }}: new measurements, high to low</option>
             {% endfor %}
         </select>
     </div>
@@ -65,11 +67,11 @@
     </div>
     <div id="combined-screening-table" class="design-preview-table design-combined-screening" data-combined-screening tabindex="0" role="region" aria-labelledby="combined-screening-heading" aria-describedby="combined-screening-help">
         <table>
-            <caption class="design-sr-only">Candidate allocations (N, n) and the selected outcome; expand a candidate for its full details</caption>
+            <caption class="design-sr-only">Candidate allocations (N, n), actual new measurements, and the selected outcome; expand a candidate for its full details</caption>
             <thead><tr>
                 <th scope="col">Inspect</th>
                 <th scope="col">Candidate</th>
-                {% for environment in comparison_overview.environments %}<th scope="col">{{ environment.label }}<br>(N, n)</th>{% endfor %}
+                {% for environment in comparison_overview.environments %}<th scope="col">{{ environment.label }}<br>(N, n) · new measurements</th>{% endfor %}
                 <th scope="col" data-combined-screening-heading{% if screening.metric is not none %} title="{{ screening.metric.label }} ({{ screening.metric.quantity_label }})" aria-label="Selected outcome: {{ screening.metric.label }} ({{ screening.metric.quantity_label }})"{% endif %}>Selected outcome</th>
                 <th scope="col" data-combined-screening-availability-heading{% if screening.all_complete %} hidden{% endif %}>Availability</th>
             </tr></thead>
@@ -92,7 +94,7 @@
                     </label></td>
                     <th scope="row">
                         <details class="design-combined-candidate-details" data-combined-candidate-details>
-                            <summary data-combined-candidate-summary><span class="design-combined-candidate-id">{{ display_id }}</span>{% if candidate.origin != 'systematic' %} · {{ candidate.specification_name or candidate.name }}{% endif %} <span class="design-combined-candidate-detail-label">Details{% if notice_count %} · {{ notice_count }} {% if notice_count == 1 %}notice{% else %}notices{% endif %}{% endif %}</span></summary>
+                            <summary data-combined-candidate-summary><span class="design-combined-candidate-id">{{ display_id }}</span> · {% if candidate.origin == 'systematic' %}Systematic{% else %}{{ candidate.specification_name or candidate.name }}{% endif %} <span class="design-combined-candidate-detail-label">Details{% if notice_count %} · {{ notice_count }} {% if notice_count == 1 %}notice{% else %}notices{% endif %}{% endif %}</span></summary>
                             <p>{{ candidate.name }}</p>
                             {% for environment in comparison_overview.environments %}
                             {% set effort = candidate.effort[environment.key] %}
@@ -106,7 +108,18 @@
                     {% for environment in comparison_overview.environments %}
                     {% set effort = candidate.effort[environment.key] %}
                     {% set requested = (candidate.get('allocation') or {}).get(environment.key) %}
-                    <td class="design-combined-screening-effort">{% if effort is not none %}{% if effort.measurements == 0 %}Retained only{% else %}<span class="design-combined-count-pair" aria-label="{{ environment.label }}: N = {{ effort.additional }}, n = {{ effort.get('replicates') if effort.get('replicates') is not none else 'unavailable' }}">({{ effort.additional }}, {{ effort.get('replicates') if effort.get('replicates') is not none else '—' }})</span>{% endif %}{% elif requested %}<span class="design-combined-count-pair">({{ requested.get('number_of_times') if requested.get('number_of_times') is not none else '—' }}, {{ requested.get('replicates') if requested.get('replicates') is not none else '—' }})</span><span class="design-combined-requested-counts">Requested</span>{% else %}—{% endif %}</td>
+                    {% set measurements = effort.get('measurements') if effort is not none else none %}
+                    {% set measurement_description = environment.label ~ ': ' ~ (measurements ~ ' actual new measurements, including measurements at repeated retained times' if measurements is not none else 'actual new measurements unavailable') %}
+                    <td class="design-combined-screening-effort">
+                        {% if effort is not none %}
+                            {% if measurements == 0 %}Retained only{% else %}
+                            <span class="design-combined-count-pair" aria-label="{{ environment.label }}: N = {{ effort.additional }}, n = {{ effort.get('replicates') if effort.get('replicates') is not none else 'unavailable' }}">({{ effort.additional }}, {{ effort.get('replicates') if effort.get('replicates') is not none else '—' }})</span>
+                            {% endif %}
+                        {% elif requested %}
+                            <span class="design-combined-count-pair">({{ requested.get('number_of_times') if requested.get('number_of_times') is not none else '—' }}, {{ requested.get('replicates') if requested.get('replicates') is not none else '—' }})</span><span class="design-combined-requested-counts">Requested</span>
+                        {% else %}—{% endif %}
+                        <span class="design-combined-new-measurements" data-combined-screening-measurements="{{ environment.key }}" title="{{ measurement_description }}" aria-label="{{ measurement_description }}">{{ measurements if measurements is not none else '—' }} new</span>
+                    </td>
                     {% endfor %}
                     <td data-combined-screening-value title="{{ description }}" aria-label="{{ description }}">{{ value_text }}</td>
                     <td data-combined-screening-availability title="{{ description }}" aria-label="{{ description }}"{% if screening.all_complete %} hidden{% endif %}>{% if not candidate.simulated %}Not simulated{% elif complete %}{% elif available or beyond %}{{ count_text }}{% else %}Unavailable{% if value is not none and value.total > 0 %} · {{ count_text }}{% endif %}{% endif %}</td>
@@ -115,5 +128,5 @@
         </table>
     </div>
     <p class="design-help" data-combined-screening-empty role="status" hidden>No designs in this table view. Choose All candidates to select designs for inspection.</p>
-    <p id="combined-screening-help" class="design-help">Pairs show (N, n): new distinct times and independent replicates per proposed time. N includes a new distinct zero and excludes retained times; n applies only to proposed measurements. With only a retained zero, N = 3 gives four total distinct times. Expand Details for full names, total times, repeated times, new measurements, and notices. D IDs follow input order and stay fixed when sorting. Count sorts ascend; unavailable outcomes sort last in either direction. Availability appears when incomplete; full counts remain beside each plot and in All outcomes. A dash means unavailable. Counts stay separate by environment.</p>
+    <p id="combined-screening-help" class="design-help">Pairs show (N, n): new distinct times and independent replicates per proposed time. N includes a new distinct zero and excludes retained times; n applies only to proposed measurements. The second line shows actual new measurements, including measurements at repeated retained times; these can exceed N × n. With only a retained zero, N = 3 gives four total distinct times. Expand Details for full names, total times, repeated times, and notices. D IDs follow input order and stay fixed when sorting. New measurements can be sorted in either direction; N/n sorts ascend. Unknown counts and unavailable outcomes sort last in either direction. Availability appears when incomplete; full counts remain beside each plot and in All outcomes. A dash means unavailable. Counts stay separate by environment.</p>
 </section>

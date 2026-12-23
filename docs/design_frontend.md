@@ -1332,7 +1332,12 @@ server-rendered table retains every requested candidate in input order, includin
 generated variants that could not be simulated. Compact rows use stable D01,
 D02, … display IDs and each environment's (N, n) pair. IDs are assigned by the
 presenter in manifest order and do not replace the manifest IDs used for selection.
-Named rows also show their base specification name. Native closed Details retain
+Systematic rows show **D01 · Systematic**; named rows show their base specification
+name. Each environment's second line shows actual new measurements as **12 new**,
+with the full meaning in its hover and accessible label. These counts include
+measurements at revisited retained times and may exceed N × n. Retained-only
+counts stay zero; unknown actual counts stay unavailable, including when the row
+has a requested allocation. Native closed Details retain
 the full expanded name, total distinct times, new measurements, repeated existing
 times, and generation/timing notices. The summary retains a notice count.
 Retained-only environments have an explicit label and no future replication;
@@ -1448,9 +1453,14 @@ The selected metric supplies raw, finite, positive-availability values for the
 color range; not-simulated and beyond-horizon outcomes do not enter it. No
 simulation, fitting, metric aggregation, or candidate payload mutation occurs.
 
-The HTML grid shows stable D IDs, the selected value, and incomplete availability
-with its denominator; full names, allocation pairs, units, counts, and unrounded
-values remain in descriptions. A light-to-dark blue scale means increasing
+The HTML joint grid shows stable D IDs, the selected value, and a compact Partial
+marker for incomplete availability, including partial beyond-horizon outcomes.
+Unavailable, not-simulated, and beyond-horizon states stay explicit. Denominator
+prose is omitted from visible joint cells, including duplicate entries, while
+full names, allocation pairs, units, exact counts, and unrounded values remain
+in descriptions. Design links expose these counts in their title and accessible
+label as well. The candidate table and full outcome records keep their counts.
+A light-to-dark blue scale means increasing
 value, and every cell retains text independently of color. Constant values use
 a solid middle shade and a constant-value legend. Missing values retain their
 status without numeric shading. The grid works without Plotly, uses a bounded
@@ -1479,13 +1489,17 @@ variants can use the existing fixed-N or fixed-n systematic series without
 introducing duplicate coordinates.
 
 The table's sort control offers input order, either direction of the selected metric,
-and N then n / n then N ascending for each environment. Pure helpers in
+actual new measurements ascending or descending for each environment, and N then n /
+n then N ascending. Pure helpers in
 `design-combined-views.js` select and sort references to existing candidates without
 mutating the payload or pooling values. Metric sorting uses raw finite values with
 positive availability; unavailable, nonfinite, not-simulated, and beyond-horizon
-outcomes stay last in both directions. Ties use original input order. Count sorting
-uses actual effort first and requested counts only when effort is unavailable;
-unknown counts stay last and retained replication remains unknown.
+outcomes stay last in both directions. Ties use original input order. Measurement
+sorting reads only nonnegative integer counts from each environment's recorded
+effort; zero is valid and unknown counts stay last in either direction. Requested
+N × n never replaces an unknown actual measurement count. N/n sorting uses actual
+effort first and requested counts only when effort is unavailable; unknown counts
+stay last and retained replication remains unknown.
 
 The controller hides rows for filtering and moves existing row elements for sorting,
 preserving checkboxes, open details, and colors. Sorting only refreshes the table;

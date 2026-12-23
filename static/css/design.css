@@ -677,6 +677,11 @@
     background: linear-gradient(to right, #f5f9fc, #91bed0);
 }
 .design-page .design-combined-matrix-table td[data-combined-shaded] { color: #20313d; }
+.design-page .design-combined-matrix-partial {
+    display: inline-block; margin-inline-start: .35rem; padding: .05rem .3rem;
+    border: 1px solid var(--design-border); border-radius: var(--app-radius-small);
+    background: var(--app-warning-surface); color: #20313d; font-size: .8rem; font-weight: normal;
+}
 .design-page .design-combined-matrix-link {
     display: block; width: auto; min-height: 1.5rem; padding: .1rem .2rem; margin: 0 0 .25rem;
     background: transparent; border: 1px solid transparent; color: inherit; font-size: .875rem; text-decoration: underline;
@@ -739,6 +744,7 @@
 .design-page .design-combined-screening [data-combined-screening-heading] { min-width: 9rem; max-width: 13rem; overflow-wrap: normal; }
 .design-page .design-combined-screening-effort { min-width: 6rem; }
 .design-page .design-combined-count-pair { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.design-page .design-combined-new-measurements { display: block; white-space: nowrap; font-size: .875em; font-variant-numeric: tabular-nums; }
 .design-page .design-combined-requested-counts,
 .design-page .design-combined-candidate-detail-label { display: block; font-size: .85em; font-weight: normal; }
 .design-page .design-combined-candidate-details { font-weight: normal; }

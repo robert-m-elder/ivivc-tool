@@ -12,6 +12,7 @@ from utilities.design_combined_comparison import build_combined_comparison
 from utilities.design_combined_results import present_combined_result
 from test_design_combined import CANDIDATE, RenderedResult, course, ivivc_form, run
 from test_design_combined_generation import generated_form, timing_window
+from test_design_combined_presentation import ResultTree
 
 try:
     from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -295,6 +296,14 @@ class CombinedIntegratedComparison(unittest.TestCase):
             rendered.feed(page)
             self.assertFalse(any(tag == 'tag-marker' for tag, _ in rendered.elements))
             self.assertIn('Candidate &lt;tag-marker&gt;', page)
+            tree = ResultTree(page)
+            for candidate, table_row in zip(overview['candidates'], tree.marked('data-combined-screening-row')):
+                counters = {node['attrs']['data-combined-screening-measurements']: node
+                            for node in tree.marked('data-combined-screening-measurements') if table_row in node['ancestors']}
+                effort = candidate['effort']['in_vivo']
+                self.assertEqual(counters['in_vivo']['text'], f"{effort['measurements']} new")
+                self.assertNotEqual(effort['measurements'], effort['additional'] * effort['replicates'])
+                self.assertEqual(counters['in_vitro']['text'], '0 new')
             identifiers = [attrs['id'] for _, attrs in rendered.elements if 'id' in attrs]
             self.assertEqual(len(identifiers), len(set(identifiers)))
 

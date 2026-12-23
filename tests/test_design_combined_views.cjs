@@ -270,6 +270,30 @@ test('count sorts use actual effort, requested fallback, and unknown counts with
     }
 });
 
+test('new-measurement sorts use actual counts, preserve ties, and keep unknown effort last in both directions', () => {
+    for (const side of sides) {
+        const data = overview();
+        data.candidates = [
+            named('repeated', {effort: {[side]: {additional: 3, replicates: 2, measurements: 8}}}),
+            named('seven', {effort: {[side]: {additional: 7, replicates: 1, measurements: 7}}}),
+            named('six', {effort: {[side]: {additional: 3, replicates: 2, measurements: 6}}}),
+            named('tie', {effort: {[side]: {additional: 4, replicates: 2, measurements: 8}}}),
+            named('retained', {effort: {[side]: {additional: 0, replicates: null, measurements: 0}}}),
+            named('requested', {effort: {[side]: null}, allocation: {[side]: {number_of_times: 1, replicates: 1}}}),
+            ...[undefined, null, NaN, Infinity, -1, 1.5, '9'].map((measurements, index) =>
+                named('unknown-' + index, {effort: {[side]: {additional: 10, replicates: 3, measurements}}})),
+        ];
+        freeze(data);
+        const reversed = Object.freeze([...data.candidates].reverse());
+        const ids = direction => sortCandidates(data, reversed, {sort: side + '-measurements-' + direction}).map(candidate => candidate.id);
+        const unknown = ['requested', ...Array.from({length: 7}, (_, i) => 'unknown-' + i)];
+        assert.deepEqual(ids('asc'), ['retained', 'six', 'seven', 'repeated', 'tie', ...unknown]);
+        assert.deepEqual(ids('desc'), ['repeated', 'tie', 'seven', 'six', 'retained', ...unknown]);
+        assert.deepEqual(sortCandidates(data, reversed, {sort: 'input'}).map(candidate => candidate.id), data.candidates.map(candidate => candidate.id));
+        assert.equal(data.candidates[0].effort[side].measurements, 8);
+    }
+});
+
 test('trace UIDs are selector-safe, unique, and stable across axes and scopes without changing group keys', () => {
     const data = overview('independent', [3, 4], [1, 2]);
     const schedules = [named(), ...['Plan:early', 'Plan-early', 'Plan_early', 'Δόση💊:早い'].map((name, index) =>

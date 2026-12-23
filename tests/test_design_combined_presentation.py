@@ -224,7 +224,8 @@ class CombinedResultsOrganization(unittest.TestCase):
         sorts = [node['attrs'].get('value') for node in tree.nodes
                  if node['tag'] == 'option' and sort in node['ancestors']]
         self.assertEqual(sorts, ['input', 'metric-asc', 'metric-desc',
-                                'in_vitro-times', 'in_vitro-replicates', 'in_vivo-times', 'in_vivo-replicates'])
+                                'in_vitro-times', 'in_vitro-replicates', 'in_vitro-measurements-asc', 'in_vitro-measurements-desc',
+                                'in_vivo-times', 'in_vivo-replicates', 'in_vivo-measurements-asc', 'in_vivo-measurements-desc'])
         self.assertEqual(tree.marked('data-combined-screening-status')[0]['attrs']['aria-live'], 'polite')
         body, = tree.marked('data-combined-screening-body')
         for candidate, row in zip(context['comparison_overview']['candidates'], tree.marked('data-combined-screening-row')):
@@ -256,16 +257,25 @@ class CombinedResultsOrganization(unittest.TestCase):
         details = tree.marked('data-combined-candidate-details')
         summary = next(node for node in tree.nodes if node['tag'] == 'summary' and details[0] in node['ancestors'])
         self.assertIn('D01', summary['text'])
+        self.assertIn('D01 · Systematic', ' '.join(summary['text'].split()))
         self.assertIn('2 notices', summary['text'])
         self.assertNotIn(first['name'], summary['text'])
         self.assertIn(first['name'], details[0]['text'])
         self.assertIn('Recorded <notice>', details[0]['text'])
         self.assertIn('Recorded timing <explanation>', details[0]['text'])
-        for row, expected in ((first_row, ['Retained only', '(3, 3)']),
-                              (requested_row, ['(—, 2)Requested', '(7, 4)Requested'])):
+        for row, expected in ((first_row, ['Retained only 0 new', '(3, 3) 9 new']),
+                              (requested_row, ['(—, 2)Requested — new', '(7, 4)Requested — new'])):
             cells = [node for node in tree.nodes if node['attrs'].get('class') == 'design-combined-screening-effort'
                      and row in node['ancestors']]
             self.assertEqual([' '.join(cell['text'].split()) for cell in cells], expected)
+        for row, values in ((first_row, ['0 new', '9 new']), (requested_row, ['— new', '— new'])):
+            counters = [node for node in tree.marked('data-combined-screening-measurements') if row in node['ancestors']]
+            self.assertEqual([node['text'] for node in counters], values)
+            for counter in counters:
+                for attribute in ('title', 'aria-label'):
+                    self.assertIn('actual new measurements', counter['attrs'][attribute])
+                    if row is requested_row:
+                        self.assertIn('unavailable', counter['attrs'][attribute])
         effort = first['effort']['in_vivo']
         self.assertIn(f"{effort['measurements']} new measurements", details[0]['text'])
         self.assertIn(f"{effort['total']} total distinct times", details[0]['text'])

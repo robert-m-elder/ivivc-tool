@@ -251,6 +251,14 @@
                 const secondary = primary === 'replicates' ? 'number_of_times' : 'replicates';
                 result = compare(a[primary], b[primary]) || compare(a[secondary], b[secondary]);
             }
+            const measurements = /^(in_vitro|in_vivo)-measurements-(asc|desc)$/.exec(sort);
+            if (measurements) {
+                const actual = candidate => {
+                    const count = candidate.effort?.[measurements[1]]?.measurements;
+                    return Number.isInteger(count) && count >= 0 ? count : null;
+                };
+                result = compare(actual(first), actual(second), measurements[2] === 'desc');
+            }
             return result || indices.get(first.id) - indices.get(second.id);
         });
     }

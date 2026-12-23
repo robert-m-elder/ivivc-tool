@@ -485,6 +485,33 @@ test('sorting moves existing rows, preserves details and focus, and restores inp
     assertUnchanged(f, data, before);
 });
 
+test('actual-measurement sorts preserve table state, selections, and plot state while leaving unknown effort last', async () => {
+    const data = payload(), [first, second, unknown] = data.candidates;
+    first.effort = {in_vitro: {additional: 2, replicates: 3, measurements: 9, repeated: 1},
+        in_vivo: {additional: 3, replicates: 2, measurements: 6, repeated: 0}};
+    second.effort = {in_vitro: {additional: 4, replicates: 2, measurements: 8, repeated: 0},
+        in_vivo: {additional: 3, replicates: 2, measurements: 8, repeated: 1}};
+    unknown.allocation = {in_vitro: {number_of_times: 1, replicates: 1}, in_vivo: {number_of_times: 1, replicates: 1}};
+    const before = JSON.stringify(data), f = fixture(data); await settle();
+    f.select(second.id, true); await settle();
+    const chosen = f.selection(), draws = f.calls.draws.length, figure = f.latest();
+    const row = f.screeningRows.get(first.id); row.details.open = true; row.control.focus();
+    f.change(f.sort, 'in_vitro-measurements-asc'); await settle();
+    assert.deepEqual(f.screeningIds(), [second.id, first.id, unknown.id]);
+    f.change(f.sort, 'in_vitro-measurements-desc'); await settle();
+    assert.deepEqual(f.screeningIds(), [first.id, second.id, unknown.id]);
+    f.change(f.sort, 'in_vivo-measurements-asc'); await settle();
+    assert.deepEqual(f.screeningIds(), [first.id, second.id, unknown.id]);
+    f.change(f.sort, 'in_vivo-measurements-desc'); await settle();
+    assert.deepEqual(f.screeningIds(), [second.id, first.id, unknown.id]);
+    f.change(f.tableScope, 'selected'); await settle();
+    assert.deepEqual(f.visibleIds(), [second.id, first.id]);
+    assert.equal(row.details.open, true); assert.equal(f.document.activeElement, row.control);
+    assert.deepEqual(f.selection(), chosen); assert.equal(f.calls.draws.length, draws); assert.equal(f.latest(), figure);
+    f.change(f.sort, 'input'); await settle(); assert.deepEqual(f.screeningIds(), data.candidates.map(candidate => candidate.id));
+    assertUnchanged(f, data, before);
+});
+
 test('outcome sorting follows the selected metric and unavailable results stay last', async () => {
     const data = independentPayload(), missing = data.candidates[1];
     missing.simulated = false; data.candidates.at(-1).metrics[data.metrics[1].key].value = 0;
@@ -547,10 +574,50 @@ test('true zeros, failed schedules, beyond-horizon values, and missing outcomes 
     const cell = matrixCell(f, zero.id); assert.match(cell.html, /<strong>0<\/strong>/); assert.match(cell.description, /3 \/ 3 studies/);
     for (const candidate of [failed, beyond, missing]) assert.doesNotMatch(matrixCell(f, candidate.id).description, /data-combined-shaded/);
     assert.match(matrixCell(f, failed.id).text, /Not simulated/);
-    assert.match(matrixCell(f, beyond.id).text, /Beyond horizon.*2 \/ 3 studies/);
-    assert.match(matrixCell(f, missing.id).text, /Unavailable.*0 \/ 3 studies/);
+    assert.match(matrixCell(f, beyond.id).text, /Beyond horizonPartial/);
+    assert.match(matrixCell(f, beyond.id).description, /2 \/ 3 studies/);
+    assert.match(matrixCell(f, missing.id).text, /Unavailable/);
+    assert.match(matrixCell(f, missing.id).description, /0 \/ 3 studies/);
     assert.match(f.matrixTable.innerHTML, /not_requested">Not requested/);
     assert.equal(f.screeningRows.get(zero.id).value.textContent, '0'); assert.equal(f.screeningRows.get(missing.id).value.textContent, '—');
+});
+
+test('compact joint cells retain exact availability in hover and link labels across outcomes and status types', async () => {
+    const data = independentPayload(), key = 'ivivc.relationship.rmse';
+    data.metrics.push({key, group: 'ivivc.relationship', label: 'Relationship RMSE', short_label: 'RMSE',
+        quantity_label: 'Response', denominator: 'estimate/truth pairs'});
+    data.default_metric_key = key;
+    for (const candidate of data.candidates) candidate.metrics[key] = {value: .5, count: 23456, total: 23456};
+    const [partial, missing, beyond, failed, complete, censored] = data.candidates;
+    partial.metrics[key] = {value: 0, count: 12345, total: 23456};
+    missing.metrics[key] = {value: null, count: 0, total: 23456};
+    beyond.metrics[key] = {value: null, count: 8, total: 12, status: 'beyond_horizon'};
+    failed.simulated = false;
+    censored.metrics[key] = {value: null, count: 12, total: 12, status: 'beyond_horizon'};
+    const before = JSON.stringify(data), f = fixture(data); await settle();
+    assert.equal(f.view.value, 'joint');
+    const values = matrixCell(f, partial.id);
+    assert.match(values.text, /D01.*0Partial/);
+    assert.match(values.description, /12345 \/ 23456 estimate\/truth pairs/);
+    const button = values.html.match(/<button([^>]*)>/s)[1];
+    assert.match(button, /title="[^"]*12345 \/ 23456 estimate\/truth pairs/);
+    assert.match(button, /aria-label="[^"]*12345 \/ 23456 estimate\/truth pairs/);
+    assert.match(matrixCell(f, missing.id).text, /Unavailable/);
+    assert.match(matrixCell(f, missing.id).description, /0 \/ 23456 estimate\/truth pairs/);
+    assert.match(matrixCell(f, beyond.id).text, /Beyond horizonPartial/);
+    assert.match(matrixCell(f, failed.id).text, /Not simulated/);
+    assert.doesNotMatch(matrixCell(f, complete.id).text, /Partial/);
+    assert.doesNotMatch(matrixCell(f, censored.id).text, /Partial/);
+    for (const candidate of data.candidates.filter(item => item.origin === 'systematic'))
+        assert.doesNotMatch(matrixCell(f, candidate.id).text, /\d+\s*\/\s*\d+|estimate\/truth pairs/);
+    assert.match(f.screeningRows.get(partial.id).availability.textContent, /12345 \/ 23456 estimate\/truth pairs/);
+    assert.match(f.matrixHelp.textContent, /Partial marks incomplete availability/);
+    f.change(f.metric, data.metrics[1].key); await settle();
+    const width = matrixCell(f, partial.id);
+    assert.match(width.text, /Partial/); assert.doesNotMatch(width.text, /interval points|2\s*\/\s*3/);
+    assert.match(width.description, /2 \/ 3 interval points/);
+    assert.match(width.html.match(/<button([^>]*)>/s)[1], /aria-label="[^"]*2 \/ 3 interval points/);
+    assertUnchanged(f, data, before);
 });
 
 test('all-unavailable matrices retain their requested candidates and no invented numerical shading', async () => {
@@ -614,6 +681,9 @@ test('joint duplicate cells retain separate design links and escape candidate na
     assert.match(cell, /2 designs/); assert.match(cell, /data-combined-matrix-reveal="duplicate"/);
     assert.match(cell, /<strong>99<\/strong>/); assert.match(cell, /&lt;img src=x&gt; &amp; &quot;alternate&quot;/);
     assert.doesNotMatch(cell, /<img/);
+    assert.equal([...cell.matchAll(/data-combined-matrix-partial/g)].length, 2);
+    assert.doesNotMatch(cell.replace(/<[^>]*>/g, ''), /2\s*\/\s*3|studies/);
+    assert.equal([...cell.matchAll(/aria-label="[^"]*2 \/ 3 studies/g)].length, 2);
 });
 
 test('renderer failures keep table values intact and a subsequent view update can recover', async () => {

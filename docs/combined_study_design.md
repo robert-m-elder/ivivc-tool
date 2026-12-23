@@ -467,8 +467,13 @@ filter. The table status reports visible/total designs and selections outside
 the table view. An empty selected view explains how to return to all candidates.
 
 **Designs and selected outcome** shows a stable input-order ID (D01, D02, …), a
-compact (N, n) pair for each environment, and the selected outcome. Named designs
-also show their specification name. Expand **Details** for the full expanded name,
+compact (N, n) pair for each environment, and the selected outcome. Systematic
+rows read **D01 · Systematic**; named designs show their specification name.
+Below each environment's pair, **12 new**, for example, means 12 actual new
+measurements. This includes measurements at revisited retained times and can
+exceed N × n. A retained-only environment shows **0 new**. Unknown actual
+counts show **— new**, even when a requested allocation is available.
+Expand **Details** for the full expanded name,
 total distinct times, new measurements, repeated existing times, and recorded
 generation/timing notices; a notice count stays visible while details are closed.
 Retained-only environments say **Retained only**, without inventing a future
@@ -476,10 +481,13 @@ replicate count. Unavailable actual effort can show a clearly marked **Requested
 pair; unknown counts remain a dash.
 
 **Sort candidate table** starts with **Input order**. Choose selected outcome from
-low to high or high to low, or either environment's N then n / n then N in ascending
-order. Outcome sorts use the underlying value rather than rounded text. Unavailable
+low to high or high to low, either environment's actual new measurements in either
+direction, or N then n / n then N in ascending order. Outcome sorts use the
+underlying value rather than rounded text. Unavailable
 and beyond-horizon outcomes sort last in both directions; ties keep input order.
-Count sorts use actual effort where available, otherwise requested counts. Sorting
+New-measurement sorts use recorded actual counts and keep unknown counts last in
+both directions. They do not substitute N × n. N/n sorts use actual effort where
+available, otherwise requested counts. Sorting
 does not change the plot, candidate IDs, open details, or Inspect selections.
 Changing the selected metric reapplies an outcome sort to that metric.
 
@@ -495,7 +503,10 @@ calculations or estimate/truth pairs.
 For independent sweeps in both environments, the **Joint allocation matrix**
 view shows all joint allocations. Rows are requested in vitro
 (N, n) pairs; columns are requested in vivo pairs, both sorted by N then n. Each
-cell shows its design ID and the selected metric with availability. Shading
+cell shows its design ID and the selected metric. **Partial** marks incomplete
+availability, with exact counts in hover text and accessible descriptions,
+including on the design link. The candidate table and All outcomes retain the
+full denominators. Shading
 runs from lighter to darker as the numeric value increases, using the full
 matrix's available values. Constant values use uniform shading. Unavailable,
 beyond-horizon, and not-simulated outcomes keep their text status without
