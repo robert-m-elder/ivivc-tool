@@ -16,14 +16,15 @@
 </div>
 {%- endmacro %}
 
-{% macro reference_source_controls(planning_models, reference_options, prefix='', hooks='reference', ivivc_hooks='ivivc', analysis_model_label='study analysis model', framed=true, explicit_models=false) -%}
+{% macro reference_source_controls(planning_models, reference_options, prefix='', hooks='reference', ivivc_hooks='ivivc', analysis_model_label='study analysis model', framed=true, explicit_models=false, explicit_choices=false) -%}
     <div class="design-input-box{% if framed %} design-input-frame{% endif %}" data-input-environment="paired" data-input-purpose="source" data-{{ hooks }}-options="ivivc" hidden>
         <h4>IVIVC reference</h4>
         <div class="design-field-grid">
             <div class="design-field">
                 <label for="{{ prefix }}ivivc_approach">IVIVC approach</label>
-                <select id="{{ prefix }}ivivc_approach" name="{{ prefix }}ivivc_approach" aria-describedby="{{ prefix }}ivivc-approach-help">
-                    {% for approach in reference_options.approaches %}<option value="{{ approach.id }}"{% if approach.id == 'approach2' %} selected{% endif %}>{{ approach.label }}</option>{% endfor %}
+                <select id="{{ prefix }}ivivc_approach" name="{{ prefix }}ivivc_approach" aria-describedby="{{ prefix }}ivivc-approach-help"{% if explicit_choices %} required data-explicit-analysis-choice="approach"{% endif %}>
+                    {% if explicit_choices %}<option value="" selected>Choose an approach</option>{% endif %}
+                    {% for approach in reference_options.approaches %}<option value="{{ approach.id }}"{% if not explicit_choices and approach.id == 'approach2' %} selected{% endif %}>{{ approach.label }}</option>{% endfor %}
                 </select>
                 <p id="{{ prefix }}ivivc-approach-help" class="design-help">Fit the selected relationship in this app. Approach 2 propagates supplied calibration and target SD/SEM. Approaches 1 and 3 require unspecified measurement uncertainty for these inputs.</p>
                 {{ field_error(prefix ~ 'ivivc_approach') }}
@@ -40,19 +41,22 @@
             </div>
             <div class="design-field">
                 <label for="{{ prefix }}ivivc_method">IVIVC prediction method</label>
-                <select id="{{ prefix }}ivivc_method" name="{{ prefix }}ivivc_method" aria-describedby="{{ prefix }}ivivc-method-help">
-                    {% for approach in reference_options.approaches %}{% for method in approach.methods %}<option value="{{ method.id }}" data-{{ ivivc_hooks }}-method-approach="{{ approach.id }}"{% if method.id == 'value_ratio' %} selected{% endif %}>{{ method.label }}</option>{% endfor %}{% endfor %}
+                <select id="{{ prefix }}ivivc_method" name="{{ prefix }}ivivc_method" aria-describedby="{{ prefix }}ivivc-method-help"{% if explicit_choices %} required data-explicit-analysis-choice="method"{% endif %}>
+                    {% if explicit_choices %}<option value="" selected>Choose a method</option>{% endif %}
+                    {% for approach in reference_options.approaches %}{% for method in approach.methods %}<option value="{{ method.id }}" data-{{ ivivc_hooks }}-method-approach="{{ approach.id }}"{% if not explicit_choices and method.id == 'value_ratio' %} selected{% endif %}>{{ method.label }}</option>{% endfor %}{% endfor %}
                 </select>
                 <p id="{{ prefix }}ivivc-method-help" class="design-help">Use the selected method to predict a complete in vivo reference from the target in vitro data. Unavailable methods or unsupported planning ranges produce an input message; another method is not substituted.</p>
                 {{ field_error(prefix ~ 'ivivc_method') }}
             </div>
             <div class="design-field" data-{{ ivivc_hooks }}-interpolation-fields hidden>
                 <label for="{{ prefix }}ivivc_interpolation">Calibration interpolation</label>
-                <select id="{{ prefix }}ivivc_interpolation" name="{{ prefix }}ivivc_interpolation">
-                    <option value="default" selected>Default interpolation</option>
+                <select id="{{ prefix }}ivivc_interpolation" name="{{ prefix }}ivivc_interpolation"{% if explicit_choices %} required data-explicit-analysis-choice="interpolation"{% endif %}>
+                    {% if explicit_choices %}<option value="" selected>Choose interpolation</option>{% endif %}
+                    <option value="default"{% if not explicit_choices %} selected{% endif %}>Default interpolation</option>
                     <option value="alternative">Alternative interpolation</option>
                     <option value="none">No interpolation</option>
                 </select>
+                {% if explicit_choices %}<p class="design-help">Choose interpolation explicitly for Approach 1. Approach 3 starts with default interpolation, which you can change.</p>{% endif %}
                 {{ field_error(prefix ~ 'ivivc_interpolation') }}
             </div>
         </div>

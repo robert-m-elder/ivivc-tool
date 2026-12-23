@@ -51,6 +51,7 @@ def ivivc_form(**changes):
         combined_ivivc_in_vitro_model='exponential_normalized',
         combined_ivivc_in_vivo_model='exponential',
         combined_method='value_ratio', combined_relationship='on',
+        combined_interpolation='default',
         combined_evaluation_times='1,3', combined_interval_draws='8',
         combined_in_vitro_mode='fixed', combined_in_vitro_source='none',
     )
@@ -287,7 +288,7 @@ class CombinedFrontendAdapter(unittest.TestCase):
         cases = [
             (ivivc_form(combined_ivivc_in_vitro_model=''), 'combined_ivivc_in_vitro_model'),
             (ivivc_form(combined_ivivc_in_vivo_model=''), 'combined_ivivc_in_vivo_model'),
-            (ivivc_form(combined_approach='approach1', combined_model=''), 'combined_model'),
+            (ivivc_form(combined_approach='approach1', combined_method='time_mapping', combined_model=''), 'combined_model'),
         ]
         for values, field in cases:
             with self.subTest(field=field), self.assertRaises(PlanningInputError) as caught:

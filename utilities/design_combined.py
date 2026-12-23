@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ivivc_core import iter_model_specs
+from ivivc_core import DEFAULT_PREDICTION_METHODS, iter_model_specs
 from study_design_core import (
     CombinedEnvironment, CombinedStudyRequest, compare_combined_designs,
 )
@@ -30,6 +30,17 @@ from .design_combined_workload import validate_combined_workload
 @dataclass
 class CombinedComparisonResult(CalibrationComparisonResult):
     request: CombinedStudyRequest | None
+
+
+def _explicit_ivivc_choices(form, prefix, approaches):
+    """Require the active Combined choices before shared helpers apply defaults."""
+    approach = form.get(prefix + 'approach', '')
+    if approach not in approaches:
+        raise PlanningInputError('Choose an available IVIVC approach.', prefix + 'approach')
+    if form.get(prefix + 'method', '') not in DEFAULT_PREDICTION_METHODS[approach]:
+        raise PlanningInputError('Choose a prediction method available for this approach.', prefix + 'method')
+    if approach == 'approach1' and form.get(prefix + 'interpolation', '') not in ('default', 'alternative', 'none'):
+        raise PlanningInputError('Choose an Approach 1 interpolation scheme.', prefix + 'interpolation')
 
 
 def combined_input_settings(form: Mapping, *, generation_only=False) -> dict:
@@ -78,6 +89,10 @@ def combined_input_settings(form: Mapping, *, generation_only=False) -> dict:
             raise PlanningInputError('Choose a historical precision assumption.', prefix + 'historical_error')
         if mode != 'fixed' or (update == 'reweight_prior' and historical == 'future_model'):
             future_required.append(side)
+    if ivivc and not generation_only:
+        _explicit_ivivc_choices(form, 'combined_', ('approach1', 'approach2'))
+    if sources.get('in_vivo') == 'ivivc':
+        _explicit_ivivc_choices(form, 'combined_reference_ivivc_', ('approach1', 'approach2', 'approach3'))
     varied = tuple(side for side in active if modes[side] != 'fixed')
     return dict(
         active_sides=active, modes=modes, sources=sources,

@@ -114,6 +114,32 @@ class DesignNavigationMarkup(unittest.TestCase):
                     self.assertEqual({option['value'] for option in options}, models | {''})
                     self.assertEqual([option['value'] for option in options if 'selected' in option], [''])
 
+    def test_combined_analysis_choices_are_blank_while_legacy_controls_keep_their_defaults(self):
+        for prefix, task, page in self.pages:
+            by_id = {attrs['id']: attrs for _, attrs, _ in page.elements if 'id' in attrs}
+            for control_prefix in ('combined_', 'combined_reference_ivivc_'):
+                for kind in ('approach', 'method', 'interpolation'):
+                    identifier = control_prefix + kind
+                    with self.subTest(prefix=prefix, task=task, field=identifier):
+                        control = by_id[identifier]
+                        self.assertIn('required', control)
+                        self.assertEqual(control['data-explicit-analysis-choice'], kind)
+                        self.assertEqual(control['name'], identifier)
+                        options = [attrs for tag, attrs, parents in page.elements if tag == 'option'
+                                   and any(attrs.get('id') == identifier for _, attrs in parents)]
+                        self.assertEqual(options[0]['value'], '')
+                        self.assertNotIn('disabled', options[0])
+                        self.assertNotIn('hidden', options[0])
+                        self.assertEqual([option['value'] for option in options if 'selected' in option], [''])
+                        self.assertEqual(by_id[identifier + '-error']['data-error-for'], identifier)
+            for control_prefix in ('cal_', 'ivivc_'):
+                for kind, expected in (('approach', 'approach2'), ('method', 'value_ratio'), ('interpolation', 'default')):
+                    identifier = control_prefix + kind
+                    options = [attrs for tag, attrs, parents in page.elements if tag == 'option'
+                               and any(attrs.get('id') == identifier for _, attrs in parents)]
+                    self.assertNotIn('data-explicit-analysis-choice', by_id[identifier])
+                    self.assertEqual([option['value'] for option in options if 'selected' in option], [expected])
+
     def test_ivivc_pairs_use_registered_response_models_and_distinct_accessible_fields(self):
         from ivivc_core import iter_model_specs
 

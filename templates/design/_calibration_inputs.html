@@ -84,14 +84,15 @@
 {% endfor %}
 {%- endmacro %}
 
-{% macro calibration_assessment(cal_options, datasets, prefix='cal', hooks='calibration', target_dataset='cal-target-file', framed=false, explicit_models=false) -%}
+{% macro calibration_assessment(cal_options, datasets, prefix='cal', hooks='calibration', target_dataset='cal-target-file', framed=false, explicit_models=false, explicit_choices=false) -%}
 <fieldset class="design-input-box{% if framed %} design-input-frame{% endif %}" data-input-environment="paired" data-input-purpose="assessment">
     <legend>IVIVC assessment</legend>
 <div class="design-field-grid">
     <div class="design-field">
         <label for="{{ prefix }}_approach">IVIVC approach</label>
-        <select id="{{ prefix }}_approach" name="{{ prefix }}_approach" aria-describedby="{{ prefix }}-approach-help">
-            {% for approach in cal_options.approaches %}<option value="{{ approach.id }}"{% if approach.id == 'approach2' %} selected{% endif %}>{{ approach.label }}</option>{% endfor %}
+        <select id="{{ prefix }}_approach" name="{{ prefix }}_approach" aria-describedby="{{ prefix }}-approach-help"{% if explicit_choices %} required data-explicit-analysis-choice="approach"{% endif %}>
+            {% if explicit_choices %}<option value="" selected>Choose an approach</option>{% endif %}
+            {% for approach in cal_options.approaches %}<option value="{{ approach.id }}"{% if not explicit_choices and approach.id == 'approach2' %} selected{% endif %}>{{ approach.label }}</option>{% endfor %}
         </select>
         {{ field_error(prefix ~ '_approach') }}
     </div>
@@ -105,15 +106,17 @@
     </div>
     <div class="design-field">
         <label for="{{ prefix }}_method">Prediction / relationship method</label>
-        <select id="{{ prefix }}_method" name="{{ prefix }}_method">
-            {% for approach in cal_options.approaches %}{% for method in approach.methods %}<option value="{{ method.id }}" data-{{ hooks }}-method-approach="{{ approach.id }}"{% if method.id == 'value_ratio' %} selected{% endif %}>{{ method.label }}</option>{% endfor %}{% endfor %}
+        <select id="{{ prefix }}_method" name="{{ prefix }}_method"{% if explicit_choices %} required data-explicit-analysis-choice="method"{% endif %}>
+            {% if explicit_choices %}<option value="" selected>Choose a method</option>{% endif %}
+            {% for approach in cal_options.approaches %}{% for method in approach.methods %}<option value="{{ method.id }}" data-{{ hooks }}-method-approach="{{ approach.id }}"{% if not explicit_choices and method.id == 'value_ratio' %} selected{% endif %}>{{ method.label }}</option>{% endfor %}{% endfor %}
         </select>
         {{ field_error(prefix ~ '_method') }}
     </div>
     <div class="design-field" data-{{ hooks }}-interpolation hidden>
         <label for="{{ prefix }}_interpolation">Approach 1 interpolation</label>
-        <select id="{{ prefix }}_interpolation" name="{{ prefix }}_interpolation">
-            <option value="default" selected>Default response alignment</option>
+        <select id="{{ prefix }}_interpolation" name="{{ prefix }}_interpolation"{% if explicit_choices %} required data-explicit-analysis-choice="interpolation"{% endif %}>
+            {% if explicit_choices %}<option value="" selected>Choose interpolation</option>{% endif %}
+            <option value="default"{% if not explicit_choices %} selected{% endif %}>Default response alignment</option>
             <option value="alternative">Alternative response alignment</option>
             <option value="none">No response interpolation</option>
         </select>

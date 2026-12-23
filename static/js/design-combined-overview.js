@@ -168,14 +168,21 @@
             const role = reference ? 'Generating-reference IVIVC' : 'Assessed IVIVC';
             const approach = value(prefix + infix + 'approach');
             line(section, 'ivivc:' + prefix, role + ': ' + (label(prefix + infix + 'approach') || 'choose approach') +
-                '; prediction method: ' + (label(prefix + infix + 'method') || 'choose method') + '.',
-                [link(prefix + infix + 'approach', 'Change approach', role), link(prefix + infix + 'method', 'Change method', role)]);
+                '; prediction method: ' + (approach ? label(prefix + infix + 'method') || 'choose method' : 'choose an approach first') + '.',
+                [link(prefix + infix + 'approach', 'Change approach', role),
+                    ...(approach ? [link(prefix + infix + 'method', 'Change method', role)] : [])]);
             if (!approach) problem('missing', prefix + infix + 'approach', 'Select the ' + role.toLowerCase() + ' approach.');
-            if (!value(prefix + infix + 'method')) problem('missing', prefix + infix + 'method', 'Select the ' + role.toLowerCase() + ' prediction method.');
+            if (approach && !value(prefix + infix + 'method')) problem('missing', prefix + infix + 'method', 'Select the ' + role.toLowerCase() + ' prediction method.');
             if (approach === 'approach2') {
                 for (const side of sides) model(section, role + ' — ' + labels[side].toLowerCase() + ' model',
                     prefix + 'ivivc_' + side + '_model');
             } else if (approach === 'approach1') model(section, role + ' — time-mapping model', prefix + infix + 'model');
+            if (approach === 'approach1') {
+                const id = prefix + infix + 'interpolation';
+                line(section, 'interpolation', 'Calibration interpolation: ' + (value(id) ? label(id) : 'not selected') + '.',
+                    [link(id, 'Change interpolation', role)]);
+                if (!value(id)) problem('missing', id, 'Select the ' + role.toLowerCase() + ' interpolation scheme.');
+            }
         }
 
         const assessIVIVC = checked('combined_ivivc');
@@ -366,9 +373,6 @@
         if (assessIVIVC) {
             flow.ivivc = record();
             ivivc(flow.ivivc, false);
-            if (value('combined_approach') === 'approach1') line(flow.ivivc, 'interpolation',
-                'Calibration interpolation: ' + label('combined_interpolation') + '.',
-                [link('combined_interpolation', 'Change interpolation')]);
             append(parts.study_analysis, flow.ivivc);
             if (checked('combined_relationship')) {
                 flow.relationship = record();

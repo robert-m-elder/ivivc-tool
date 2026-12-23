@@ -21,8 +21,22 @@ or calibration models. In vivo reference fitting and empirical scaling also
 have their own model choices. The live overview and map identify missing
 choices and link to the relevant controls. Switching approaches or sources
 preserves both chosen models and intentionally blank choices. Guided starting
-points leave model choices to you. Approach and prediction-method defaults
-remain available; review them with the rest of the setup.
+points leave model and analysis choices to you. IVIVC approach and prediction
+method also start blank, separately for reference-building and assessment.
+Choose an approach before choosing its method, even when it offers only one
+method. Approach 1 requires an explicit interpolation choice, including when
+you want its default alignment or no interpolation. Missing active choices are
+highlighted in the live setup/map with links to their settings and block
+submission until resolved. Compatible choices are retained across source,
+approach, assessment, and task switches; a cleared choice stays blank.
+
+Approach 3 reference-building keeps its existing interpolation default. That
+automatic default is not carried into Approach 1 as a user choice; an explicit
+interpolation selection remains available when compatible. Study modes,
+expected-behavior sources, preprocessing, uncertainty controls, and numerical
+settings keep their existing defaults. Generation previews require IVIVC
+choices only when they build a reference for a generated environment; they do
+not require choices for the later assessment of simulated studies.
 
 ## Keep the data roles clear
 

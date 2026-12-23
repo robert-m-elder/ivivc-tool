@@ -53,7 +53,7 @@
     </div>
 </fieldset>
 <div data-combined-ivivc-controls hidden>
-    {{ calibration_assessment(cal_options, datasets, prefix='combined', hooks='combined', target_dataset='combined-target-file', framed=true, explicit_models=true) }}
+    {{ calibration_assessment(cal_options, datasets, prefix='combined', hooks='combined', target_dataset='combined-target-file', framed=true, explicit_models=true, explicit_choices=true) }}
 </div>
 {%- endmacro %}
 
@@ -122,7 +122,7 @@
         {{ data_upload(datasets['combined-time-scale-file'], environment='paired', purpose='source') }}
         <p class="design-help">These inputs generate expected in vivo behavior and do not count as study observations.</p>
     </div>
-    {{ reference_source_controls(planning_models, reference_options, prefix='combined_reference_', hooks='combined-reference', ivivc_hooks='combined-reference-ivivc', analysis_model_label='recovery model', framed=false, explicit_models=true) }}
+    {{ reference_source_controls(planning_models, reference_options, prefix='combined_reference_', hooks='combined-reference', ivivc_hooks='combined-reference-ivivc', analysis_model_label='recovery model', framed=false, explicit_models=true, explicit_choices=true) }}
     <div data-combined-reference-range hidden>
         <div class="design-field-grid">
             {{ number_field('combined_reference_first_time', 'Reference first in vivo time', 0, 0, 'any') }}

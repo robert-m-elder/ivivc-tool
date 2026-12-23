@@ -714,10 +714,33 @@ both IVIVC model pairs, both Approach 1 time-mapping models, and the empirical
 scaling source model. The shared input macros opt into these blanks only for
 Combined. Model filtering retains the blank option rather than selecting the
 first registered model; approach-specific choices, including an explicitly
-cleared choice, survive switches. Approach and prediction-method defaults remain
-unchanged. Inactive fields stay disabled and are omitted from requests. Active
+cleared choice, survive switches. Inactive fields stay disabled and are omitted from requests. Active
 blank models use existing field-linked validation, and the live overview/map
 show their missing-choice indicators. Starting points preserve model values.
+
+Combined also opts into explicit IVIVC approach and prediction-method choices
+for both generating-reference and assessed IVIVCs. Each starts blank. Methods
+remain disabled until an approach is selected; filtering retains the blank
+choice even when an approach offers only one method. Previously selected
+methods are remembered by approach, including deliberately cleared choices.
+Approach 1 interpolation starts blank and is required when active. The same
+compatible interpolation choice survives switches. Reference-building Approach 3
+keeps its existing interpolation default; an internally supplied default is
+cleared on entering Approach 1, while an explicit user choice is preserved.
+Study modes, sources, preprocessing, uncertainty, and numerical defaults retain
+their previous behavior. The legacy planning and calibration macros do not opt
+into the new choice requirements or blanks.
+
+Missing active choices block submission with field-linked messages in the
+browser and server. Server validation runs in `combined_input_settings()`
+before importing required data or fitting references, so omitted keys cannot
+fall through to shared helpers' legacy defaults. Generation previews ignore
+the assessed-IVIVC choices. They require reference-building choices only for
+an environment whose schedule they generate. Inactive sources and manual-only
+companions are ignored. The live overview/map mark the owning IVIVC step and
+offer a direct interpolation link; a disabled method waits for an approach
+rather than becoming an unreachable missing-choice warning. Guided starting
+points retain existing compatible choices and leave missing ones to the user.
 
 1. **Assessments:** select in vitro curve recovery, in vivo curve recovery, and/or
    IVIVC assessment. In vivo recovery is selected initially. Each generation and

@@ -26,6 +26,7 @@ def source_form(source='scaling', **changes):
         combined_reference_ivivc_in_vitro_model='exponential_normalized',
         combined_reference_ivivc_in_vivo_model='exponential',
         combined_reference_ivivc_method='value_ratio',
+        combined_reference_ivivc_interpolation='default',
     )
     values.update(changes)
     return form(**values)

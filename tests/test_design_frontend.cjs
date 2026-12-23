@@ -15,7 +15,7 @@ const startingPointsSource = fs.readFileSync(path.join(__dirname, "../static/js/
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
 function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations, overview, calculationMap, startingPoints,
-                  mountPrefix = "", initialTask = "study", blankCombinedModels = false, hiddenTask = combined} = {}) {
+                  mountPrefix = "", initialTask = "study", blankCombinedModels = false, blankCombinedChoices = false, hiddenTask = combined} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 
@@ -573,6 +573,18 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         }
         const interpolationGroup = element("div", {"data-combined-interpolation": ""}, assessment);
         controls.interpolation = field("combined_interpolation", "default", interpolationGroup, "select");
+        for (const owner of [controls, reference]) {
+            const approaches = owner === controls ? ['approach1', 'approach2'] : ['approach1', 'approach2', 'approach3'];
+            for (const value of approaches) element('option', {value}, owner.approach);
+            for (const value of ['default', 'alternative', 'none']) element('option', {value}, owner.interpolation);
+            for (const key of ['approach', 'method', 'interpolation']) {
+                const select = owner[key], placeholder = element('option', {value: ''});
+                placeholder.parentElement = select; select.children.unshift(placeholder);
+                select.setAttribute('data-explicit-analysis-choice', key); select.required = true;
+                if (blankCombinedChoices) select.value = '';
+                element('p', {id: select.id + '-error', 'data-error-for': select.id, hidden: ''}, select.parentElement);
+            }
+        }
         controls.relationship = field("combined_relationship", "on", assessment, "input", "checkbox");
         controls.relationship.checked = true;
         const relationshipGroup = element("div", {"data-combined-relationship": ""}, assessment);
@@ -2693,6 +2705,122 @@ test("combined data modes and future-error choices submit only applicable data r
     assert.equal(vivo.existing.disabled, true);
 });
 
+test('Combined assessment choices start blank, guide the user, and preserve explicit choices across approaches', async () => {
+    const page = fixture({combined: true, sweeps: true, blankCombinedChoices: true});
+    const controls = page.combined;
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    const starting = controls.startingPoints;
+    starting.choice.value = 'calibration'; await page.emit(starting.choice, 'change'); await page.emit(starting.apply, 'click');
+    assert.equal(controls.ivivc.checked, true);
+    assert.equal(controls.approach.value, ''); assert.equal(controls.method.value, ''); assert.equal(controls.interpolation.value, '');
+    assert.equal(controls.method.disabled, true); assert.equal(controls.interpolation.disabled, true);
+    assert.equal(controls.pair.in_vitro.disabled, true); assert.equal(controls.model.disabled, true);
+    assert.equal(mapAttention(page, 'assessed-ivivc'), true);
+    assert.ok(setupLink(page, controls.approach.id, controls.overview.panel));
+    assert.equal(setupLink(page, controls.method.id, controls.overview.panel), undefined);
+    await page.emit(page.form, 'submit'); assert.equal(page.requests.length, 0);
+    assert.equal(controls.approach.getAttribute('aria-invalid'), 'true');
+    controls.approach.value = 'approach2'; await page.emit(controls.approach, 'change');
+    assert.equal(controls.method.value, ''); assert.equal(controls.method.disabled, false);
+    assert.equal(controls.pair.in_vitro.disabled, false); assert.equal(controls.times.disabled, true);
+    await page.emit(page.form, 'submit'); assert.equal(page.requests.length, 0);
+    assert.equal(controls.method.getAttribute('aria-invalid'), 'true');
+    controls.method.value = 'observed_response_inverse'; await page.emit(controls.method, 'change');
+    assert.equal(controls.levels.disabled, false); assert.equal(controls.times.disabled, true);
+    await page.successfulCalculation();
+    assert.equal(page.submitted().get('combined_method'), 'observed_response_inverse');
+    assert.equal(page.submitted().has('combined_interpolation'), false);
+    controls.approach.value = 'approach1'; await page.emit(controls.approach, 'change');
+    assert.equal(controls.method.value, ''); assert.equal(controls.interpolation.value, '');
+    assert.equal(controls.interpolation.disabled, false); assert.equal(controls.times.disabled, true);
+    const interpolationLink = mapLink(page, 'combined_interpolation', 'assessed-ivivc');
+    assert.ok(interpolationLink); await page.emit(interpolationLink, 'click');
+    assert.equal(page.document.activeElement, controls.interpolation);
+    controls.method.value = 'time_mapping'; await page.emit(controls.method, 'change');
+    await page.emit(page.form, 'submit'); assert.equal(page.requests.length, 1);
+    assert.equal(controls.interpolation.getAttribute('aria-invalid'), 'true');
+    controls.interpolation.value = 'none'; await page.emit(controls.interpolation, 'change');
+    assert.equal(controls.times.disabled, false);
+    await page.successfulCalculation();
+    assert.equal(page.submitted().get('combined_interpolation'), 'none');
+    controls.approach.value = 'approach2'; await page.emit(controls.approach, 'change');
+    assert.equal(controls.method.value, 'observed_response_inverse'); assert.equal(controls.interpolation.disabled, true);
+    controls.approach.value = ''; await page.emit(controls.approach, 'change');
+    assert.equal(controls.method.value, ''); assert.equal(controls.method.disabled, true);
+    controls.approach.value = 'approach1'; await page.emit(controls.approach, 'change');
+    assert.equal(controls.method.value, 'time_mapping'); assert.equal(controls.interpolation.value, 'none');
+});
+
+test('Combined reference choices stay independent and an implicit Approach 3 interpolation does not choose for Approach 1', async () => {
+    const page = fixture({planning: true, combined: true, blankCombinedChoices: true});
+    const controls = page.combined, reference = controls.reference;
+    controls.sides.in_vivo.source.value = 'ivivc'; page.task.value = 'combined'; await page.emit(page.task, 'change');
+    assert.equal(reference.approach.value, ''); assert.equal(reference.method.disabled, true); assert.equal(reference.interpolation.disabled, true);
+    assert.equal(mapAttention(page, 'reference-in_vivo'), true);
+    await page.emit(page.form, 'submit'); assert.equal(page.requests.length, 0);
+    assert.equal(reference.approach.getAttribute('aria-invalid'), 'true');
+    reference.approach.value = 'approach3'; await page.emit(reference.approach, 'change');
+    assert.equal(reference.method.value, ''); assert.equal(reference.interpolation.value, 'default');
+    assert.equal(reference.interpolation.required, false);
+    reference.method.value = 'value_scaling'; await page.emit(reference.method, 'change');
+    reference.approach.value = 'approach1'; await page.emit(reference.approach, 'change');
+    assert.equal(reference.method.value, ''); assert.equal(reference.interpolation.value, '');
+    assert.equal(reference.interpolation.required, true);
+    assert.ok(mapLink(page, reference.interpolation.id, 'reference-in_vivo'));
+    reference.method.value = 'time_mapping'; await page.emit(reference.method, 'change');
+    await page.emit(page.form, 'submit'); assert.equal(page.requests.length, 0);
+    assert.equal(reference.interpolation.getAttribute('aria-invalid'), 'true');
+    reference.interpolation.value = 'alternative'; await page.emit(reference.interpolation, 'change');
+    await page.successfulCalculation();
+    assert.equal(page.submitted().get('combined_reference_ivivc_interpolation'), 'alternative');
+    assert.equal(page.submitted().has('combined_approach'), false);
+    reference.approach.value = 'approach2'; await page.emit(reference.approach, 'change');
+    assert.equal(reference.method.value, ''); assert.equal(reference.interpolation.disabled, true);
+    reference.method.value = 'tau_ratio'; await page.emit(reference.method, 'change');
+    reference.approach.value = 'approach1'; await page.emit(reference.approach, 'change');
+    assert.equal(reference.method.value, 'time_mapping'); assert.equal(reference.interpolation.value, 'alternative');
+    controls.sides.in_vivo.source.value = 'file'; await page.emit(controls.sides.in_vivo.source, 'change');
+    controls.sides.in_vivo.source.value = 'ivivc'; await page.emit(controls.sides.in_vivo.source, 'change');
+    page.task.value = 'study'; await page.emit(page.task, 'change');
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    assert.equal(reference.method.value, 'time_mapping'); assert.equal(reference.interpolation.value, 'alternative');
+    assert.equal(controls.approach.value, ''); assert.equal(controls.method.value, '');
+    reference.approach.value = 'approach3'; await page.emit(reference.approach, 'change');
+    assert.equal(reference.method.value, 'value_scaling'); assert.equal(reference.interpolation.value, 'alternative');
+    reference.interpolation.value = ''; await page.emit(reference.interpolation, 'change');
+    assert.equal(reference.interpolation.value, 'default');
+    reference.interpolation.value = 'none'; await page.emit(reference.interpolation, 'change');
+    reference.interpolation.value = 'default'; await page.emit(reference.interpolation, 'change');
+    reference.approach.value = 'approach1'; await page.emit(reference.approach, 'change');
+    assert.equal(reference.interpolation.value, 'default'); // A user's explicit default is compatible.
+});
+
+test('Combined preview validates reference-building choices only for the environments it generates', async () => {
+    const page = fixture({combined: true, sweeps: true, blankCombinedChoices: true});
+    const controls = page.combined;
+    controls.ivivc.checked = true; page.task.value = 'combined'; await page.emit(page.task, 'change');
+    let pending = page.emit(controls.generate, 'click'); assert.equal(page.requests.length, 1);
+    page.requests.at(-1).resolve({ok: true, json: async () => generationPayload([])}); await pending;
+    assert.equal(controls.approach.value, ''); assert.equal(controls.method.value, '');
+    controls.sides.in_vivo.source.value = 'ivivc'; await page.emit(controls.sides.in_vivo.source, 'change');
+    await page.emit(controls.generate, 'click'); assert.equal(page.requests.length, 1);
+    assert.equal(controls.reference.approach.getAttribute('aria-invalid'), 'true');
+    controls.reference.approach.value = 'approach2'; await page.emit(controls.reference.approach, 'change');
+    controls.reference.method.value = 'value_ratio'; await page.emit(controls.reference.method, 'change');
+    pending = page.emit(controls.generate, 'click'); assert.equal(page.requests.length, 2);
+    page.requests.at(-1).resolve({ok: true, json: async () => generationPayload([])}); await pending;
+    controls.reference.approach.value = ''; controls.reference.method.value = '';
+    controls.sweep.enabled.checked = false; controls.recovery.in_vitro.checked = true;
+    controls.sides.in_vitro.mode.value = 'prospective'; await page.emit(controls.sweep.enabled, 'change');
+    await page.emit(controls.add, 'click');
+    controls.candidates[0].sides.in_vitro.kind.value = 'generated';
+    controls.candidates[0].sides.in_vivo.kind.value = 'manual';
+    await page.emit(controls.candidates[0].sides.in_vitro.kind, 'change');
+    pending = page.emit(controls.generate, 'click'); assert.equal(page.requests.length, 3);
+    page.requests.at(-1).resolve({ok: true, json: async () => generationPayload([])}); await pending;
+    assert.equal(controls.reference.approach.value, '');
+});
+
 test("combined optional IVIVC activates both datasets while keeping recovery models and target choices independent", async () => {
     const page = fixture({combined: true});
     page.task.value = "combined";
@@ -2732,7 +2860,8 @@ test("combined optional IVIVC activates both datasets while keeping recovery mod
     assert(entries.some(([name, value]) => name === "combined_prediction" && value === targetFile));
     controls.approach.value = "approach1";
     await page.emit(controls.approach, "change");
-    assert.equal(controls.method.value, "time_mapping");
+    assert.equal(controls.method.value, "");
+    controls.method.value = 'time_mapping'; await page.emit(controls.method, 'change');
     assert.equal(controls.model.disabled, false);
     assert.equal(controls.interpolation.disabled, false);
     assert.equal(controls.pair.in_vitro.disabled, true);
@@ -2997,6 +3126,7 @@ test("combined generating approaches retain their choices across tasks without c
     reference.approach.value = "approach1";
     await page.emit(reference.approach, "change");
     reference.model.value = "linear";
+    reference.method.value = 'time_mapping'; await page.emit(reference.method, 'change');
     await page.successfulCalculation();
     submitted = new Map(page.requests.at(-1).options.body.entries());
     assert.equal(submitted.get("combined_reference_ivivc_model"), "linear");
@@ -5203,7 +5333,7 @@ test('Combined starts active with missing model attention and submits blank choi
     assert.equal(page.requests.length, 1);
 });
 
-test('Combined IVIVC approaches retain blank and explicit models independently of method defaults', async () => {
+test('Combined IVIVC approaches retain blank and explicit models with explicit method choices', async () => {
     const page = fixture({combined: true, initialTask: 'combined', blankCombinedModels: true});
     const controls = page.combined, reference = controls.reference;
     controls.ivivc.checked = true;
@@ -5217,7 +5347,8 @@ test('Combined IVIVC approaches retain blank and explicit models independently o
         assert.equal(workflow.model.value, ''); assert.equal(workflow.model.disabled, false);
         const blank = workflow.model.querySelectorAll('option').find(option => option.value === '');
         assert.equal(blank.hidden, false); assert.equal(blank.disabled, false);
-        assert.equal(workflow.method.value, 'time_mapping');
+        assert.equal(workflow.method.value, '');
+        workflow.method.value = 'time_mapping'; await page.emit(workflow.method, 'change');
         workflow.model.value = 'linear'; await page.emit(workflow.model, 'change');
         workflow.approach.value = 'approach2'; await page.emit(workflow.approach, 'change');
         assert.equal(workflow.model.disabled, true); assert.equal(workflow.method.value, 'value_ratio');

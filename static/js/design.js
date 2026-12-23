@@ -400,8 +400,8 @@
         function filterOptions(select, allowed, preferred) {
             const options = Array.from(select.querySelectorAll('option'));
             options.forEach(option => {
-                // An explicit blank model choice stays selectable in every
-                // approach; filtering must not choose a model for the user.
+                // Explicit blank choices stay selectable; filtering must not
+                // choose a model or method for the user.
                 option.hidden = option.value !== '' && !allowed(option);
                 option.disabled = option.hidden;
             });
@@ -414,8 +414,16 @@
             const ivivcApproach = document.getElementById(prefix + 'ivivc_approach');
             const ivivcModel = document.getElementById(prefix + 'ivivc_model');
             const ivivcMethod = document.getElementById(prefix + 'ivivc_method');
+            const interpolation = document.getElementById(prefix + 'ivivc_interpolation');
             if (!ivivcApproach || !ivivcModel || !ivivcMethod) return;
-            if (!ivivcChoices.has(prefix)) ivivcChoices.set(prefix, {previous: null, choices: new Map()});
+            const explicit = ivivcApproach.getAttribute('data-explicit-analysis-choice') !== null;
+            if (!ivivcChoices.has(prefix)) {
+                const state = {previous: null, choices: new Map(), implicitInterpolation: false};
+                ivivcChoices.set(prefix, state);
+                if (explicit && interpolation) interpolation.addEventListener('change', () => {
+                    state.implicitInterpolation = false;
+                });
+            }
             const state = ivivcChoices.get(prefix);
             const approach = ivivcApproach.value;
             if (state.previous && state.previous !== approach) {
@@ -429,6 +437,22 @@
             }
             filterOptions(ivivcMethod, option =>
                 option.getAttribute('data-' + hooks + '-method-approach') === approach, remembered && remembered.method);
+            if (explicit) {
+                ivivcMethod.disabled = !available || !approach;
+                if (interpolation) {
+                    interpolation.required = approach === 'approach1';
+                    if (approach === 'approach1' && state.implicitInterpolation && interpolation.value === 'default') {
+                        interpolation.value = '';
+                        state.implicitInterpolation = false;
+                    }
+                    // Approach 3 retains its existing default; it must not
+                    // become an implicit Approach 1 choice after switching.
+                    if (approach === 'approach3' && !interpolation.value) {
+                        interpolation.value = 'default';
+                        state.implicitInterpolation = true;
+                    }
+                }
+            }
             root.querySelectorAll('[data-' + hooks + '-model-fields]').forEach(group => {
                 setActive(group, available && approach === 'approach1');
             });
@@ -436,7 +460,7 @@
                 setActive(group, available && approach === 'approach2');
             });
             root.querySelectorAll('[data-' + hooks + '-interpolation-fields]').forEach(group => {
-                setActive(group, available && approach !== 'approach2');
+                setActive(group, available && ['approach1', 'approach3'].includes(approach));
             });
             state.previous = approach;
         }
@@ -539,6 +563,7 @@
                 }
                 filterOptions(method, option =>
                     option.getAttribute('data-' + hooks + '-method-approach') === approach, remembered && remembered.method);
+                if (approachField.getAttribute('data-explicit-analysis-choice') !== null) method.disabled = !available || !approach;
                 groups('model-fields').forEach(group => setActive(group, available && approach === 'approach1'));
                 groups('pair-fields').forEach(group => setActive(group, available && approach === 'approach2'));
                 groups('interpolation').forEach(group => setActive(group, available && approach === 'approach1'));
@@ -547,7 +572,7 @@
                 groups('evaluation').forEach(group => {
                     const kind = group.getAttribute('data-' + hooks + '-evaluation');
                     setActive(group, relationship && (kind === 'time' ?
-                        approach === 'approach1' || method.value === 'value_ratio' :
+                        ['time_mapping', 'value_ratio'].includes(method.value) :
                         kind === 'response' && method.value === 'observed_response_inverse'));
                 });
                 state.previous = approach;
@@ -727,11 +752,20 @@
         }
 
         function combinedInputErrors(generationOnly = false) {
+            if (!combinedAvailable()) return [];
+            const messages = {approach: 'Choose an IVIVC approach.', method: 'Choose a prediction method.',
+                interpolation: 'Choose an Approach 1 interpolation scheme.'};
+            const choices = Array.from(root.querySelectorAll('[data-explicit-analysis-choice]')).filter(field => {
+                if (field.disabled || !field.required || field.value) return false;
+                if (!generationOnly) return true;
+                return field.id.startsWith('combined_reference_') && combinedHasGenerated('in_vivo');
+            }).map(field => ({field_id: field.id, message: messages[field.dataset.explicitAnalysisChoice]}));
             // Named-only requests from earlier pages keep their server validation.
-            if (!combinedSweep || !combinedAvailable()) return [];
+            if (!combinedSweep) return choices;
             const state = combinedCandidateCounts(generationOnly);
-            if (!state.valid || generationOnly) return state.issues;
-            return (combinedWorkload(state)?.issues || []).map(issue => ({field_id: issue.field, message: issue.message}));
+            if (!state.valid || generationOnly) return [...choices, ...state.issues];
+            return [...choices, ...(combinedWorkload(state)?.issues || [])
+                .map(issue => ({field_id: issue.field, message: issue.message}))];
         }
 
         function updateCombinedWorkload(state) {
