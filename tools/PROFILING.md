@@ -1,5 +1,9 @@
 # Temporary performance investigation
 
+For the Combined study-design UI, use
+[Profile a Combined design calculation locally](PROFILING_COMBINED.md). That
+launcher also profiles the live-progress calculation worker.
+
 This launcher adds timers only when explicitly run. It does not change fitting,
 uncertainty draws/seeds, integration, inverse searches, or the normal launchers.
 It requires the app's existing Python dependencies; no extra package or Node.js
