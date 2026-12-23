@@ -83,3 +83,10 @@ app became than an earlier revision.
 This can remain on a temporary branch. To remove it, delete this script and
 guide and remove `profiling-output/` from `.gitignore`; no production code was
 edited. The profiling tests can also be removed.
+
+## Validate a smaller initialization search
+
+To compare the current IVIVC search with fewer random starts on identical
+captured input pairs, use [Compare IVIVC initialization locally](INITIALIZATION_VALIDATION.md).
+This separate optional tool preserves application defaults and reports fit,
+covariance, prediction, and interval differences alongside replay timings.
