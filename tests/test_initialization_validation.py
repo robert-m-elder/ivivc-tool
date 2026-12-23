@@ -149,7 +149,14 @@ class InitializationValidationTests(unittest.TestCase):
         row, = report['cases']
         self.assertEqual(row['flags'], [])
         self.assertEqual(row['fits'][0]['role'], 'time_mapping')
-        failed = validate([case()], arguments, random_starts=0, announce=False)
+        deterministic = validate([case()], arguments, random_starts=0, announce=False)
+        self.assertTrue(deterministic['cases'][0]['candidate_fit_available'])
+        self.assertEqual(deterministic['cases'][0]['flags'], [])
+        # A custom/missing initializer must still be reported as unavailable,
+        # even though every built-in model now provides its own starting hook.
+        spec = fitting.get_model_spec('linear')
+        with patch.object(fitting, 'get_model_spec', return_value=replace(spec, initial_guess=None)):
+            failed = validate([case()], arguments, random_starts=0, announce=False)
         self.assertFalse(failed['cases'][0]['candidate_fit_available'])
         self.assertIn('candidate_fit_unavailable', failed['cases'][0]['flags'])
 

@@ -173,6 +173,18 @@ objective evaluations share the enclosing optimizer's runtime-warning filter
 and use one finite-value check; the residual weighting and sum-of-squares
 objective are unchanged. Study counts and uncertainty-draw defaults are unchanged.
 
+Every registered model supplies a deterministic initialization hook. Linear
+uses the least-squares intercept and slope; Linear (zero intercept) uses the
+least-squares slope through the origin. Power starts with that same through-origin
+slope and exponent one, then fits both parameters freely. These guesses retain
+zero times and signed responses; finite pairs are used only to construct the
+guesses, without changing the fitting pipeline's input handling. Empty or
+degenerate data receive finite neutral guesses; this does not establish
+identifiability or make unavailable fit uncertainty usable. The hooks are shared
+by IVIVC and study-design fitting. Existing random-start counts remain in effect;
+model-derived-only fitting can be checked with the optional local initialization
+validation script using `--random-starts 0`.
+
 Within one Combined calculation, Approach 2 reuses a profile fit when that
 environment's analyzed observations, uncertainty/replicate metadata, model and
 fitting settings match exactly. This is useful when independent allocation
