@@ -6,7 +6,7 @@ This module does not import the IVIVC web application.
 
 import json
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request, stream_with_context
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 from utilities.design_uploads import COURSE_FIELDS, DATASETS, options_for
@@ -332,6 +332,48 @@ def create_app(config=None):
                 ):
                     arguments['prediction'], summaries = planning_input('combined-target-file')
                     source_summaries.extend(summaries)
+                from utilities.design_progress import CalculationProgress, PROGRESS_MIMETYPE
+                if not generating and request.accept_mimetypes.best == PROGRESS_MIMETYPE:
+                    # Uploaded files have been interpreted above. The worker
+                    # receives only typed data and a snapshot of submitted fields.
+                    submitted = request.form.copy()
+                    progress = CalculationProgress(lambda report: run_combined_comparison(
+                        submitted, progress_callback=report, **arguments))
+
+                    def encode(event):
+                        return json.dumps(event, ensure_ascii=False, allow_nan=False) + '\n'
+
+                    def completed_payload(result):
+                        context = present_combined_result(result, source_summaries=source_summaries,
+                                                          profile_summaries=profile_summaries)
+                        return dict(type='result', ok=True,
+                                    html=render_template('design/_combined_results.html', **context))
+
+                    @stream_with_context
+                    def stream():
+                        events = progress.events()
+                        try:
+                            for kind, value in events:
+                                if kind == 'error':
+                                    raise value
+                                if kind == 'result':
+                                    yield encode(completed_payload(value))
+                                elif kind == 'progress':
+                                    yield encode(dict(value, type='progress'))
+                                else:
+                                    yield encode(dict(type='heartbeat'))
+                        except PlanningInputError as error:
+                            yield encode(dict(type='result', ok=False, errors=[
+                                dict(field_id=error.field_id, message=str(error))]))
+                        except Exception:
+                            app.logger.exception('Combined calculation stream failed.')
+                            yield encode(dict(type='result', ok=False, errors=[dict(
+                                field_id=None, message='The request could not be completed. Try again; earlier displayed results are unchanged.')]))
+                        finally:
+                            events.close()
+
+                    return Response(stream(), mimetype=PROGRESS_MIMETYPE, headers={
+                        'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', 'Vary': 'Accept'})
                 calculate = run_combined_generation if generating else run_combined_comparison
                 result = calculate(request.form, **arguments)
             except PlanningInputError as error:

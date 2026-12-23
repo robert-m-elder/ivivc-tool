@@ -142,7 +142,8 @@ def _candidate_observations(design, existing, references, plans, count):
     return batches, observations, errors
 
 
-def _assess_candidate_ivivc(batches, observations, errors, *, options, references, plans, truth, metadata):
+def _assess_candidate_ivivc(batches, observations, errors, *, options, references, plans, truth, metadata,
+                            progress_callback=None):
     approach1 = options.get('approach_id', 'approach2') == 'approach1'
     count = len(observations['in_vivo'])
     assessments, datasets = [], {side: [] for side in _ENVIRONMENTS}
@@ -174,6 +175,8 @@ def _assess_candidate_ivivc(batches, observations, errors, *, options, reference
             assessment.metadata['calibration_batches'] = deepcopy({
                 side: batches[side][experiment] for side in _ENVIRONMENTS})
         assessments.append(assessment)
+        if progress_callback is not None:
+            progress_callback(experiment + 1, count)
     record = dict(metadata)
     record.update(weighting='unweighted' if approach1 else 'fixed_at_central_reference')
     if approach1:
@@ -209,6 +212,7 @@ def compare_combined_designs(
     paired_reference_draws: bool = False,
     recovery_options: Mapping[str, Mapping[str, object]] | None = None,
     truth: Mapping[str, object] | None = None,
+    progress_callback=None,
 ) -> CombinedSimulationComparison:
     """Assess independent curve recovery and optional IVIVC on the same studies.
 
@@ -228,7 +232,15 @@ def compare_combined_designs(
     toggled. Reference rows are independent across environments unless paired
     explicitly. With supplied plans, their experiment count takes precedence
     over n_simulations. Every requested experiment remains in the results.
+
+    ``progress_callback(event)`` optionally receives plain progress snapshots.
+    A candidate-study is processed once after its last selected assessment,
+    including failed attempts. Earlier assessments report their own subcounts.
+    The observer does not consume random draws or alter returned results; its
+    exceptions propagate so a caller can cooperatively stop a disconnected run.
     """
+    if progress_callback is not None and not callable(progress_callback):
+        raise TypeError('progress_callback must be callable or None.')
     if not isinstance(request, CombinedStudyRequest):
         raise TypeError('request must be a CombinedStudyRequest.')
     # Revalidate mutable request mappings and snapshot assessor state before any
@@ -276,16 +288,30 @@ def compare_combined_designs(
     common = dict(n_simulations=count, common_random_numbers=True,
                   reference_draws='paired' if paired_reference_draws else 'independent')
     results, summaries = {}, {}
-    for candidate_id, design in request.candidates.items():
+    candidate_count = len(request.candidates)
+    final_assessment = 'ivivc' if request.ivivc_options is not None else next(reversed(recovery_settings))
+    for candidate_index, (candidate_id, design) in enumerate(request.candidates.items(), 1):
+        def report(assessment, completed=0):
+            if progress_callback is not None:
+                progress_callback(dict(
+                    stage='simulating',
+                    completed=(candidate_index - 1) * count + (
+                        completed if assessment == final_assessment else 0),
+                    total=candidate_count * count,
+                    candidate_index=candidate_index, candidate_count=candidate_count,
+                    assessment=assessment, assessment_completed=completed, assessment_total=count))
+
+        report('observations')
         batches, observations, observation_errors = _candidate_observations(
             design, existing, references, plans, count)
-        recovery = {
-            side: assess_curve_recovery(
+        recovery = {}
+        for side, settings in recovery_settings.items():
+            report(side)
+            recovery[side] = assess_curve_recovery(
                 observations[side], model_name=environments[side].recovery_model_name,
                 true_curves=recovery_truth[side], input_errors=observation_errors[side], **settings,
+                progress_callback=lambda done, total, side=side: report(side, done),
             )
-            for side, settings in recovery_settings.items()
-        }
         for side, error in truth_errors.items():
             for row in recovery[side].errors:
                 row['reference_truth'] = error
@@ -301,14 +327,19 @@ def compare_combined_designs(
             metadata[side + '_existing_rows'] = 0 if existing[side] is None else len(existing[side].time)
         ivivc = None
         if request.ivivc_options is not None:
+            report('ivivc')
             ivivc = _assess_candidate_ivivc(
                 batches, observations, observation_errors, options=request.ivivc_options,
-                references=references, plans=plans, truth=truth, metadata=metadata)
+                references=references, plans=plans, truth=truth, metadata=metadata,
+                progress_callback=lambda done, total: report('ivivc', done))
         results[candidate_id] = CombinedSimulationResult(
             batches, observations, observation_errors, recovery, ivivc, counts[candidate_id], metadata)
         summaries[candidate_id] = {
             'recovery': {side: summarize_curve_recovery(result) for side, result in recovery.items()},
             'ivivc': None if ivivc is None else summarize_calibration_simulation(ivivc),
         }
+    if progress_callback is not None:
+        progress_callback(dict(stage='summarizing', completed=candidate_count * count,
+                               total=candidate_count * count))
     return CombinedSimulationComparison(plans, results, summaries,
                                         metadata=dict(common, design_labels=tuple(request.candidates)))

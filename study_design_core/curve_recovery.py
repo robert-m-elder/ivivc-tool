@@ -128,6 +128,7 @@ def assess_curve_recovery(
     confidence_level: float = 0.95,
     fallback_grid_search: bool = True,
     grid_search_config: Mapping[str, object] | None = None,
+    progress_callback=None,
 ) -> CurveRecoveryResult:
     """Fit prepared datasets independently and compare to optional known curves.
 
@@ -144,7 +145,13 @@ def assess_curve_recovery(
     Optional evaluation weights emphasize points before trapezoidal weighting.
     A one-point domain uses unit weight; RMSE and maximum error both reduce to
     absolute error at that point. No domain or reference is invented.
+
+    An optional ``progress_callback(completed, total)`` observes each attempted
+    trial, including unavailable inputs and failed fits. Observer exceptions
+    propagate to the caller rather than becoming numerical fit errors.
     """
+    if progress_callback is not None and not callable(progress_callback):
+        raise TypeError('progress_callback must be callable or None.')
     get_model_spec(model_name)
     options = _prepare_recovery_options(
         evaluation_times=evaluation_times, evaluation_weights=evaluation_weights,
@@ -177,52 +184,56 @@ def assess_curve_recovery(
     fitted_curves = np.full((count, len(times)), np.nan)
     interval_widths = np.full(count, np.nan)
     for index, dataset in enumerate(datasets):
-        if errors[index]:
-            continue
         try:
-            if not isinstance(dataset, TimeCourse):
-                raise TypeError('A prepared TimeCourse is required for this trial.')
-            if (not len(dataset.time) or not np.isfinite(dataset.time).all()
-                    or not np.isfinite(dataset.value).all()):
-                raise ValueError('Curve recovery requires nonempty, finite time-response rows.')
-        except Exception as exception:
-            errors[index]['input'] = AnalysisError.from_exception(exception)
-            continue
-        try:
-            fit = fit_model_once(
-                dataset.time, dataset.value, model_name=model_name,
-                observation_uncertainty=dataset.observation_uncertainty,
-                fallback_grid_search=options['fallback_grid_search'],
-                grid_search_config=deepcopy(options['grid_search_config']),
-            )
-        except Exception as exception:
-            errors[index]['fit'] = AnalysisError.from_exception(exception)
-            continue
-        fits[index] = fit
-        if not fit.success:
-            errors[index]['fit'] = AnalysisError(
-                fit.message or 'The model fit was unsuccessful.',
-                fit.exception_type or 'FitError',
-            )
-            continue
-        try:
-            prediction = fit.predict(times)
-            if prediction.shape != times.shape or not np.isfinite(prediction).all():
-                raise ValueError('The fitted model returned invalid evaluation-grid values.')
-            fitted_curves[index] = prediction
-        except Exception as exception:
-            errors[index]['prediction'] = AnalysisError.from_exception(exception)
-        try:
-            width = approximate_mean_curve_interval_width(
-                model_name, fit.parameter_vector, fit.covariance, times,
-                confidence_level=options['confidence_level'],
-            )
-            if not np.isfinite(width) or width < 0:
-                raise ValueError('A mean-curve interval is unavailable from the fitted covariance '
-                                 'and model sensitivities.')
-            interval_widths[index] = width
-        except Exception as exception:
-            errors[index]['interval'] = AnalysisError.from_exception(exception)
+            if errors[index]:
+                continue
+            try:
+                if not isinstance(dataset, TimeCourse):
+                    raise TypeError('A prepared TimeCourse is required for this trial.')
+                if (not len(dataset.time) or not np.isfinite(dataset.time).all()
+                        or not np.isfinite(dataset.value).all()):
+                    raise ValueError('Curve recovery requires nonempty, finite time-response rows.')
+            except Exception as exception:
+                errors[index]['input'] = AnalysisError.from_exception(exception)
+                continue
+            try:
+                fit = fit_model_once(
+                    dataset.time, dataset.value, model_name=model_name,
+                    observation_uncertainty=dataset.observation_uncertainty,
+                    fallback_grid_search=options['fallback_grid_search'],
+                    grid_search_config=deepcopy(options['grid_search_config']),
+                )
+            except Exception as exception:
+                errors[index]['fit'] = AnalysisError.from_exception(exception)
+                continue
+            fits[index] = fit
+            if not fit.success:
+                errors[index]['fit'] = AnalysisError(
+                    fit.message or 'The model fit was unsuccessful.',
+                    fit.exception_type or 'FitError',
+                )
+                continue
+            try:
+                prediction = fit.predict(times)
+                if prediction.shape != times.shape or not np.isfinite(prediction).all():
+                    raise ValueError('The fitted model returned invalid evaluation-grid values.')
+                fitted_curves[index] = prediction
+            except Exception as exception:
+                errors[index]['prediction'] = AnalysisError.from_exception(exception)
+            try:
+                width = approximate_mean_curve_interval_width(
+                    model_name, fit.parameter_vector, fit.covariance, times,
+                    confidence_level=options['confidence_level'],
+                )
+                if not np.isfinite(width) or width < 0:
+                    raise ValueError('A mean-curve interval is unavailable from the fitted covariance '
+                                     'and model sensitivities.')
+                interval_widths[index] = width
+            except Exception as exception:
+                errors[index]['interval'] = AnalysisError.from_exception(exception)
+        finally:
+            if progress_callback is not None:
+                progress_callback(index + 1, count)
 
     irmse = np.full(count, np.nan)
     normalized_irmse = np.full(count, np.nan)

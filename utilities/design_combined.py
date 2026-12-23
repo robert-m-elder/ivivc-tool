@@ -280,8 +280,13 @@ def run_combined_comparison(form: Mapping, *, existing_in_vitro=None, existing_i
                             in_vitro_source=None, in_vivo_source=None,
                             in_vitro_profile=None, in_vivo_profile=None, prediction=None,
                             reference_in_vitro=None, reference_in_vivo=None,
-                            reference_prediction=None, scaling_source=None, distribution=None):
+                            reference_prediction=None, scaling_source=None, distribution=None,
+                            progress_callback=None):
     """Generate or retain candidates, then assess each available complete combination."""
+    if progress_callback is not None and not callable(progress_callback):
+        raise TypeError('progress_callback must be callable or None.')
+    if progress_callback is not None:
+        progress_callback(dict(stage='preparing', completed=0, total=None))
     prepared = _prepare_combined_candidates(form,
         existing_in_vitro=existing_in_vitro, existing_in_vivo=existing_in_vivo,
         in_vitro_source=in_vitro_source, in_vivo_source=in_vivo_source,
@@ -289,6 +294,15 @@ def run_combined_comparison(form: Mapping, *, existing_in_vitro=None, existing_i
         reference_in_vitro=reference_in_vitro, reference_in_vivo=reference_in_vivo,
         reference_prediction=reference_prediction, scaling_source=scaling_source, distribution=distribution)
     settings = prepared.settings
+    total = len(prepared.designs) * settings['n_simulations']
+    requested_total = settings['requested_candidate_count'] * settings['n_simulations']
+
+    def report(event):
+        if progress_callback is not None:
+            progress_callback(dict(event, requested_total=requested_total,
+                                   skipped=requested_total - total))
+
+    report(dict(stage='preparing', completed=0, total=total))
     study = comparison = None
     try:
         assessment = (_assessment_options(settings, prediction=prediction, warnings=prepared.warnings)
@@ -304,7 +318,8 @@ def run_combined_comparison(form: Mapping, *, existing_in_vitro=None, existing_i
             if prepared.designs:
                 study = CombinedStudyRequest(prepared.designs, ivivc_options=assessment, **environments)
                 comparison = compare_combined_designs(study, n_simulations=settings['n_simulations'],
-                    random_state=_seed(settings['random_seed'], 30), recovery_options=recovery)
+                    random_state=_seed(settings['random_seed'], 30), recovery_options=recovery,
+                    progress_callback=report if progress_callback is not None else None)
         except (ValueError, RuntimeError, TypeError, FloatingPointError) as error:
             raise PlanningInputError(f'Combined comparison could not be completed: {error}',
                                      'combined-candidates') from error
@@ -326,6 +341,7 @@ def run_combined_comparison(form: Mapping, *, existing_in_vitro=None, existing_i
     for side in SIDES:
         prepared.references.setdefault(side, None)
         prepared.analyzed_existing.setdefault(side, None)
+    report(dict(stage='summarizing', completed=total, total=total))
     return CombinedComparisonResult(settings, comparison, prepared.designs, prepared.references,
         prepared.source_fits, prepared.analyzed_existing, prepared.source_details,
         list(dict.fromkeys(warnings)), prepared.generation_outcomes, study)

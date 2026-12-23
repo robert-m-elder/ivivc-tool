@@ -164,6 +164,18 @@ If an imported target is needed to count
 the evaluation points, the complete point-draw total is checked during
 calculation. The summary does not predict elapsed runtime.
 
+While calculating, the spinner shows **Processed X / Y candidate-study
+simulations**, the current design and assessment, and that assessment's study
+count. Each candidate-study counts once across the selected recoveries and IVIVC;
+failed attempts count as processed. Preparation of source curves/schedules and
+summarization of results have their own messages. Unavailable schedules reduce
+the assessed total, with skipped studies stated alongside it. Propagation draws
+do not add to the study counter. These counts describe work, not fit success or
+time remaining. Earlier results stay visible until a successful result arrives.
+Editing inputs or navigating during calculation keeps the existing freshness
+and navigation rules. Browsers without streaming support retain the spinner
+and receive the final result in the usual way.
+
 Manual schedules keep their times across replicate choices. Generated times
 can change with replication, especially when existing observations already
 supply information. To isolate the effect of replicate count at unchanged

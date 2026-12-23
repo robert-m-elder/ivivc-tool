@@ -4,6 +4,8 @@ No framework substitutes are used when the web environment is unavailable.
 """
 
 import io
+import json
+from threading import Event, current_thread
 import unittest
 from unittest.mock import patch
 
@@ -78,7 +80,8 @@ class CombinedDesignRoutes(unittest.TestCase):
                   existing_vivo=None, existing_vitro=None,
                   profile_vivo=None, profile_vitro=None, target=None,
                   reference_calibration=None, reference_target=None,
-                  scaling_source=None, ratios=None, endpoint='/calculate', **changes):
+                  scaling_source=None, ratios=None, endpoint='/calculate',
+                  accept='application/json', buffered=True, **changes):
         data = dict(form() if values is None else values)
         data.update(changes)
         for field, content, filename in (
@@ -96,7 +99,121 @@ class CombinedDesignRoutes(unittest.TestCase):
         ):
             if content is not None:
                 data[field] = self.upload(content, filename)
-        return self.client.post(endpoint, data=data, content_type='multipart/form-data')
+        return self.client.post(endpoint, data=data, content_type='multipart/form-data',
+                                headers={'Accept': accept}, buffered=buffered)
+
+    def stream_events(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, 'application/x-ndjson')
+        self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        self.assertEqual(response.headers['X-Accel-Buffering'], 'no')
+        self.assertFalse(response.headers.getlist('Set-Cookie'))
+        return [json.loads(line) for line in response.get_data(as_text=True).splitlines() if line]
+
+    def test_live_progress_renders_the_same_real_calculation_as_json(self):
+        expected = self.calculate().get_json()
+        events = self.stream_events(self.calculate(accept='application/x-ndjson, application/json'))
+        self.assertEqual(events[0], dict(type='progress', stage='preparing', completed=0, total=None))
+        self.assertEqual(events[-1], dict(expected, type='result'))
+        updates = [event for event in events if event['type'] == 'progress' and event['total'] is not None]
+        self.assertTrue(updates)
+        self.assertEqual(updates[-1]['stage'], 'summarizing')
+        self.assertEqual(updates[-1]['completed'], 2)
+        self.assertEqual(updates[-1]['total'], 2)
+
+    def test_progress_is_available_before_work_finishes_and_worker_never_reads_request(self):
+        from flask import has_request_context
+        started, finish = Event(), Event()
+        recorded = []
+
+        def calculate(values, **arguments):
+            recorded.append((has_request_context(), current_thread().name, type(values).__name__))
+            started.set()
+            if not finish.wait(5):
+                raise AssertionError('Test did not release calculation.')
+            return run_combined_comparison(values, **arguments)
+
+        with patch('utilities.design_combined.run_combined_comparison', side_effect=calculate):
+            response = self.calculate(accept='application/x-ndjson', buffered=False)
+            try:
+                self.assertTrue(started.wait(5))
+                first = json.loads(next(iter(response.response)))
+                self.assertEqual(first['stage'], 'preparing')
+                self.assertEqual(recorded, [(False, 'combined-calculation', 'MultiDict')])
+            finally:
+                finish.set()
+            remaining = b''.join(response.response).decode()
+            self.assertTrue(json.loads(remaining.splitlines()[-1])['ok'])
+            response.close()
+
+    def test_streamed_planning_errors_retain_field_links(self):
+        response = self.calculate(accept='application/x-ndjson', n_simulations='201')
+        events = self.stream_events(response)
+        self.assertFalse(events[-1]['ok'])
+        self.assertEqual(events[-1]['errors'][0]['field_id'], 'n_simulations')
+        self.assertNotIn('html', events[-1])
+
+    def test_upload_and_explicit_choice_errors_remain_json_before_streaming(self):
+        response = self.calculate(accept='application/x-ndjson', source_vivo=None)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.mimetype, 'application/json')
+        self.assertFalse(response.get_json()['ok'])
+        response = self.calculate(ivivc_form(combined_approach=''), accept='application/x-ndjson')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()['errors'][0]['field_id'], 'combined_approach')
+
+    def test_streamed_unexpected_failure_is_logged_and_omits_private_details(self):
+        with patch('utilities.design_combined.run_combined_comparison', side_effect=RuntimeError('PRIVATE FAILURE')):
+            with self.assertLogs(self.app.logger, level='ERROR'):
+                events = self.stream_events(self.calculate(accept='application/x-ndjson'))
+        self.assertFalse(events[-1]['ok'])
+        self.assertNotIn('PRIVATE FAILURE', json.dumps(events))
+        self.assertIn('earlier displayed results', events[-1]['errors'][0]['message'])
+
+    def test_disconnected_response_stops_worker_at_next_observer_call(self):
+        from utilities.design_progress import CalculationCancelled
+        started, resume, stopped = Event(), Event(), Event()
+        cancelled = []
+
+        def calculate(values, *, progress_callback, **arguments):
+            started.set()
+            try:
+                if not resume.wait(5):
+                    raise AssertionError('Test did not release calculation.')
+                progress_callback(dict(stage='preparing', completed=0, total=None))
+            except CalculationCancelled:
+                cancelled.append(True)
+                raise
+            finally:
+                stopped.set()
+
+        with patch('utilities.design_combined.run_combined_comparison', side_effect=calculate):
+            response = self.calculate(accept='application/x-ndjson', buffered=False)
+            self.assertTrue(started.wait(5))
+            response.close()
+            resume.set()
+            self.assertTrue(stopped.wait(5))
+        self.assertEqual(cancelled, [True])
+
+    def test_wildcard_accept_and_generation_keep_plain_json(self):
+        for accept in ('*/*', 'application/json'):
+            with self.subTest(accept=accept):
+                response = self.calculate(accept=accept)
+                self.assertEqual(response.mimetype, 'application/json')
+                self.assertTrue(response.get_json()['ok'])
+        response = self.calculate(generated_form(), endpoint='/generate-candidates',
+                                  accept='application/x-ndjson')
+        self.assertEqual(response.mimetype, 'application/json')
+        self.assertTrue(response.get_json()['ok'])
+
+    def test_progress_skips_unavailable_schedules_without_stopping_short(self):
+        events = self.stream_events(self.calculate(partly_feasible_form(), source_vitro=VITRO,
+                                                   accept='application/x-ndjson'))
+        final_progress = [event for event in events if event['type'] == 'progress'][-1]
+        self.assertEqual(final_progress['completed'], final_progress['total'])
+        self.assertGreater(final_progress['skipped'], 0)
+        self.assertEqual(final_progress['requested_total'], final_progress['total'] + final_progress['skipped'])
+        self.assertTrue(events[-1]['ok'])
 
     def generate(self, values=None, **inputs):
         return self.calculate(generated_form() if values is None else values,

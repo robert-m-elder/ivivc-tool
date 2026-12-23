@@ -163,8 +163,10 @@ and settings are submitted each time.
 
 - `GET /` serves the input and comparison workspace.
 - `POST /calculate` imports and validates the current files and settings, then
-  completes the selected planning, calibration, or combined comparison synchronously.
-  It returns server-rendered comparison HTML or field-linked errors.
+  completes the selected planning, calibration, or combined comparison within
+  that request. It returns server-rendered comparison HTML or field-linked errors.
+  Combined requests can opt into streamed progress as described below; ordinary
+  JSON clients retain the same response contract.
   The form declares this URL with `url_for`, and the controller reads its
   explicit `action` attribute to retain hosting prefixes. Calculate/Recalculate
   is the single submission action; Enter in a single-line input follows the
@@ -210,9 +212,18 @@ whether a comparison exists and whether it still matches the current inputs;
 after a comparison exists, the action is labelled **Recalculate comparison**.
 An out-of-date comparison stays available with its original settings.
 
-Requests show a spinner and descriptive text in the bottom bar. This indicates
-that a request is in progress; it does not estimate completion time or show a
-numerical percentage. The animation respects reduced-motion preferences.
+Requests show a spinner and descriptive text in the bottom bar. Combined
+calculations show **Processed X / Y candidate-study simulations**, the current
+design and assessment, and that assessment's study count. One candidate-study
+counts once after its last selected assessment, including unsuccessful attempts;
+in vitro recovery, in vivo recovery and IVIVC do not multiply the total. Earlier
+assessments update their subcount while the overall processed count stays fixed.
+Source fitting and candidate generation show a preparation message. Summarizing
+results remains a separate phase even after every study has been processed.
+Unavailable schedules are excluded from Y, with their skipped candidate-study
+count shown explicitly. Propagation draws are not additional studies.
+The counter describes completed work; it does not estimate time remaining or
+indicate fit success. The animation respects reduced-motion preferences.
 After a successful calculation for unchanged inputs, the app opens Comparisons
 and focuses its heading. If the user edited inputs or navigated during the
 request, it preserves the current view and position. Results retain their
@@ -223,11 +234,42 @@ remain visible. No calculation runs merely from moving between sections.
 
 Only the current browser page holds the working form and displayed comparison.
 Refreshing or closing it clears that state. There is no project/result store,
-session storage, job queue, polling, numerical progress reporting, or background worker.
+session storage, job queue, polling or separately retrievable calculation job.
+For streamed Combined requests a request-owned worker runs numerical work;
+the request thread delivers updates and renders the final result. Closing the
+response requests cooperative cancellation at the next progress callback. A
+source fit or numerical assessment already in progress can finish first.
 The upload limit defaults to 25 MiB per request. Hosted request timeouts will
 limit numerical calculations. The request helper also bounds candidate-grid
 size, study sizes, reference draws, and simulated fits to keep this first
-synchronous workflow manageable; an oversized request gives an input error.
+request-scoped workflow manageable; an oversized request gives an input error.
+
+The Combined browser controller requests `Accept: application/x-ndjson,
+application/json` when streaming APIs are available. `POST /calculate` then
+returns newline-delimited UTF-8 JSON with content type `application/x-ndjson`:
+
+- `type: "progress"` has `stage` (`preparing`, `simulating`, `summarizing`),
+  `completed` and `total` (initially null until schedules are prepared).
+  Simulation events also identify the candidate index/count, assessment and
+  assessment completed/total counts. After preparation, `requested_total` and
+  `skipped` explain unavailable schedules.
+- `type: "heartbeat"` keeps an otherwise quiet response active during a long fit.
+- Exactly one `type: "result"` contains the usual `ok` and `html` or `errors`.
+  Errors after streaming starts use `ok: false` in that terminal event because
+  the HTTP status has already been sent. Upload and active-choice errors found
+  before streaming still use the ordinary HTTP 400 JSON response.
+
+Progress snapshots are coalesced in one slot and delivered at most four times
+per second while work is running; the final snapshot can be delivered sooner.
+The worker never reads request uploads or Flask context, and it does not retain
+results after the response closes. Streams send `Cache-Control: no-store` and
+`X-Accel-Buffering: no`; deployments should also disable response buffering for
+this endpoint. A buffering proxy can delay updates, and normal server request
+timeouts still apply. Unsupported browsers use the ordinary JSON calculation.
+Malformed or interrupted streams preserve earlier displayed results, clear
+calculation activity and show the existing retry error. There is no automatic
+retry, which would otherwise run an expensive calculation twice. Progress never
+changes the submitted input snapshot, freshness or navigation decisions.
 
 The app factory `create_app(config=None)` supports ordinary Flask configuration
 for deployment and testing. Server failures are logged; their details are not
@@ -2473,5 +2515,14 @@ controllers working together.
    notes should start closed, show their count, open by keyboard, and be absent
    when empty.
 
-Reports remain a disabled placeholder. Long-running jobs and saved workspaces
-are outside this synchronous interface.
+For a live progress smoke check, run several candidates with both recoveries
+and IVIVC. Confirm the study total counts each candidate-study once, assessment
+subcounts advance, and summarization precedes replacement of results. Change
+inputs or navigate while it runs and check that the current position is kept.
+Repeat with a failed fit, an unavailable schedule and an interrupted connection;
+earlier results must remain available on failure. Check a buffering deployment
+and the JSON fallback separately. Verify the status text wraps on narrow screens
+and that screen-reader announcements remain usable during frequent updates.
+
+Reports remain a disabled placeholder. Detached jobs and saved workspaces
+are outside this request-scoped interface.

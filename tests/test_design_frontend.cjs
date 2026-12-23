@@ -11,11 +11,12 @@ const combinedInputsSource = fs.readFileSync(path.join(__dirname, "../static/js/
 const combinedOverviewSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-overview.js"), "utf8");
 const combinedMapSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-map.js"), "utf8");
 const startingPointsSource = fs.readFileSync(path.join(__dirname, "../static/js/design-combined-starting-points.js"), "utf8");
+const calculationProgressSource = fs.readFileSync(path.join(__dirname, "../static/js/design-calculation-progress.js"), "utf8");
 
 // Minimal DOM for the behavior used by this frontend. No browser or extra
 // JavaScript dependency is needed to exercise its request/state handling.
 function fixture({planning = false, calibration = false, combined = false, sweeps = false, plots, inspection, recovery, performance, calibrationRecovery, calibrationOutputs, equations, overview, calculationMap, startingPoints,
-                  mountPrefix = "", initialTask = "study", blankCombinedModels = false, blankCombinedChoices = false, hiddenTask = combined} = {}) {
+                  mountPrefix = "", initialTask = "study", blankCombinedModels = false, blankCombinedChoices = false, hiddenTask = combined, liveProgress = true} = {}) {
     const document = {readyState: "complete", activeElement: null, scrolls: []};
     const dataAttribute = key => "data-" + key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
 
@@ -720,6 +721,8 @@ function fixture({planning = false, calibration = false, combined = false, sweep
                  DesignCalibrationRecovery: calibrationRecovery,
                  DesignCalibrationOutputs: calibrationOutputs, DesignModelEquations: equations},
         FormData: SubmittedFormData,
+        TextDecoder: liveProgress ? TextDecoder : undefined,
+        ReadableStream: liveProgress ? ReadableStream : undefined,
         CustomEvent: class {
             constructor(type, options = {}) { this.type = type; Object.assign(this, options); }
         },
@@ -731,6 +734,7 @@ function fixture({planning = false, calibration = false, combined = false, sweep
     vm.runInContext(combinedOverviewSource, context, {filename: "design-combined-overview.js"});
     vm.runInContext(combinedMapSource, context, {filename: "design-combined-map.js"});
     vm.runInContext(startingPointsSource, context, {filename: "design-combined-starting-points.js"});
+    vm.runInContext(calculationProgressSource, context, {filename: "design-calculation-progress.js"});
     if (overview !== undefined) context.window.DesignCombinedOverview = overview;
     if (calculationMap !== undefined) context.window.DesignCombinedMap = calculationMap;
     if (startingPoints !== undefined) context.window.DesignCombinedStartingPoints = startingPoints;
@@ -766,6 +770,112 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         fixedTimes, baselineTime, excludedTimes, alternativeSummary, timingSummary, advancedSummary, studyEndpoints,
         calibration: calibrationControls, combined: combinedControls};
 }
+
+function calculationStream() {
+    let controller;
+    const response = new Response(new ReadableStream({start(value) { controller = value; }}),
+        {headers: {'content-type': 'application/x-ndjson'}});
+    return {response,
+        send(event) { controller.enqueue(new TextEncoder().encode(JSON.stringify(event) + '\n')); },
+        close() { controller.close(); },
+        fail() { controller.error(new Error('connection lost')); },
+    };
+}
+
+const calculationTick = () => new Promise(setImmediate);
+const calculationUpdate = {type: 'progress', stage: 'simulating', completed: 1, total: 4,
+    candidate_index: 1, candidate_count: 2, assessment: 'in_vivo', assessment_completed: 1, assessment_total: 2};
+
+test('Combined streams real counters at mounted URLs and keeps results until the terminal payload', async () => {
+    const page = fixture({combined: true, initialTask: 'combined', mountPrefix: '/tools/design'});
+    await page.successfulCalculation('<p>Earlier result</p>');
+    await page.emit(page.inputsButton, 'click');
+    const submitted = page.emit(page.form, 'submit');
+    const stream = calculationStream();
+    assert.equal(page.requests.at(-1).url, '/tools/design/calculate');
+    assert.equal(page.requests.at(-1).options.headers.Accept, 'application/x-ndjson, application/json');
+    page.requests.at(-1).resolve(stream.response);
+    stream.send({type: 'progress', stage: 'preparing', completed: 0, total: null});
+    await calculationTick();
+    assert.match(page.operationText.textContent, /Preparing source curves/);
+    stream.send(calculationUpdate); await calculationTick();
+    assert.match(page.operationText.textContent, /Processed 1 \/ 4.*Design 1 \/ 2.*In vivo curve recovery/);
+    assert.equal(page.content.innerHTML, '<p>Earlier result</p>');
+    assert.equal(page.operationFeedback.hidden, false);
+    assert.equal(page.form.getAttribute('aria-busy'), 'true');
+    stream.send({type: 'progress', stage: 'summarizing', completed: 4, total: 4}); await calculationTick();
+    assert.match(page.operationText.textContent, /Summarizing results/);
+    assert.equal(page.content.innerHTML, '<p>Earlier result</p>');
+    stream.send({type: 'result', ok: true, html: '<p>New result</p>'}); stream.close();
+    await submitted;
+    assert.equal(page.content.innerHTML, '<p>New result</p>');
+    assert.equal(page.results.hidden, false);
+    assert.equal(page.operationFeedback.hidden, true);
+    assert.equal(page.form.getAttribute('aria-busy'), 'false');
+});
+
+test('progress leaves input freshness, submitted settings and manual navigation under user control', async () => {
+    for (const edit of [false, true]) {
+        const page = fixture({combined: true, initialTask: 'combined'});
+        await page.successfulCalculation('<p>Earlier result</p>');
+        await page.emit(page.inputsButton, 'click');
+        const submitted = page.emit(page.form, 'submit');
+        const request = page.requests.at(-1), originalSeed = new Map(request.options.body.entries()).get('random_seed');
+        const stream = calculationStream(); request.resolve(stream.response);
+        if (edit) {
+            page.seed.value = '777'; await page.emit(page.seed, 'input');
+        } else {
+            await page.emit(page.resultsButton, 'click');
+            await page.emit(page.inputsButton, 'click');
+        }
+        const focus = page.document.activeElement, scrolls = page.document.scrolls.length;
+        stream.send(calculationUpdate); await calculationTick();
+        assert.equal(page.inputs.hidden, false);
+        assert.equal(page.document.activeElement, focus);
+        assert.equal(page.document.scrolls.length, scrolls);
+        assert.equal(new Map(request.options.body.entries()).get('random_seed'), originalSeed);
+        stream.send({type: 'result', ok: true, html: '<p>Submitted settings result</p>'}); stream.close();
+        await submitted;
+        assert.equal(page.inputs.hidden, false);
+        if (edit) assert.match(page.requestStatus.textContent, /Inputs changed/);
+        else assert.match(page.requestStatus.textContent, /calculated/);
+    }
+});
+
+test('stream failures and calculation errors retain previous results and clear only calculation activity', async () => {
+    for (const failure of ['connection', 'truncated', 'terminal']) {
+        const page = fixture({combined: true, initialTask: 'combined'});
+        await page.successfulCalculation('<p>Earlier result</p>');
+        const submitted = page.emit(page.form, 'submit');
+        const stream = calculationStream(); page.requests.at(-1).resolve(stream.response);
+        await page.emit(page.root, 'design-request-activity', {detail: {
+            key: 'import:other-file', active: true, message: 'Reading another file…',
+        }});
+        stream.send(calculationUpdate); await calculationTick();
+        assert.match(page.operationText.textContent, /1 other request/);
+        if (failure === 'connection') stream.fail();
+        else {
+            if (failure === 'terminal') stream.send({type: 'result', ok: false,
+                errors: [{field_id: 'combined-candidates', message: 'Candidate calculation failed.'}]});
+            stream.close();
+        }
+        await submitted;
+        assert.equal(page.content.innerHTML, '<p>Earlier result</p>');
+        assert.equal(page.operationFeedback.hidden, false);
+        assert.equal(page.operationText.textContent, 'Reading another file…');
+        assert.equal(page.form.getAttribute('aria-busy'), 'false');
+        assert.match(page.requestStatus.textContent, /Earlier displayed results remain available/);
+        await page.emit(page.root, 'design-request-activity', {detail: {key: 'import:other-file', active: false}});
+        assert.equal(page.operationFeedback.hidden, true);
+    }
+});
+
+test('Combined uses the JSON calculation fallback when streaming APIs are unavailable', async () => {
+    const page = fixture({combined: true, initialTask: 'combined', liveProgress: false});
+    await page.successfulCalculation('<p>JSON result</p>');
+    assert.equal(page.requests.at(-1).options.headers.Accept, 'application/json');
+    assert.equal(page.content.innerHTML, '<p>JSON result</p>');
+});
 
 test('explicit Calculate and implicit Enter submit only calculations at standalone and mounted URLs', async () => {
     for (const mountPrefix of ['', '/tools/design']) {

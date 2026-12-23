@@ -1619,12 +1619,17 @@
             requestStatus.dataset.state = 'busy';
             setOperation('calculation', true, 'Calculating ' + comparisonName + ' comparison…');
             try {
+                const progress = window.DesignCalculationProgress;
+                const liveProgress = submittedTask === 'combined' && progress?.supported();
                 // Read the explicit attribute so named controls cannot shadow
                 // the URL through HTMLFormElement's named-property lookup.
                 const response = await fetch(form.getAttribute('action'), {
-                    method: 'POST', body: data, headers: {'Accept': 'application/json'},
+                    method: 'POST', body: data,
+                    headers: {'Accept': liveProgress ? progress.mimetype + ', application/json' : 'application/json'},
                 });
-                const payload = await response.json();
+                const payload = liveProgress ? await progress.read(response, event => {
+                    setOperation('calculation', true, progress.message(event));
+                }) : await response.json();
                 if (!response.ok || payload.ok !== true) {
                     showErrors(signature() !== submittedSignature ? [{
                         message: 'Submitted settings could not be calculated. Inputs changed during the request; check the current choices again.',
