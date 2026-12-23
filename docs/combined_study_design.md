@@ -173,6 +173,18 @@ objective evaluations share the enclosing optimizer's runtime-warning filter
 and use one finite-value check; the residual weighting and sum-of-squares
 objective are unchanged. Study counts and uncertainty-draw defaults are unchanged.
 
+Within one Combined calculation, Approach 2 reuses a profile fit when that
+environment's analyzed observations, uncertainty/replicate metadata, model and
+fitting settings match exactly. This is useful when independent allocation
+sweeps repeat one environment alongside several companion allocations, or when
+an environment stays fixed. Each assessment still receives its own result and
+independent fit object. Relationship/target evaluation, recovery fits, truth,
+availability and processed-study counts retain their existing definitions.
+The reuse store has entry and estimated-memory limits, is cleared after the
+calculation, and bypasses uncontrolled fitting randomness or unsupported
+configuration values. Failed fits are still attempted and recorded separately.
+Approach 1 keeps its ordinary time-mapping fitting path.
+
 While calculating, the spinner shows **Processed X / Y candidate-study
 simulations**, the current design and assessment, and that assessment's study
 count. Each candidate-study counts once across the selected recoveries and IVIVC;

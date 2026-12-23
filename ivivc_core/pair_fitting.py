@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 
 from .fitting import fit_profile
+from .component_fit_cache import fit_component
 from .selections import Approach2ModelPair
 from .types import IVIVCModelFit, ProfileFit, TimeCourse
 
@@ -22,9 +23,12 @@ def make_pair_fitter(
     """Bind two profiles/settings and return a fitter for validated model pairs.
 
     Construct this helper once per analysis. Inputs must remain unchanged while
-    it is used; no cache is shared across analyses. Both successful fits and
-    failed attempts are reused by environment/model. Results that share a
+    it is used. Both successful fits and failed attempts are reused by
+    environment/model. Results that share a
     component reference the same ``ProfileFit`` instance.
+    A surrounding ``reuse_component_fits`` scope can additionally reuse exact
+    deterministic component fits across analyses, returning independent copies.
+    Ordinary callers have no cross-analysis reuse.
 
     ``calculate_tau=False`` omits only derived time constants and their sampled
     uncertainty. The default retains them for callers that may use tau rescaling.
@@ -52,8 +56,8 @@ def make_pair_fitter(
                 {'observation_uncertainty': profile.observation_uncertainty}
             )
             try:
-                fit = profile_fitter(
-                    profile.time, profile.value, model_name=model_name,
+                fit = fit_component(
+                    profile_fitter, environment, profile, model_name=model_name,
                     **options, **uncertainty_options,
                 )
                 if fit.model_name != model_name:

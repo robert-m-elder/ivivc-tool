@@ -2083,6 +2083,30 @@ optimizer, including in process workers, instead of resetting that filter at
 every objective evaluation. A single finite-value check replaces separate NaN
 and infinity checks; the weighted/unweighted residual sum of squares is unchanged.
 
+Combined Approach 2 comparisons use a calculation-owned component-fit reuse
+scope. Keys retain exact array dtype, shape, row order and bytes, uncertainty
+values and metadata (including replicate counts), environment role, model and
+callable identities, registry fit settings, selected metrics, tau requirements,
+and explicit/resolved fitting configuration. There is no rounding or matching
+on N/n alone. Inputs have already passed the ordinary preprocessing path.
+Cache hits return independent copies of `ProfileFit`, including nested
+diagnostics, and preserve read-only uncertainty arrays. Only successful fit
+returns are stored; raised failures continue through every assessment's existing
+error handling. Recovery and output evaluation are not cached by this change.
+
+The context-local store is limited to 4,096 entries and an estimated 32 MiB of
+retained keys/results, evicting least-recently-used entries. Large entries are
+not retained. Unseeded grid searches, unseeded shuffled cross-validation, mutable
+RNGs and opaque configuration objects bypass reuse. All entries are cleared
+in a `finally` path on completion, failure or cancellation; separate/nested
+calculations and threads have separate scopes. Source preparation and ordinary
+IVIVC API/legacy app calls outside this scope keep their existing behavior.
+The backend-only `compare_combined_designs(..., reuse_ivivc_fits=False)` switch
+supports local equivalence/profiling comparisons. There is no new UI setting.
+With the optional profiler, compare the `ivivc_core.fitting.fit_profile` call
+counts: assessment and processed-study counts still include every requested
+study, even when a component fit is reused. Approach 1 has no component reuse.
+
 Relationships keep the selected method's native quantity and coordinate:
 response ratio versus in vitro time, in vivo versus in vitro time, time versus
 response, or a scalar time-constant ratio compared by design. Target predictions

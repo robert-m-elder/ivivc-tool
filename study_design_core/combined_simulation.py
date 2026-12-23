@@ -10,6 +10,7 @@ from numbers import Integral
 import numpy as np
 
 from ivivc_core import AnalysisError, TimeCourse
+from ivivc_core.component_fit_cache import reuse_component_fits
 
 from .calibration_assessment import IVIVCCalibrationAssessment, assess_ivivc_calibration
 from .calibration_data import append_calibration_observations
@@ -213,6 +214,7 @@ def compare_combined_designs(
     recovery_options: Mapping[str, Mapping[str, object]] | None = None,
     truth: Mapping[str, object] | None = None,
     progress_callback=None,
+    reuse_ivivc_fits: bool = True,
 ) -> CombinedSimulationComparison:
     """Assess independent curve recovery and optional IVIVC on the same studies.
 
@@ -238,7 +240,14 @@ def compare_combined_designs(
     including failed attempts. Earlier assessments report their own subcounts.
     The observer does not consume random draws or alter returned results; its
     exceptions propagate so a caller can cooperatively stop a disconnected run.
+
+    Approach 2 reuses exact deterministic component fits within this comparison.
+    Each assessment retains independent fit objects. ``reuse_ivivc_fits=False``
+    disables this optimization for numerical/profiling comparisons. It does not
+    change the simulated studies, recovery fits or propagation streams.
     """
+    if not isinstance(reuse_ivivc_fits, (bool, np.bool_)):
+        raise TypeError('reuse_ivivc_fits must be a boolean.')
     if progress_callback is not None and not callable(progress_callback):
         raise TypeError('progress_callback must be callable or None.')
     if not isinstance(request, CombinedStudyRequest):
@@ -287,59 +296,62 @@ def compare_combined_designs(
                 truth_errors[side] = AnalysisError.from_exception(exception)
     common = dict(n_simulations=count, common_random_numbers=True,
                   reference_draws='paired' if paired_reference_draws else 'independent')
-    results, summaries = {}, {}
-    candidate_count = len(request.candidates)
-    final_assessment = 'ivivc' if request.ivivc_options is not None else next(reversed(recovery_settings))
-    for candidate_index, (candidate_id, design) in enumerate(request.candidates.items(), 1):
-        def report(assessment, completed=0):
-            if progress_callback is not None:
-                progress_callback(dict(
-                    stage='simulating',
-                    completed=(candidate_index - 1) * count + (
-                        completed if assessment == final_assessment else 0),
-                    total=candidate_count * count,
-                    candidate_index=candidate_index, candidate_count=candidate_count,
-                    assessment=assessment, assessment_completed=completed, assessment_total=count))
+    reuse = bool(reuse_ivivc_fits and request.ivivc_options is not None
+                 and request.ivivc_options.get('approach_id', 'approach2') == 'approach2')
+    with reuse_component_fits(enabled=reuse):
+        results, summaries = {}, {}
+        candidate_count = len(request.candidates)
+        final_assessment = 'ivivc' if request.ivivc_options is not None else next(reversed(recovery_settings))
+        for candidate_index, (candidate_id, design) in enumerate(request.candidates.items(), 1):
+            def report(assessment, completed=0):
+                if progress_callback is not None:
+                    progress_callback(dict(
+                        stage='simulating',
+                        completed=(candidate_index - 1) * count + (
+                            completed if assessment == final_assessment else 0),
+                        total=candidate_count * count,
+                        candidate_index=candidate_index, candidate_count=candidate_count,
+                        assessment=assessment, assessment_completed=completed, assessment_total=count))
 
-        report('observations')
-        batches, observations, observation_errors = _candidate_observations(
-            design, existing, references, plans, count)
-        recovery = {}
-        for side, settings in recovery_settings.items():
-            report(side)
-            recovery[side] = assess_curve_recovery(
-                observations[side], model_name=environments[side].recovery_model_name,
-                true_curves=recovery_truth[side], input_errors=observation_errors[side], **settings,
-                progress_callback=lambda done, total, side=side: report(side, done),
-            )
-        for side, error in truth_errors.items():
-            for row in recovery[side].errors:
-                row['reference_truth'] = error
-        metadata = dict(common, design_label=candidate_id,
-                        calibration_measurement_noise_simulated=any(
-                            len(getattr(design, side + '_times')) for side in _ENVIRONMENTS),
-                        future_observation_variability_included=False,
-                        weighting='fixed_at_central_reference')
-        for side in _ENVIRONMENTS:
-            model = getattr(design, side + '_observation_model')
-            metadata[side + '_additional_times'] = getattr(design, side + '_times').copy()
-            metadata[side + '_observation_model'] = None if model is None else model.to_metadata()
-            metadata[side + '_existing_rows'] = 0 if existing[side] is None else len(existing[side].time)
-        ivivc = None
-        if request.ivivc_options is not None:
-            report('ivivc')
-            ivivc = _assess_candidate_ivivc(
-                batches, observations, observation_errors, options=request.ivivc_options,
-                references=references, plans=plans, truth=truth, metadata=metadata,
-                progress_callback=lambda done, total: report('ivivc', done))
-        results[candidate_id] = CombinedSimulationResult(
-            batches, observations, observation_errors, recovery, ivivc, counts[candidate_id], metadata)
-        summaries[candidate_id] = {
-            'recovery': {side: summarize_curve_recovery(result) for side, result in recovery.items()},
-            'ivivc': None if ivivc is None else summarize_calibration_simulation(ivivc),
-        }
-    if progress_callback is not None:
-        progress_callback(dict(stage='summarizing', completed=candidate_count * count,
-                               total=candidate_count * count))
-    return CombinedSimulationComparison(plans, results, summaries,
-                                        metadata=dict(common, design_labels=tuple(request.candidates)))
+            report('observations')
+            batches, observations, observation_errors = _candidate_observations(
+                design, existing, references, plans, count)
+            recovery = {}
+            for side, settings in recovery_settings.items():
+                report(side)
+                recovery[side] = assess_curve_recovery(
+                    observations[side], model_name=environments[side].recovery_model_name,
+                    true_curves=recovery_truth[side], input_errors=observation_errors[side], **settings,
+                    progress_callback=lambda done, total, side=side: report(side, done),
+                )
+            for side, error in truth_errors.items():
+                for row in recovery[side].errors:
+                    row['reference_truth'] = error
+            metadata = dict(common, design_label=candidate_id,
+                            calibration_measurement_noise_simulated=any(
+                                len(getattr(design, side + '_times')) for side in _ENVIRONMENTS),
+                            future_observation_variability_included=False,
+                            weighting='fixed_at_central_reference')
+            for side in _ENVIRONMENTS:
+                model = getattr(design, side + '_observation_model')
+                metadata[side + '_additional_times'] = getattr(design, side + '_times').copy()
+                metadata[side + '_observation_model'] = None if model is None else model.to_metadata()
+                metadata[side + '_existing_rows'] = 0 if existing[side] is None else len(existing[side].time)
+            ivivc = None
+            if request.ivivc_options is not None:
+                report('ivivc')
+                ivivc = _assess_candidate_ivivc(
+                    batches, observations, observation_errors, options=request.ivivc_options,
+                    references=references, plans=plans, truth=truth, metadata=metadata,
+                    progress_callback=lambda done, total: report('ivivc', done))
+            results[candidate_id] = CombinedSimulationResult(
+                batches, observations, observation_errors, recovery, ivivc, counts[candidate_id], metadata)
+            summaries[candidate_id] = {
+                'recovery': {side: summarize_curve_recovery(result) for side, result in recovery.items()},
+                'ivivc': None if ivivc is None else summarize_calibration_simulation(ivivc),
+            }
+        if progress_callback is not None:
+            progress_callback(dict(stage='summarizing', completed=candidate_count * count,
+                                   total=candidate_count * count))
+        return CombinedSimulationComparison(plans, results, summaries,
+                                            metadata=dict(common, design_labels=tuple(request.candidates)))
