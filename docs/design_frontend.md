@@ -1361,10 +1361,28 @@ without refitting, excluding additional outcomes, or changing covariance,
 simulation, or model initialization. Pointwise median recovered curves and
 their across-study ranges keep their existing meaning.
 IVIVC fitting has its own availability count. Selected relationship and
-target outputs show aggregate mean interval width and RMSE with their
-point-calculation or estimate/truth-pair counts. Missing truth leaves error
+target outputs show median interval width and RMSE. Widths are averaged over
+usable evaluation points within each study, then summarized across available
+studies. The median's denominator counts studies; RMSE retains its pooled
+estimate/truth-pair denominator. The same width median appears in the metric
+selector, candidate table, both matrix views, effort plot, and All outcomes.
+Width hover text, accessible descriptions, and expanded details also retain
+usable evaluation-point counts and studies with all widths. A value remains
+partial when any requested width is missing, even if every study contributes
+a partial-point mean. Compact joint cells keep their Partial badge. Expanded
+IVIVC values retain the original pooled mean and add the 90th and 95th
+percentiles of study means; these differ from the across-study estimate ranges
+shown on the IVIVC output plots. Missing truth leaves error
 unavailable even when a fit and its intervals are usable. Generation failure,
 assessment failure, and unavailable truth do not become zero-valued outcomes.
+The additive core summary fields are `median_interval_width`,
+`p90_interval_width`, `p95_interval_width`, `study_mean_interval_width`,
+`study_width_counts`, `width_study_count`, and `complete_width_study_count`.
+The study arrays preserve simulation order, including NaN means/zero counts
+for unavailable studies. With an empty evaluation grid no study is complete.
+The existing `mean_interval_width` and pointwise means retain their previous
+definitions. An old summary without the new statistics cannot supply the
+median; presentation does not substitute its pooled mean or rerun a study.
 
 Shared **Assessment** and **Metric** controls update the screening table,
 systematic matrix, and performance plot. Recovery endpoint metrics belong to

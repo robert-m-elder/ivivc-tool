@@ -1,6 +1,7 @@
 """Calibration summaries retain failed runs and score only stated truth."""
 from types import SimpleNamespace
 import unittest
+import warnings
 
 import numpy as np
 
@@ -52,6 +53,74 @@ def finish(*, count=2, options=None, **kwargs):
 
 
 class CalibrationPerformanceTests(unittest.TestCase):
+    def test_width_median_and_upper_percentiles_use_one_available_point_mean_per_study(self):
+        widths = [[0., 2., np.nan], [3., np.nan, np.nan], [8., 9., 10.],
+                  [100., 101., 102.]]
+        outcomes = [assessment(evaluation([1., 1., 1.], [0., 0., 0.], row,
+                                         coordinate=[1., 2., 3.])) for row in widths]
+        outcomes.append(assessment(error='failed study'))
+        result = CalibrationSimulationResult(outcomes, [None]*5, [None]*5)
+        measured = summarize_calibration_simulation(result)['relationship']
+        np.testing.assert_allclose(measured['study_mean_interval_width'], [1., 3., 9., 101., np.nan])
+        np.testing.assert_array_equal(measured['study_width_counts'], [2, 1, 3, 3, 0])
+        self.assertEqual(measured['width_study_count'], 4)
+        self.assertEqual(measured['complete_width_study_count'], 2)
+        self.assertEqual(measured['median_interval_width'], 6.)
+        self.assertAlmostEqual(measured['p90_interval_width'], 73.4)
+        self.assertAlmostEqual(measured['p95_interval_width'], 87.2)
+        # The previous pooled mean and pointwise means keep their definitions.
+        self.assertAlmostEqual(measured['mean_interval_width'], 335/9)
+        np.testing.assert_allclose(measured['pointwise_mean_interval_width'], [111/4, 112/3, 112/2])
+        self.assertTrue(np.isnan(measured['rmse']))  # Precision needs no assumed truth.
+        for row, expected in zip(result.assessments, widths):
+            np.testing.assert_array_equal(row.relationship.upper, expected)
+
+    def test_relationship_and_target_widths_have_independent_study_availability(self):
+        outcomes = [assessment(evaluation([1., 1.], [0., 0.], [2., 4.])),
+                    assessment(evaluation([1., 1.], [0., 0.], [6., 8.])),
+                    assessment(error='fit failed')]
+        outcomes[0].prediction = evaluation([2.], [0.], [20.], coordinate=[4.], quantity='in_vivo_time')
+        result = CalibrationSimulationResult(outcomes, [None]*3, [None]*3)
+        for metadata in ({}, {'approach_id': 'approach1', 'confidence_level': .95}):
+            with self.subTest(metadata=metadata):
+                result.metadata = metadata
+                measured = summarize_calibration_simulation(result)
+                self.assertEqual(measured['relationship']['median_interval_width'], 5.)
+                self.assertEqual(measured['relationship']['width_study_count'], 2)
+                self.assertEqual(measured['prediction']['median_interval_width'], 20.)
+                self.assertEqual(measured['prediction']['p95_interval_width'], 20.)
+                self.assertEqual(measured['prediction']['width_study_count'], 1)
+                np.testing.assert_allclose(measured['prediction']['study_mean_interval_width'], [20., np.nan, np.nan])
+
+    def test_zero_width_is_usable_but_missing_reversed_and_unavailable_intervals_are_not(self):
+        outcomes = [assessment(evaluation([1., 2.], [0., 0.], [0., 0.])),
+                    assessment(evaluation([1., 2.], [2., np.nan], [1., np.nan])),
+                    assessment(evaluation([1., 2.], [0., 0.], [3., 3.], available=False))]
+        result = CalibrationSimulationResult(outcomes, [None]*3, [None]*3)
+        measured = summarize_calibration_simulation(result)['relationship']
+        for key in ('median_interval_width', 'p90_interval_width', 'p95_interval_width'):
+            self.assertEqual(measured[key], 0.)
+        self.assertEqual(measured['width_study_count'], 1)
+        self.assertEqual(measured['complete_width_study_count'], 1)
+        np.testing.assert_array_equal(measured['study_width_counts'], [2, 0, 0])
+
+    def test_no_usable_widths_and_empty_optional_grids_remain_unavailable_without_warnings(self):
+        for coordinates in ([], [1., 2.]):
+            with self.subTest(coordinates=coordinates):
+                result = CalibrationSimulationResult(
+                    [assessment(error='fit failed') for _ in range(3)], [None]*3, [None]*3,
+                    metadata={'evaluation_spec': {'relationship': {
+                        'quantity': 'value_ratio', 'coordinate': coordinates}}})
+                with warnings.catch_warnings():
+                    warnings.simplefilter('error', RuntimeWarning)
+                    measured = summarize_calibration_simulation(result)['relationship']
+                for key in ('median_interval_width', 'p90_interval_width', 'p95_interval_width'):
+                    self.assertTrue(np.isnan(measured[key]))
+                np.testing.assert_array_equal(measured['study_width_counts'], [0, 0, 0])
+                self.assertTrue(np.isnan(measured['study_mean_interval_width']).all())
+                self.assertEqual(measured['width_study_count'], 0)
+                self.assertEqual(measured['complete_width_study_count'], 0)
+
     def test_missing_predictions_count_against_overall_coverage(self):
         outcomes = [
             assessment(evaluation([1., 2.], [0., 1.], [2., 3.])),

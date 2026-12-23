@@ -18,6 +18,16 @@
     const pairKey = pair => pair.number_of_times + ':' + pair.replicates;
     const pairLabel = pair => 'N = ' + pair.number_of_times + ', n = ' + pair.replicates;
 
+    function intervalAvailability(value) {
+        const points = value?.interval_points, studies = value?.complete_studies;
+        if (!points) return {complete: true, description: ''};
+        return {
+            complete: points.total > 0 && points.count === points.total,
+            description: points.count + ' / ' + points.total + ' interval points' +
+                (studies ? '; ' + (studies.count ?? '—') + ' / ' + studies.total + ' studies with all widths' : ''),
+        };
+    }
+
     function outcomeLabel(overview, metric) {
         const key = metric.group || '';
         const environment = array(overview.environments).find(item =>
@@ -290,6 +300,7 @@
         points.forEach(item => {
             const candidate = item.candidate, systematic = candidate.origin === 'systematic';
             item.custom.push(escape(candidate.comparison_labels ? 'Matching joint designs: ' + candidate.comparison_labels.join(', ') : ''));
+            item.custom.push(escape(intervalAvailability(candidate.metrics?.[measure.key]).description));
             const fixed = allocation(candidate, shown.key)?.[fixedKey];
             const connected = systematic && lines && count(fixed);
             const key = systematic ? 'systematic' + (connected ? ':' + fixed : '') :
@@ -318,7 +329,8 @@
                     candidate_groups: rows.map(item => item.candidate.comparison_ids || [item.candidate.id])},
                 hovertemplate: '%{customdata[2]}<br>' + escape(xLabel) + ': %{x:.6g}<br>' +
                     escape(valueLabel) + ': %{y:.6g}<br>Available: %{customdata[0]} / %{customdata[1]} ' +
-                    escape(measure.denominator) + '<br>%{customdata[4]}<br>%{customdata[5]}<extra>%{fullData.name}</extra>',
+                    escape(measure.denominator) + '<br>%{customdata[4]}<br>%{customdata[5]}' +
+                    (rows.some(item => item.custom[6]) ? '<br>%{customdata[6]}' : '') + '<extra>%{fullData.name}</extra>',
             });
         }
         const key = ['combined-performance', shown.key, measure.key, axis, scope,
@@ -344,5 +356,5 @@
         return {specification, xLabel, yLabel, valueLabel, availableCount, requestedCount: candidates.length, candidateCount: requested.length};
     }
 
-    return Object.freeze({assessments, matrix, jointMatrix, matrixShade, performance, outcomeLabel, visibleCandidates, groupCandidates, countPair, sortCandidates});
+    return Object.freeze({assessments, matrix, jointMatrix, matrixShade, performance, outcomeLabel, visibleCandidates, groupCandidates, countPair, sortCandidates, intervalAvailability});
 });

@@ -18,9 +18,10 @@ function payload() {
             {key: 'recovery.in_vivo.integrated_rmse', label: 'In vivo recovery — Median integrated RMSE',
                 group: 'recovery.in_vivo', short_label: 'Median integrated RMSE', axis_label: 'Median IRMSE',
                 quantity_label: 'Response', denominator: 'studies'},
-            {key: 'ivivc.prediction.mean_interval_width', label: 'Target prediction — mean interval width',
-                group: 'ivivc.prediction', short_label: 'Mean interval width', axis_label: 'Mean interval width',
-                quantity_label: 'Response', denominator: 'interval points'},
+            {key: 'ivivc.prediction.median_interval_width', label: 'Target prediction — median interval width',
+                group: 'ivivc.prediction', short_label: 'Median interval width', axis_label: 'Median interval width',
+                quantity_label: 'Response', denominator: 'studies',
+                summary_description: 'Mean of usable interval widths within each study, then median across studies.'},
         ],
         groups: [{key: 'recovery.in_vivo', label: 'In vivo curve recovery'},
             {key: 'ivivc.prediction', label: 'Independent target predictions'}],
@@ -33,8 +34,10 @@ function payload() {
             metrics: {
                 'recovery.in_vivo.integrated_rmse': {value: [.4, .3, null][index],
                     count: index === 2 ? 0 : 3 - index, total: index === 2 ? 0 : 4},
-                'ivivc.prediction.mean_interval_width': {value: index === 0 ? .25 : null,
-                    count: index === 0 ? 5 : 0, total: index === 2 ? 0 : 8},
+                'ivivc.prediction.median_interval_width': {value: index === 0 ? .25 : null,
+                    count: index === 0 ? 5 : 0, total: index === 2 ? 0 : 8,
+                    interval_points: {count: index === 0 ? 9 : 0, total: index === 2 ? 0 : 16},
+                    complete_studies: {count: index === 0 ? 4 : 0, total: index === 2 ? 0 : 8}},
             },
         })),
     };
@@ -219,7 +222,7 @@ function assessmentPayload({inverse = false} = {}) {
         ['recovery.in_vivo.mean_curve_interval_width', 'recovery.in_vivo', 'Median curve-interval width'],
         ['recovery.in_vitro.endpoint-0.time', 'recovery.in_vitro.endpoints', 'Median T50 time'],
         ['ivivc.relationship.rmse', 'ivivc.relationship', 'RMSE'],
-        ['ivivc.relationship.mean_interval_width', 'ivivc.relationship', 'Mean interval width'],
+        ['ivivc.relationship.median_interval_width', 'ivivc.relationship', 'Median interval width'],
     ]) {
         data.metrics.push({key, group, short_label, axis_label: short_label, label: group + ' — ' + short_label,
             quantity_label: 'Analyzed scale', denominator: 'studies'});
@@ -291,7 +294,7 @@ test('single-environment defaults use the count matrix with no companion selecto
 });
 
 test('joint outputs default to the full allocation matrix with only the relevant visual controls', async () => {
-    const data = groupedPayload(); data.default_metric_key = 'ivivc.prediction.mean_interval_width';
+    const data = groupedPayload(); data.default_metric_key = 'ivivc.prediction.median_interval_width';
     const f = fixture(data); await settle();
     assert.equal(f.view.value, 'joint'); assert.equal(f.cells().length, 16);
     assert.equal(f.environmentField.hidden, true); assert.equal(f.companionField.hidden, true);
@@ -615,8 +618,8 @@ test('compact joint cells retain exact availability in hover and link labels acr
     f.change(f.metric, data.metrics[1].key); await settle();
     const width = matrixCell(f, partial.id);
     assert.match(width.text, /Partial/); assert.doesNotMatch(width.text, /interval points|2\s*\/\s*3/);
-    assert.match(width.description, /2 \/ 3 interval points/);
-    assert.match(width.html.match(/<button([^>]*)>/s)[1], /aria-label="[^"]*2 \/ 3 interval points/);
+    assert.match(width.description, /2 \/ 3 studies/);
+    assert.match(width.html.match(/<button([^>]*)>/s)[1], /aria-label="[^"]*2 \/ 3 studies/);
     assertUnchanged(f, data, before);
 });
 
@@ -629,6 +632,49 @@ test('all-unavailable matrices retain their requested candidates and no invented
     assert.match(f.matrixScaleLabel.textContent, /No available numerical values/);
     assert.doesNotMatch(f.matrixTable.innerHTML, /data-combined-shaded/);
     f.change(f.view, 'plot'); await settle(); assert.deepEqual(f.latest().data, []);
+});
+
+test('IVIVC width medians retain study and point counts, including partial points in every study', async () => {
+    const data = independentPayload(), key = data.metrics[1].key;
+    data.default_metric_key = key;
+    for (const candidate of data.candidates) candidate.metrics[key] = {value: 7, count: 3, total: 3,
+        interval_points: {count: 6, total: 6}, complete_studies: {count: 3, total: 3}};
+    const [partial, fewerStudies, missing, complete, excluded] = data.candidates;
+    partial.metrics[key] = {value: 0, count: 3, total: 3,
+        interval_points: {count: 3, total: 6}, complete_studies: {count: 0, total: 3}};
+    fewerStudies.metrics[key] = {value: 8, count: 2, total: 3,
+        interval_points: {count: 4, total: 6}, complete_studies: {count: 2, total: 3}};
+    missing.metrics[key] = {value: null, count: 0, total: 3,
+        interval_points: {count: 0, total: 6}, complete_studies: {count: 0, total: 3}};
+    excluded.simulated = false;
+    const before = JSON.stringify(data), f = fixture(data); await settle();
+    assert.equal(f.view.value, 'joint');
+    const cell = matrixCell(f, partial.id);
+    assert.match(cell.text, /0Partial/);
+    assert.doesNotMatch(cell.text, /studies|interval points|\d+\s*\/\s*\d+/);
+    assert.match(cell.description, /3 \/ 3 studies; 3 \/ 6 interval points; 0 \/ 3 studies with all widths/);
+    assert.match(cell.html.match(/<button([^>]*)>/s)[1], /aria-label="[^"]*3 \/ 6 interval points/);
+    assert.equal(f.screeningRows.get(partial.id).row.getAttribute('data-combined-availability-state'), 'partial');
+    assert.match(f.screeningRows.get(partial.id).availability.textContent, /3 \/ 3 studies · incomplete intervals/);
+    assert.match(matrixCell(f, fewerStudies.id).text, /Partial/);
+    assert.match(matrixCell(f, missing.id).text, /Unavailable/);
+    assert.doesNotMatch(matrixCell(f, complete.id).text, /Partial/);
+    assert.match(matrixCell(f, excluded.id).text, /Not simulated/);
+    assert.match(f.outcomeContext.textContent, /within each study, then median across studies/);
+    f.change(f.sort, 'metric-asc'); await settle();
+    assert.equal(f.screeningIds()[0], partial.id);
+    f.change(f.view, 'slice'); await settle();
+    assert.match(matrixCell(f, partial.id).description, /3 \/ 6 interval points/);
+    f.change(f.view, 'plot'); f.change(f.scope, 'all'); await settle();
+    const trace = f.latest().data.find(item => item.meta.candidate_ids.includes(partial.id));
+    const index = trace.meta.candidate_ids.indexOf(partial.id);
+    assert.equal(trace.y[index], 0);
+    assert.deepEqual(trace.customdata[index].slice(0, 2), [3, 3]);
+    assert.match(trace.customdata[index][6], /3 \/ 6 interval points; 0 \/ 3 studies with all widths/);
+    assert.match(trace.hovertemplate, /studies/);
+    assert.match(trace.hovertemplate, /customdata\[6\]/);
+    assert.match(f.latest().layout.yaxis.title.text, /Median interval width/);
+    assertUnchanged(f, data, before);
 });
 
 test('constant joint values have uniform shading and switching views retains the same native values', async () => {
@@ -668,8 +714,8 @@ test('complete availability is compact while exact counts and units remain acces
     assert.match(f.screeningHeading.getAttribute('title'), /In vivo recovery/);
     f.change(f.metric, data.metrics[1].key); await settle();
     assert.equal(f.screeningAvailabilityHeading.hidden, false);
-    assert.match(f.screeningRows.get(data.candidates[0].id).availability.textContent, /5 \/ 8 interval points/);
-    assert.match(f.target.getAttribute('aria-label'), /mean interval width/i);
+    assert.match(f.screeningRows.get(data.candidates[0].id).availability.textContent, /5 \/ 8 studies/);
+    assert.match(f.target.getAttribute('aria-label'), /median interval width/i);
 });
 
 test('joint duplicate cells retain separate design links and escape candidate names', async () => {

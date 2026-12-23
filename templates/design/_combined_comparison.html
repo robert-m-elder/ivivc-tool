@@ -9,7 +9,8 @@
 {% if screening.metric is not none %}
     {% for candidate in comparison_overview.candidates %}
         {% set value = candidate.metrics[screening.metric.key] %}
-        {% if not (candidate.simulated and value.value is not none and value.count > 0 and value.total > 0 and value.count == value.total) %}{% set screening.all_complete = false %}{% endif %}
+        {% set interval_points = value.get('interval_points') %}
+        {% if not (candidate.simulated and value.value is not none and value.count > 0 and value.total > 0 and value.count == value.total and (interval_points is none or (interval_points.total > 0 and interval_points.count == interval_points.total))) %}{% set screening.all_complete = false %}{% endif %}
     {% endfor %}
 {% else %}{% set screening.all_complete = false %}{% endif %}
 <section class="design-section" aria-labelledby="combined-comparison-heading" data-combined-comparison>
@@ -29,7 +30,7 @@
             <select id="combined-effort-metric" data-combined-effort-metric aria-describedby="combined-outcome-context" disabled>
                 {% for metric in comparison_overview.metrics if screening.assessment is none or metric.key in screening.assessment.metric_keys %}<option value="{{ metric.key }}"{% if screening.metric is not none and metric.key == screening.metric.key %} selected{% endif %}>{{ metric.short_label|default(metric.label) }}</option>{% endfor %}
             </select>
-            <p id="combined-outcome-context" class="design-help" data-combined-outcome-context{% if screening.metric is none or not screening.metric.quantity_label %} hidden{% endif %}>{% if screening.metric is not none %}{{ screening.metric.quantity_label }}{% endif %}</p>
+            <p id="combined-outcome-context" class="design-help" data-combined-outcome-context{% if screening.metric is none or not screening.metric.quantity_label %} hidden{% endif %}>{% if screening.metric is not none %}{{ screening.metric.quantity_label }}{% if screening.metric.get('summary_description') %}. {{ screening.metric.summary_description }}{% endif %}{% endif %}</p>
         </div>
     </div>
     <p id="combined-comparison-description" class="design-help" data-combined-comparison-description{% if screening.assessment is none %} hidden{% endif %}>{% if screening.assessment is not none %}{{ screening.assessment.description }}{% endif %}</p>
@@ -82,11 +83,14 @@
                 {% set value = candidate.metrics[screening.metric.key] if screening.metric is not none else none %}
                 {% set available = candidate.simulated and value is not none and value.value is not none and value.count > 0 %}
                 {% set beyond = candidate.simulated and value is not none and value.get('status') == 'beyond_horizon' and value.count > 0 %}
-                {% set complete = available and value.total > 0 and value.count == value.total %}
+                {% set interval_points = value.get('interval_points') if value is not none else none %}
+                {% set intervals_complete = interval_points is none or (interval_points.total > 0 and interval_points.count == interval_points.total) %}
+                {% set complete = available and value.total > 0 and value.count == value.total and intervals_complete %}
                 {% set state = 'not_simulated' if not candidate.simulated else ('beyond_horizon' if beyond else ('complete' if complete else ('partial' if available else 'unavailable'))) %}
                 {% set value_text = 'Beyond horizon' if beyond else (value.display if available else '—') %}
                 {% set count_text = (value.count ~ ' / ' ~ value.total ~ ' ' ~ screening.metric.denominator) if value is not none else '' %}
-                {% set description = candidate.name ~ ': ' ~ (screening.metric.label ~ ' (' ~ screening.metric.quantity_label ~ '); ' if screening.metric is not none else '') ~ value_text ~ ('; ' ~ count_text if count_text else '') ~ ('; Not simulated' if not candidate.simulated else ('; Unavailable' if not available and not beyond else '')) %}
+                {% set interval_text = ('; ' ~ interval_points.count ~ ' / ' ~ interval_points.total ~ ' interval points; ' ~ (value.complete_studies.count if value.complete_studies.count is not none else '—') ~ ' / ' ~ value.complete_studies.total ~ ' studies with all widths') if interval_points is not none else '' %}
+                {% set description = candidate.name ~ ': ' ~ (screening.metric.label ~ ' (' ~ screening.metric.quantity_label ~ '); ' if screening.metric is not none else '') ~ value_text ~ ('; ' ~ count_text if count_text else '') ~ interval_text ~ ('; Not simulated' if not candidate.simulated else ('; Unavailable' if not available and not beyond else '')) %}
                 <tr data-combined-screening-row="{{ candidate.id }}" data-combined-availability-state="{{ state }}">
                     <td><label class="design-schedule-checkbox" for="combined-inspect-{{ candidate.id }}">
                         <input id="combined-inspect-{{ candidate.id }}" type="checkbox" data-combined-inspection-select="{{ candidate.id }}" aria-label="Inspect {{ display_id }}: {{ candidate.name }}" aria-describedby="combined-inspection-help" disabled>
@@ -122,7 +126,7 @@
                     </td>
                     {% endfor %}
                     <td data-combined-screening-value title="{{ description }}" aria-label="{{ description }}">{{ value_text }}</td>
-                    <td data-combined-screening-availability title="{{ description }}" aria-label="{{ description }}"{% if screening.all_complete %} hidden{% endif %}>{% if not candidate.simulated %}Not simulated{% elif complete %}{% elif available or beyond %}{{ count_text }}{% else %}Unavailable{% if value is not none and value.total > 0 %} · {{ count_text }}{% endif %}{% endif %}</td>
+                    <td data-combined-screening-availability title="{{ description }}" aria-label="{{ description }}"{% if screening.all_complete %} hidden{% endif %}>{% if not candidate.simulated %}Not simulated{% elif complete %}{% elif available or beyond %}{{ count_text }}{% if not intervals_complete %} · incomplete intervals{% endif %}{% else %}Unavailable{% if value is not none and value.total > 0 %} · {{ count_text }}{% endif %}{% endif %}</td>
                 </tr>
             {% endfor %}</tbody>
         </table>

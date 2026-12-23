@@ -23,9 +23,11 @@ _RECOVERY_AXIS_LABELS = {
     'mean_curve_interval_width': 'Median interval width',
 }
 _IVIVC_METRICS = (
-    ('mean_interval_width', 'Mean interval width', 'width_counts', 'interval points'),
+    ('median_interval_width', 'Median interval width', 'width_study_count', 'studies'),
     ('rmse', 'RMSE', 'error_counts', 'estimate/truth pairs'),
 )
+_WIDTH_DESCRIPTION = ('Mean of usable interval widths within each study, then median across studies. '
+                      'Studies without usable widths are unavailable; read study and evaluation-point counts together.')
 
 
 def _metric(value, count, total):
@@ -106,6 +108,8 @@ def _definitions(settings, summaries):
                 metrics.append(dict(key=key, label=label + ' — ' + metric_label,
                                     short_label=metric_label, axis_label=metric_label, group=group,
                                     quantity_label=quantity_label, denominator=denominator))
+                if name == 'median_interval_width':
+                    metrics[-1]['summary_description'] = _WIDTH_DESCRIPTION
             groups.append(dict(key=group, label=label, metric_keys=keys))
     return metrics, groups
 
@@ -142,8 +146,15 @@ def _candidate_metrics(candidate, summary, settings, endpoints):
             item = summary.get('ivivc', {}).get(output, {})
             total = candidate.n_simulations * len(item.get('coordinate', ()))
             for name, _, count_key, _ in _IVIVC_METRICS:
-                values['ivivc.' + output + '.' + name] = _metric(
-                    item.get(name), sum(item.get(count_key, ())), total)
+                if name == 'median_interval_width':
+                    metric = _metric(item.get(name), item.get(count_key, 0), candidate.n_simulations)
+                    metric['interval_points'] = dict(count=int(sum(item.get('width_counts', ()))), total=total)
+                    complete = item.get('complete_width_study_count')
+                    metric['complete_studies'] = dict(count=None if complete is None else int(complete),
+                                                      total=candidate.n_simulations)
+                else:
+                    metric = _metric(item.get(name), sum(item.get(count_key, ())), total)
+                values['ivivc.' + output + '.' + name] = metric
     return values
 
 
@@ -208,8 +219,8 @@ def _assessments(settings, metrics):
 def build_combined_comparison(result, *, endpoint_inspection=None):
     """Return JSON-safe candidate data in requested order, including exclusions.
 
-    Recovery medians count available studies. IVIVC widths and errors pool the
-    existing point calculations and retain their respective availability counts. No
+    Recovery and IVIVC width medians count available studies. IVIVC RMSE pools
+    point calculations. Widths also retain evaluation-point completeness. No
     metric is normalized, ranked, or combined with another assessment here.
     """
     settings = result.settings

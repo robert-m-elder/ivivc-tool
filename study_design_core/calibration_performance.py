@@ -413,6 +413,12 @@ def summarize_calibration_simulation(result: CalibrationSimulationResult) -> dic
     coverage among available intervals is reported separately. No ranking or
     sufficiency threshold is imposed.
 
+    Interval widths are averaged over usable evaluation points within each
+    study, then summarized by their median and 90th/95th percentiles across
+    studies. A study with no usable widths has no study mean. Counts retain
+    every requested study and evaluation point. The original pooled mean and
+    pointwise means remain separate, unchanged summaries.
+
     Approach 1 additionally reports pointwise estimate and error quantiles
     across simulated studies. These are empirical ranges, separate from each
     fit's mapping-regression parameter intervals. Error quantiles subtract
@@ -461,6 +467,17 @@ def summarize_calibration_simulation(result: CalibrationSimulationResult) -> dic
         truth_counts = known.sum(axis=0)
         finite_width = intervals & np.isfinite(widths)
         width_counts = finite_width.sum(axis=0)
+        study_width_counts = finite_width.sum(axis=1)
+        # Divide before summing: a mean of finite, nonnegative widths should
+        # remain finite even when their unscaled sum would overflow.
+        study_width_means = np.where(
+            study_width_counts > 0,
+            _divide(np.where(finite_width, widths, 0.), study_width_counts[:, None]).sum(axis=1),
+            np.nan,
+        )
+        usable_study_widths = study_width_means[np.isfinite(study_width_means)]
+        width_quantiles = (np.quantile(usable_study_widths, [.5, .9, .95])
+                           if len(usable_study_widths) else np.full(3, np.nan))
         with np.errstate(over='ignore', invalid='ignore'):
             squares = np.where(paired, errors**2, 0.)
         summary[key] = {
@@ -475,6 +492,13 @@ def summarize_calibration_simulation(result: CalibrationSimulationResult) -> dic
             'complete_interval_rate': float(np.all(intervals, axis=1).mean()) if width else np.nan,
             'mean_interval_width': float(_divide(np.where(finite_width, widths, 0.).sum(), finite_width.sum())),
             'pointwise_mean_interval_width': _divide(np.where(finite_width, widths, 0.).sum(axis=0), width_counts),
+            'study_mean_interval_width': study_width_means,
+            'study_width_counts': study_width_counts,
+            'width_study_count': int(len(usable_study_widths)),
+            'complete_width_study_count': int(np.count_nonzero(study_width_counts == width)) if width else 0,
+            'median_interval_width': float(width_quantiles[0]),
+            'p90_interval_width': float(width_quantiles[1]),
+            'p95_interval_width': float(width_quantiles[2]),
             'rmse': float(np.sqrt(_divide(squares.sum(), paired.sum()))),
             'pointwise_rmse': np.sqrt(_divide(squares.sum(axis=0), error_counts)),
             'coverage': float(_divide(covered.sum(), known.sum())),

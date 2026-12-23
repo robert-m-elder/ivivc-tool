@@ -409,7 +409,21 @@ curve recovery. Metric choices are remembered by assessment, and compatible
 metrics carry between environments on the first switch. Recovery options
 include median integrated RMSE, median normalized RMSE, median maximum absolute error,
 and median curve-interval width across available simulated studies. Selected IVIVC relationship and independent
-target outputs offer RMSE and mean interval width. The table uses a compact
+target outputs offer RMSE and median interval width. For each output separately,
+usable interval widths are averaged within each simulated study, then the median
+of those study means is reported. Each available study contributes once, even
+when different numbers of evaluation points are usable. Studies with no usable
+widths remain unavailable; genuine zero widths remain valid. Study counts retain
+all requested simulations in their denominator. Evaluation-point counts and the
+number of studies with all widths remain in hovers and expanded details. Partial
+evaluation-point availability marks a result as partial even if every study has
+at least one usable width. The IVIVC values and diagnostics include the 90th and
+95th percentiles of study means and retain the earlier pooled mean over all
+usable point widths, under its original `mean_interval_width` summary key.
+Pointwise mean widths, RMSE, coverage, fits, and interval construction are
+unchanged. Older summaries without the new statistics show the median as
+unavailable until recalculated; the pooled mean is never relabeled as a median.
+The table uses a compact
 **Selected outcome** heading. The controls identify the selected output, with
 its response scale or units immediately below. Matrix and performance-plot
 titles use short labels, such as **In vivo · Median interval width**. Full outcome

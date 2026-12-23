@@ -271,6 +271,12 @@ def _ivivc_sections(result):
             rows.append(dict(_output_result(name, key, summary, candidate.ivivc, result.settings['method']),
                              candidate_id=candidate_ids[name]))
             row = rows[-1]
+            row.update(median_width=_number(summary.get('median_interval_width')),
+                       p90_width=_number(summary.get('p90_interval_width')),
+                       p95_width=_number(summary.get('p95_interval_width')),
+                       width_study_count=summary.get('width_study_count'),
+                       complete_width_study_count=summary.get('complete_width_study_count'),
+                       width_point_total=row['n_simulations'] * len(row['points']))
             row['notices'] = _availability_notices([
                 ('Available estimates', row['point_count']),
                 ('Available intervals', row['interval_count']),

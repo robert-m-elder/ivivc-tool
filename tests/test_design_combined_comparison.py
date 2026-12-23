@@ -8,11 +8,13 @@ import unittest
 import numpy as np
 
 from study_design_core import summarize_curve_recovery
+from study_design_core.calibration_performance import summarize_calibration_simulation
 from utilities.design_combined_comparison import build_combined_comparison
 from utilities.design_combined_results import present_combined_result
 from test_design_combined import CANDIDATE, RenderedResult, course, ivivc_form, run
 from test_design_combined_generation import generated_form, timing_window
 from test_design_combined_presentation import ResultTree
+from test_calibration_performance import evaluation
 
 try:
     from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -21,6 +23,94 @@ except ImportError:
 
 
 class CombinedIntegratedComparison(unittest.TestCase):
+    def test_ivivc_study_widths_reach_comparison_and_details_with_both_denominators(self):
+        result = run(ivivc_form(n_simulations='5', combined_assess_target='on'),
+                     in_vivo_source=course(), existing_in_vitro=course(rate=.2),
+                     prediction=course(time=(1., 3.), rate=.2, precision=False))
+        candidate, = result.comparison.results.values()
+        summary, = result.comparison.summaries.values()
+        widths = {
+            'relationship': [[0., 2.], [3., np.nan], [8., 10.], [100., 102.], [np.nan, np.nan]],
+            'prediction': [[10., np.nan], [10., 14.], [100., 102.], [np.nan, np.nan], [np.nan, np.nan]],
+        }
+        for output, studies in widths.items():
+            for assessment, values in zip(candidate.ivivc.assessments, studies):
+                original = getattr(assessment, output)
+                setattr(assessment, output, evaluation([1., 1.], [0., 0.], values,
+                    coordinate=original.coordinate, quantity=original.quantity))
+        summary['ivivc'] = summarize_calibration_simulation(candidate.ivivc)
+        before = deepcopy(summary)
+        context = present_combined_result(result)
+        overview = context['comparison_overview']
+        row, = overview['candidates']
+        definitions = {metric['key']: metric for metric in overview['metrics']}
+        for output, median, usable_studies, usable_points, complete in (
+            ('relationship', 6., 4, 7, 3), ('prediction', 12., 3, 5, 2),
+        ):
+            key = 'ivivc.' + output + '.median_interval_width'
+            metric = row['metrics'][key]
+            self.assert_metric(metric, median, usable_studies, 5)
+            self.assertEqual(metric['interval_points'], dict(count=usable_points, total=10))
+            self.assertEqual(metric['complete_studies'], dict(count=complete, total=5))
+            self.assertEqual(definitions[key]['denominator'], 'studies')
+            self.assertEqual(definitions[key]['axis_label'], 'Median interval width')
+            self.assertIn('within each study', definitions[key]['summary_description'])
+            section = next(item for item in context['output_sections'] if item['key'] == output)
+            detail, = section['candidates']
+            self.assertEqual(float(detail['median_width']), median)
+            self.assertEqual(detail['width_count'], usable_points)
+            self.assertEqual(detail['width_study_count'], usable_studies)
+            self.assertEqual(detail['complete_width_study_count'], complete)
+            self.assertEqual(detail['width_point_total'], 10)
+            self.assertAlmostEqual(float(detail['width']), summary['ivivc'][output]['mean_interval_width'], places=3)
+        self.assertNotEqual(summary['ivivc']['relationship']['mean_interval_width'], 6.)
+        self.assertNotEqual(summary['ivivc']['relationship']['p90_interval_width'], 6.)
+        json.dumps(overview, allow_nan=False)
+        np.testing.assert_equal(summary, before)
+
+        if Environment is not None:
+            overview['default_metric_key'] = 'ivivc.relationship.median_interval_width'
+            environment = Environment(loader=FileSystemLoader(Path(__file__).parents[1] / 'templates'),
+                                      autoescape=True, undefined=StrictUndefined)
+            page = environment.get_template('design/_combined_results.html').render(**context)
+            tree = ResultTree(page)
+            self.assertIn('within each study', tree.by_id('combined-outcome-context')['text'])
+            value, = tree.marked('data-combined-screening-value')
+            self.assertEqual(value['text'], '6')
+            self.assertIn('7 / 10 interval points', value['attrs']['aria-label'])
+            availability, = tree.marked('data-combined-screening-availability')
+            self.assertIn('4 / 5 studies', availability['text'])
+            self.assertIn('incomplete intervals', availability['text'])
+            self.assertNotIn('hidden', availability['attrs'])
+            tables = tree.marked('data-combined-width-summary')
+            self.assertEqual([table['attrs']['data-combined-width-summary'] for table in tables],
+                             ['relationship', 'prediction'])
+            for table in tables:
+                self.assertIn('90th percentile', table['text'])
+                self.assertIn('95th percentile', table['text'])
+                self.assertIn('Pooled mean interval width', table['text'])
+                self.assertIn('Studies with all widths', table['text'])
+                self.assertTrue(any(parent['tag'] == 'details' for parent in table['ancestors']))
+
+        # Older summaries keep their mean but cannot provide this new statistic.
+        original = summary['ivivc']['relationship']
+        for field in ('median_interval_width', 'p90_interval_width', 'p95_interval_width',
+                      'width_study_count', 'complete_width_study_count',
+                      'study_width_counts', 'study_mean_interval_width'):
+            original.pop(field)
+        for invalid in (None, np.nan, np.inf):
+            if invalid is not None:
+                original['median_interval_width'] = invalid
+            unavailable, = build_combined_comparison(result)['candidates']
+            metric = unavailable['metrics']['ivivc.relationship.median_interval_width']
+            self.assertIsNone(metric['value'])
+            self.assertEqual((metric['count'], metric['total']), (0, 5))
+            self.assertEqual(metric['interval_points'], dict(count=7, total=10))
+            self.assertIsNone(metric['complete_studies']['count'])
+        legacy = present_combined_result(result)
+        self.assertEqual(legacy['output_sections'][0]['candidates'][0]['median_width'], '—')
+        self.assertNotEqual(legacy['output_sections'][0]['candidates'][0]['width'], '—')
+
     def assert_metric(self, metric, value, count, total):
         self.assertAlmostEqual(metric['value'], float(value))
         self.assertEqual((metric['count'], metric['total']), (count, total))
@@ -167,15 +257,15 @@ class CombinedIntegratedComparison(unittest.TestCase):
         self.assertGreater(width['mean'], 200.)
         self.assertGreater(width['p90'], width['median'])
         self.assertGreater(width['p95'], width['p90'])
-        for key in ('rmse', 'mean_interval_width'):
+        for key in ('rmse', 'median_interval_width'):
             expected = summary['ivivc']['relationship'][key]
             actual = row['metrics']['ivivc.relationship.' + key]['value']
             if np.isfinite(expected):
                 self.assertAlmostEqual(actual, expected)
             else:
                 self.assertIsNone(actual)
-        self.assertEqual(definitions['ivivc.relationship.mean_interval_width']['short_label'],
-                         'Mean interval width')
+        self.assertEqual(definitions['ivivc.relationship.median_interval_width']['short_label'],
+                         'Median interval width')
         np.testing.assert_equal(result.comparison.summaries, before)
         for side, metrics in outcomes.items():
             for key, (values, _) in metrics.items():
@@ -214,8 +304,8 @@ class CombinedIntegratedComparison(unittest.TestCase):
             'recovery.in_vivo.maximum_absolute_error', 'recovery.in_vivo.mean_curve_interval_width',
             'recovery.in_vivo.endpoint-0.time', 'recovery.in_vivo.endpoint-0.absolute_time_error',
             'recovery.in_vivo.endpoint-1.time', 'recovery.in_vivo.endpoint-1.absolute_time_error',
-            'ivivc.relationship.rmse', 'ivivc.relationship.mean_interval_width',
-            'ivivc.prediction.rmse', 'ivivc.prediction.mean_interval_width',
+            'ivivc.relationship.rmse', 'ivivc.relationship.median_interval_width',
+            'ivivc.prediction.rmse', 'ivivc.prediction.median_interval_width',
         })
         self.assertEqual(len({row['id'] for row in overview['candidates']}), len(variants))
         default_key = overview['default_metric_key']
@@ -248,7 +338,7 @@ class CombinedIntegratedComparison(unittest.TestCase):
                                    np.median(finite), len(finite), recovery.n_trials)
             self.assertEqual(row['ivivc_fits'], {'count': 2, 'total': 2})
             for output in ('relationship', 'prediction'):
-                errors, widths = [], []
+                errors, widths, study_widths = [], [], []
                 for trial, assessment in enumerate(actual.ivivc.assessments):
                     evaluation = getattr(assessment, output)
                     truth = actual.ivivc.truth[output][trial]
@@ -256,14 +346,19 @@ class CombinedIntegratedComparison(unittest.TestCase):
                     errors.extend(evaluation.estimate[valid] - truth[valid])
                     valid_width = evaluation.interval_available & np.isfinite(evaluation.interval_width)
                     widths.extend(evaluation.interval_width[valid_width])
+                    if valid_width.any():
+                        study_widths.append(np.mean(evaluation.interval_width[valid_width]))
                 total = actual.ivivc.n_simulations * len(actual.ivivc.truth[output][0])
                 self.assert_metric(row['metrics']['ivivc.' + output + '.rmse'],
                                    np.sqrt(np.mean(np.square(errors))), len(errors), total)
-                self.assert_metric(row['metrics']['ivivc.' + output + '.mean_interval_width'],
-                                   np.mean(widths), len(widths), total)
+                metric = row['metrics']['ivivc.' + output + '.median_interval_width']
+                self.assert_metric(metric, np.median(study_widths), len(study_widths), actual.n_simulations)
+                self.assertEqual(metric['interval_points'], dict(count=len(widths), total=total))
+                self.assertAlmostEqual(result.comparison.summaries[row['name']]['ivivc'][output]['mean_interval_width'],
+                                       np.mean(widths))
 
-        # Unequal point availability must use the existing pooled statistic,
-        # rather than averaging separately calculated pointwise summaries.
+        # Use stored study-width medians, never the pooled or pointwise means.
+        # The RMSE keeps its existing pointwise denominator and definition.
         partial = copy(result)
         partial.comparison = copy(result.comparison)
         partial.comparison.summaries = deepcopy(result.comparison.summaries)
@@ -272,10 +367,11 @@ class CombinedIntegratedComparison(unittest.TestCase):
         summary.update(rmse=float(np.sqrt(7.)), error_counts=np.array([1, 2]),
                        pointwise_rmse=np.array([1., np.sqrt(10.)]),
                        mean_interval_width=13. / 3., width_counts=np.array([2, 1]),
-                       pointwise_mean_interval_width=np.array([2., 9.]))
+                       pointwise_mean_interval_width=np.array([2., 9.]),
+                       median_interval_width=5.5, width_study_count=2, complete_width_study_count=1)
         row = next(item for item in build_combined_comparison(partial)['candidates'] if item['name'] == name)
         self.assert_metric(row['metrics']['ivivc.relationship.rmse'], np.sqrt(7.), 3, 4)
-        self.assert_metric(row['metrics']['ivivc.relationship.mean_interval_width'], 13. / 3., 3, 4)
+        self.assert_metric(row['metrics']['ivivc.relationship.median_interval_width'], 5.5, 2, 2)
         json.dumps(overview, allow_nan=False)
 
         # Older results without a manifest use the same insertion-order IDs in
@@ -326,7 +422,7 @@ class CombinedIntegratedComparison(unittest.TestCase):
             self.assertIsNone(row['metrics'][key]['value'])
             self.assertEqual(row['metrics'][key]['count'], 0)
         for key in ('recovery.in_vivo.mean_curve_interval_width',
-                    'ivivc.relationship.mean_interval_width'):
+                    'ivivc.relationship.median_interval_width'):
             self.assertGreater(row['metrics'][key]['value'], 0.)
             self.assertGreater(row['metrics'][key]['count'], 0)
         self.assertEqual(row['ivivc_fits'], {'count': 2, 'total': 2})
@@ -396,9 +492,10 @@ class CombinedIntegratedComparison(unittest.TestCase):
         for key in ('recovery.in_vivo.integrated_rmse', 'recovery.in_vivo.mean_curve_interval_width'):
             self.assertIsNotNone(row['metrics'][key]['value'])
             self.assertEqual((row['metrics'][key]['count'], row['metrics'][key]['total']), (2, 2))
-        for key in ('ivivc.relationship.rmse', 'ivivc.relationship.mean_interval_width'):
+        for key in ('ivivc.relationship.rmse', 'ivivc.relationship.median_interval_width'):
             self.assertIsNone(row['metrics'][key]['value'])
-            self.assertEqual((row['metrics'][key]['count'], row['metrics'][key]['total']), (0, 4))
+            self.assertEqual((row['metrics'][key]['count'], row['metrics'][key]['total']),
+                             (0, 2 if key.endswith('median_interval_width') else 4))
 
 
 if __name__ == '__main__':
