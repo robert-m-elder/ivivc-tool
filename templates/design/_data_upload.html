@@ -2,7 +2,7 @@
 <fieldset class="design-dataset design-input-box"{% if environment %} data-input-environment="{{ environment }}"{% endif %}{% if purpose %} data-input-purpose="{{ purpose }}"{% endif %} data-design-dataset="{{ dataset.id }}" data-dataset-kind="{{ dataset.kind }}" data-inspect-url="{{ url_for('inspect_data') }}" data-preview-url="{{ url_for('preview_data') }}">
     <legend>{{ display_label if display_label is not none else dataset.label }}</legend>
     <details data-import-panel open>
-    <summary><span data-import-dataset-summary>Select a file</span></summary>
+    <summary><span class="design-dataset-heading"><span class="design-dataset-title">File settings</span><span class="design-dataset-summary" data-import-dataset-summary>Select a file</span></span></summary>
     <div class="design-dataset-content">
     <div class="design-field design-dataset-file">
         <label for="{{ dataset.id }}">CSV or Excel file</label>

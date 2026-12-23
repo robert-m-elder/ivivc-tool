@@ -89,8 +89,10 @@
                 complete ? '' : studyCounts + (!intervals.complete ? ' · incomplete intervals' : '');
         const details = [candidate.display_id ? candidate.display_id + ': ' + candidate.name : candidate.name, candidate.status,
             ...(candidate.problems || []).map(problem => problem.side + ': ' + (problem.message || problem.status))];
-        return {state, result, note, counts,
-            description: details.join('\n') + '\n' + metricDescription(metric) + ': ' + result + '\n' + counts};
+        const partial = state === 'partial' || beyond && value.count < value.total;
+        return {state, result, note, counts, partial,
+            description: details.join('\n') + '\n' + metricDescription(metric) + ': ' + result + '\n' + counts +
+                (partial ? '\nPartial availability' : '')};
     }
 
     function renderScreening(state, metric) {
@@ -177,10 +179,12 @@
             if (members) state.groupsById.set(candidate.id, members);
             const description = shown.description + (members ? '\nMatching designs: ' + candidate.comparison_labels.join(', ') : '');
             const content = '<button type="button" class="design-combined-matrix-link" data-combined-matrix-' +
-                (members ? 'group' : 'reveal') + '="' + escape(candidate.id) + '" aria-label="' +
-                escape(members ? 'Show matching designs: ' + candidate.comparison_labels.join(', ') :
-                    'Show ' + state.displayIds.get(candidate.id) + ': ' + candidate.name + ' in the candidate table') + '">' +
-                escape(members ? members.length + ' designs' : state.displayIds.get(candidate.id)) + '</button><strong>' +
+                (members ? 'group' : 'reveal') + '="' + escape(candidate.id) + '" title="' + escape(description) + '" aria-label="' +
+                escape((members ? 'Show matching designs: ' + candidate.comparison_labels.join(', ') :
+                    'Show ' + state.displayIds.get(candidate.id) + ': ' + candidate.name + ' in the candidate table') +
+                    '; ' + shown.counts + (shown.partial ? '; Partial availability' : '')) + '">' +
+                escape(members ? members.length + ' designs' : state.displayIds.get(candidate.id)) +
+                (shown.partial ? '<span data-combined-matrix-partial aria-hidden="true">*</span>' : '') + '</button><strong>' +
                 escape(shown.result) + '</strong>' + (shown.note ? '<span class="design-combined-cell-count">' + escape(shown.note) + '</span>' : '');
             return {candidate, shown, description, content};
         });
@@ -202,16 +206,15 @@
                 const requested = candidate.allocation[side];
                 return 'N = ' + requested.number_of_times + ', n = ' + requested.replicates;
             };
-            const partial = shown.state === 'partial' || shown.state === 'beyond_horizon' && value.count < value.total;
             const description = shown.description + '\nIn vitro: ' + pair('in_vitro') + '\nIn vivo: ' + pair('in_vivo') +
-                (numeric ? '\nValue before display rounding: ' + String(value.value) : '') + (partial ? '\nPartial availability' : '');
+                (numeric ? '\nValue before display rounding: ' + String(value.value) : '');
             const note = shown.state === 'not_simulated' ? 'Not simulated' : shown.state === 'unavailable' ? 'Unavailable' : '';
             const content = '<button type="button" class="design-combined-matrix-link" data-combined-matrix-reveal="' +
                 escape(candidate.id) + '" title="' + escape(description) + '" aria-label="' +
-                escape('Show ' + id + ': ' + candidate.name + ' in the candidate table; ' + shown.counts + (partial ? '; Partial availability' : '')) +
-                '">' + escape(id) + '</button><strong>' + escape(shown.result) + '</strong>' +
-                (partial ? '<span class="design-combined-matrix-partial" data-combined-matrix-partial>Partial</span>' :
-                    note ? '<span class="design-combined-cell-count">' + note + '</span>' : '');
+                escape('Show ' + id + ': ' + candidate.name + ' in the candidate table; ' + shown.counts + (shown.partial ? '; Partial availability' : '')) +
+                '">' + escape(id) + (shown.partial ? '<span data-combined-matrix-partial aria-hidden="true">*</span>' : '') +
+                '</button><strong>' + escape(shown.result) + '</strong>' +
+                (note ? '<span class="design-combined-cell-count">' + note + '</span>' : '');
             return {shown, shade, description, content};
         };
         if (candidates.length > 1) return '<td data-combined-availability-state="multiple">' + candidates.length +
@@ -337,7 +340,6 @@
         if (state.matrixHeading) state.matrixHeading.textContent = jointShown ? 'Joint allocation matrix' : 'N × n matrix';
         if (state.matrixHelp) state.matrixHelp.textContent = jointShown ?
             'Pairs are requested (N, n): new distinct times and independent replicates per proposed time. ' +
-            'Partial marks incomplete availability; exact counts remain in hover text and accessible descriptions. ' +
             'Choose a design ID to reveal its candidate-table details, then use Inspect for the plots below. Named designs remain in the plot and table.' :
             'N counts new distinct times; n counts independent replicates per proposed time. Retained times stay separate. ' +
             (view.singleEnvironment ? 'Equivalent variants within a schedule specification share a value when actual times, measurement models, and all comparison metrics for the assessment agree. ' : '') +

@@ -73,6 +73,12 @@ class CombinedResultsOrganization(unittest.TestCase):
 
     def test_overviews_and_selection_precede_selected_plots_and_collapsed_support(self):
         context, tree = self.render(warnings=['Consequential <warning>'])
+        matrix_table, = tree.marked('data-combined-matrix-table')
+        matrix_footnote = tree.by_id('combined-matrix-partial-help')
+        self.assertIn('Partial availability:', matrix_footnote['text'])
+        self.assertLess(tree.nodes.index(matrix_table), tree.nodes.index(matrix_footnote))
+        matrix_region = next(node for node in matrix_table['ancestors'] if node['attrs'].get('role') == 'region')
+        self.assertIn('combined-matrix-partial-help', matrix_region['attrs']['aria-describedby'].split())
         support, = tree.marked('data-combined-supporting')
         self.assertNotIn('open', support['attrs'])
         self.assertNotEqual(tree.by_id('combined-supporting-heading')['attrs'].get('tabindex'), '-1')

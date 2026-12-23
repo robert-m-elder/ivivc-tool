@@ -53,6 +53,15 @@ model selector is **Source model**. Fully descriptive dataset names remain in
 mapping, errors, and output records. Future-measurement controls retain one
 labeled group; wrappers needed for visibility have no separate visual frame.
 
+Each upload's outer disclosure has a full-width **File settings** header with
+a larger chevron, neutral background, and border. Its filename, worksheet, and
+column/preview status wrap on a separate line beneath the title. Inner mapping
+and uncertainty disclosures remain smaller and visually subordinate. The
+header remains a native summary: keyboard and pointer toggles collapse the
+whole file panel without disabling its active inputs or clearing the upload.
+The floating navigation omits the task label for the Combined interface;
+retained Study planning and Calibration sampling pages keep their labels.
+
 These styles are scoped to `#design-inputs` in `design.css`. The
 `design-input-frame` and `design-input-subframe` classes explicitly select white
 and gray groups; DOM nesting and purpose metadata do not automatically create
@@ -1369,7 +1378,7 @@ selector, candidate table, both matrix views, effort plot, and All outcomes.
 Width hover text, accessible descriptions, and expanded details also retain
 usable evaluation-point counts and studies with all widths. A value remains
 partial when any requested width is missing, even if every study contributes
-a partial-point mean. Compact joint cells keep their Partial badge. Expanded
+a partial-point mean. Matrix links mark partial availability with an asterisk. Expanded
 IVIVC values retain the original pooled mean and add the 90th and 95th
 percentiles of study means; these differ from the across-study estimate ranges
 shown on the IVIVC output plots. Missing truth leaves error
@@ -1471,8 +1480,13 @@ The selected metric supplies raw, finite, positive-availability values for the
 color range; not-simulated and beyond-horizon outcomes do not enter it. No
 simulation, fitting, metric aggregation, or candidate payload mutation occurs.
 
-The HTML joint grid shows stable D IDs, the selected value, and a compact Partial
-marker for incomplete availability, including partial beyond-horizon outcomes.
+The HTML joint grid shows stable D IDs and the selected value. An asterisk
+immediately after a design ID marks incomplete availability, including partial
+beyond-horizon outcomes. The N × n view uses the same marker on design/group
+links. A definition below the table explains partial availability and is
+associated with the scroll region through `aria-describedby`. The visual
+asterisk is hidden from assistive technology; the link's accessible label
+states partial availability and retains exact counts.
 Unavailable, not-simulated, and beyond-horizon states stay explicit. Denominator
 prose is omitted from visible joint cells, including duplicate entries, while
 full names, allocation pairs, units, exact counts, and unrounded values remain

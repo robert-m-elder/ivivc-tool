@@ -137,7 +137,8 @@ class CombinedComparisonControls(unittest.TestCase):
         self.assertEqual(region['attrs']['tabindex'], '0')
         self.assertEqual(region['attrs']['role'], 'region')
         tree.by_id(region['attrs']['aria-labelledby'])
-        tree.by_id(region['attrs']['aria-describedby'])
+        for identifier in region['attrs']['aria-describedby'].split():
+            tree.by_id(identifier)
         self.assertIn('hidden', tree.marked('data-combined-matrix-legend')[0]['attrs'])
         for summary in tree.marked('data-combined-candidate-summary'):
             self.assertEqual(summary['tag'], 'summary')

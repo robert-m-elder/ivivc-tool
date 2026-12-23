@@ -175,6 +175,7 @@
         function syncNavigation() {
             const contextTask = activeView === 'results' && calculatedTask ? calculatedTask : task.value;
             if (navigationTask) {
+                navigationTask.hidden = contextTask === 'combined';
                 navigationTask.textContent = taskLabels[contextTask] || contextTask;
                 navigationTask.title = activeView === 'results' && calculatedTask ?
                     'Showing the ' + taskLabels[calculatedTask].toLowerCase() + ' comparison.' +

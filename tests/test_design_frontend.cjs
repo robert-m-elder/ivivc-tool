@@ -2775,11 +2775,13 @@ test("combined comparison navigation follows retained results and edits never tr
     const page = fixture({combined: true});
     page.task.value = "combined";
     await page.emit(page.task, "change");
+    assert.equal(page.taskLabel.hidden, true);
     const html = '<h2 id="combined-summary-heading">Summary</h2>' +
         '<h2 id="combined-sources-heading">References</h2>' +
         '<h2 id="combined-schedules-heading">Schedules</h2>' +
         '<h2 id="combined-recovery-heading">Recovery</h2>';
     await page.successfulCalculation(html);
+    assert.equal(page.taskLabel.hidden, true);
     const visible = () => page.sectionLinks.querySelectorAll("button").filter(button => !button.hidden);
     assert.deepEqual(visible().map(button => button.dataset.designSection),
         ["combined-summary-heading", "combined-sources-heading", "combined-schedules-heading", "combined-recovery-heading"]);
@@ -2790,6 +2792,7 @@ test("combined comparison navigation follows retained results and edits never tr
     page.task.value = "study";
     await page.emit(page.task, "change");
     await page.emit(page.resultsButton, "click");
+    assert.equal(page.taskLabel.hidden, true);
     assert(visible().every(button => button.dataset.sectionTask === "combined"));
     page.sectionSelect.value = "combined-recovery-heading";
     await page.emit(page.sectionSelect, "change");

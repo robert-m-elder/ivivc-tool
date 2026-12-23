@@ -64,7 +64,7 @@
 
         <nav id="design-section-navigation" class="design-section-navigation" aria-label="Sections and workspace views">
             <div class="design-navigation-context">
-            <span id="design-navigation-task" class="design-navigation-task">{{ {'study': 'Study planning', 'calibration': 'Calibration sampling', 'combined': 'Combined study design'}.get(settings.task, 'Study planning') }}</span>
+            <span id="design-navigation-task" class="design-navigation-task"{% if settings.task == 'combined' %} hidden{% endif %}>{{ {'study': 'Study planning', 'calibration': 'Calibration sampling', 'combined': 'Combined study design'}.get(settings.task, 'Study planning') }}</span>
             <div class="design-view-navigation">
                 <button type="button" data-design-view="inputs" aria-pressed="true" aria-controls="design-inputs">Inputs</button>
                 <button type="button" data-design-view="results" aria-pressed="false" aria-controls="design-results">Comparisons</button>

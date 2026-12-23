@@ -75,6 +75,8 @@ class DesignNavigationMarkup(unittest.TestCase):
                            and any(attrs.get('id') == 'task' for _, attrs in parents)]
                 self.assertEqual({option['value'] for option in options}, {'study', 'calibration', 'combined'})
                 self.assertEqual([option['value'] for option in options if 'selected' in option], [task])
+                _, task_label, _ = next(row for row in page.elements if row[1].get('id') == 'design-navigation-task')
+                self.assertEqual('hidden' in task_label, task == 'combined')
                 groups = [attrs for _, attrs, _ in page.elements if 'data-design-task' in attrs]
                 self.assertEqual({attrs['data-design-task'] for attrs in groups if 'hidden' not in attrs}, {task})
 

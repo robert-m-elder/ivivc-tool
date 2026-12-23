@@ -240,6 +240,12 @@ framing to make their boundaries easier to follow. An in vitro dataset used to
 construct an in vivo reference keeps its in vitro input color. These cues apply
 to input roles; result-plot colors continue to identify the selected designs.
 
+Each file panel has a full-width **File settings** header, with the filename,
+worksheet, and column/preview status beneath it. Its larger arrow collapses or
+expands the whole panel; the inner mapping controls remain subordinate.
+Collapsing preserves the selected file and active settings. The floating bar
+shows Inputs and Comparisons without a repeated Combined study design label.
+
 ## Read the results
 
 The input record includes a **Models used by role** table with readable names,
@@ -517,8 +523,9 @@ calculations or estimate/truth pairs.
 For independent sweeps in both environments, the **Joint allocation matrix**
 view shows all joint allocations. Rows are requested in vitro
 (N, n) pairs; columns are requested in vivo pairs, both sorted by N then n. Each
-cell shows its design ID and the selected metric. **Partial** marks incomplete
-availability, with exact counts in hover text and accessible descriptions,
+cell shows its design ID and the selected metric. An asterisk after a design ID
+marks incomplete availability, with a definition below the table. The N × n
+matrix uses the same marker on design/group links. Exact counts remain in hover text and accessible descriptions,
 including on the design link. The candidate table and All outcomes retain the
 full denominators. Shading
 runs from lighter to darker as the numeric value increases, using the full

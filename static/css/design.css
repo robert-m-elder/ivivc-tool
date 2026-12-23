@@ -537,13 +537,42 @@
 .design-page .design-course-options > legend { font-weight: 600; padding-inline: .35rem; }
 .design-page .design-course-options { background: var(--design-background); }
 .design-page .design-dataset { margin: .75rem 0; padding: .7rem .8rem; }
-.design-page .design-dataset [data-import-panel] > summary,
 .design-page .design-dataset [data-import-mapping] > summary {
     cursor: pointer;
     font-size: .875rem;
     font-weight: 600;
     overflow-wrap: anywhere;
 }
+.design-page .design-dataset [data-import-panel] > summary {
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr);
+    align-items: start;
+    gap: .65rem;
+    padding: .7rem .8rem;
+    border: 1px solid var(--design-input-frame-border);
+    border-radius: var(--app-radius-small);
+    background: var(--design-soft);
+    color: var(--design-text);
+    cursor: pointer;
+    list-style: none;
+}
+.design-page .design-dataset [data-import-panel] > summary::-webkit-details-marker { display: none; }
+.design-page .design-dataset [data-import-panel] > summary::before {
+    content: '';
+    width: .65rem;
+    height: .65rem;
+    margin-top: .3rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+}
+.design-page .design-dataset [data-import-panel][open] > summary::before {
+    margin-top: .15rem;
+    transform: rotate(45deg);
+}
+.design-page .design-dataset-heading { display: grid; gap: .2rem; min-width: 0; }
+.design-page .design-dataset-title { font-size: 1rem; font-weight: 700; line-height: 1.35; }
+.design-page .design-dataset-summary { font-size: .875rem; font-weight: 400; color: var(--design-muted); }
 .design-page .design-dataset [data-import-panel][open] > summary,
 .design-page .design-dataset [data-import-mapping][open] > summary { margin-bottom: .65rem; }
 .design-page .design-dataset-content {
@@ -677,11 +706,6 @@
     background: linear-gradient(to right, #f5f9fc, #91bed0);
 }
 .design-page .design-combined-matrix-table td[data-combined-shaded] { color: #20313d; }
-.design-page .design-combined-matrix-partial {
-    display: inline-block; margin-inline-start: .35rem; padding: .05rem .3rem;
-    border: 1px solid var(--design-border); border-radius: var(--app-radius-small);
-    background: var(--app-warning-surface); color: #20313d; font-size: .8rem; font-weight: normal;
-}
 .design-page .design-combined-matrix-link {
     display: block; width: auto; min-height: 1.5rem; padding: .1rem .2rem; margin: 0 0 .25rem;
     background: transparent; border: 1px solid transparent; color: inherit; font-size: .875rem; text-decoration: underline;
