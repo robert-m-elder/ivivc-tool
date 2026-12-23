@@ -230,7 +230,8 @@ def _candidate_requests(form, settings, *, generation_only=False, max_times=20, 
     return candidates
 
 
-def _candidate_budget(settings, candidates, *, max_candidate_simulations=MAX_CANDIDATE_SIMULATIONS):
+def _candidate_budget(settings, candidates, *, max_candidate_simulations=MAX_CANDIDATE_SIMULATIONS,
+                      max_propagation_draws=MAX_PROPAGATION_DRAWS):
     """Bound shared comparison work before fitting a generating source."""
     if len(candidates) * settings['n_simulations'] > max_candidate_simulations:
         maximum = max_candidate_simulations // len(candidates)
@@ -239,8 +240,8 @@ def _candidate_budget(settings, candidates, *, max_candidate_simulations=MAX_CAN
             f'With {len(candidates)} candidates, use at most {maximum} simulated studies '
             'per candidate, or reduce the candidate count.', 'n_simulations')
     if (settings.get('interval_draws') is not None
-            and len(candidates) * settings['n_simulations'] * settings['interval_draws'] > MAX_PROPAGATION_DRAWS):
-        raise PlanningInputError(f'Reduce simulations, candidates, or interval draws to at most {MAX_PROPAGATION_DRAWS} propagation draws per request.', 'cal_interval_draws')
+            and len(candidates) * settings['n_simulations'] * settings['interval_draws'] > max_propagation_draws):
+        raise PlanningInputError(f'Reduce simulations, candidates, or interval draws to at most {max_propagation_draws} propagation draws per request.', 'cal_interval_draws')
 
 
 def _grid(form, side):
@@ -489,7 +490,8 @@ def run_calibration_generation(form: Mapping, *, existing_in_vitro=None, existin
 
 
 def _validate_prediction_and_workload(settings, candidates, *, prediction=None,
-                                      existing_in_vitro=None, existing_in_vivo=None):
+                                      existing_in_vitro=None, existing_in_vivo=None,
+                                      max_point_draws=MAX_POINT_DRAWS):
     """Validate target inputs and propagation cost; return the point count."""
     if settings['assess_target']:
         _course(prediction, 'cal-target-file')
@@ -501,8 +503,8 @@ def _validate_prediction_and_workload(settings, candidates, *, prediction=None,
                    + (1 if settings['method'] == 'tau_ratio' else 0)
                    + (len(prediction.time) if settings['assess_target'] else 0))
     if (len(candidates) * settings['n_simulations'] * settings['interval_draws'] * point_count
-            > MAX_POINT_DRAWS):
-        raise PlanningInputError(f'Reduce evaluation points, candidates, simulations, or interval draws to at most {MAX_POINT_DRAWS} point draws per request.', 'cal_interval_draws')
+            > max_point_draws):
+        raise PlanningInputError(f'Reduce evaluation points, candidates, simulations, or interval draws to at most {max_point_draws} point draws per request.', 'cal_interval_draws')
     if settings['assess_target'] and prediction is not None and (
             prediction is existing_in_vitro or prediction is existing_in_vivo):
         raise PlanningInputError('Target observations must be independent of calibration measurements.', 'cal-target-file')

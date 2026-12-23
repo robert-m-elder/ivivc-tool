@@ -11,9 +11,9 @@
     const numeric = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
     const allocationLimits = Object.freeze({number_of_times: 30, replicates: 20});
     const defaults = Object.freeze({
-        candidates: 100, recovery_candidate_simulations: 10000,
-        ivivc_candidate_simulations: 1200, ivivc_propagation_draws: 100000,
-        ivivc_point_draws: 10000000,
+        candidates: 100, recovery_candidate_simulations: 20000,
+        ivivc_candidate_simulations: 20000, ivivc_propagation_draws: 10000000,
+        ivivc_point_draws: 100000000,
     });
 
     function countOptions(value, {maximum = allocationLimits.replicates, maxChoices = maximum} = {}) {
@@ -124,5 +124,5 @@
             propagationDraws, pointDraws, evaluationPoints: points, limits};
     }
 
-    return {allocationLimits, countOptions, expandSweep, buildWorkload};
+    return {allocationLimits, workloadLimits: defaults, countOptions, expandSweep, buildWorkload};
 });

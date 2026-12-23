@@ -682,6 +682,11 @@
 .design-page .design-combined-input-help > summary { cursor: pointer; }
 .design-page .design-combined-workload { margin-top: .75rem; }
 .design-page [data-combined-workload-note][data-state="error"] { color: var(--design-error); }
+.design-page .design-workload-overview { border-inline-start: 4px solid var(--design-primary); }
+.design-page .design-workload-overview > h3 { margin-bottom: .4rem; }
+.design-page .design-workload-total { font-size: 1.05rem; font-weight: 700; }
+.design-page .design-workload-links { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .875rem; }
+.design-page [data-combined-workload-attention][data-state="error"] { color: var(--design-error); }
 
 /* Numerical sweep grids and plots share the existing result-control sizing. */
 .design-page .design-combined-matrix { margin: .5rem 0 1.25rem; }

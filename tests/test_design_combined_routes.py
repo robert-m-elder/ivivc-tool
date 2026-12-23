@@ -552,10 +552,12 @@ class CombinedDesignRoutes(unittest.TestCase):
         with patch('utilities.design_combined.prepare_combined_environments',
                    side_effect=AssertionError('An oversized expanded request must fail before fitting')):
             self.error(self.calculate(ivivc_form(), existing_vitro=VITRO,
-                combined_candidate_0_in_vivo_replicates='1,2,3,4',
+                combined_candidate_0_in_vivo_replicates='1,2,3,4,5,6',
                 combined_candidate_1_name='Second specification',
                 combined_candidate_1_in_vivo_times='0,4,8',
-                combined_candidate_1_in_vivo_replicates='1,2,3,4', n_simulations='200'), 'n_simulations')
+                combined_candidate_1_in_vivo_replicates='1,2,3,4,5,6', n_simulations='200',
+                combined_interval_draws='500',
+                combined_evaluation_times=','.join(str(value) for value in range(100))), 'combined_interval_draws')
 
     def test_systematic_requests_serialize_the_same_allocations_in_preview_and_calculation(self):
         values = {key: value for key, value in generated_form(

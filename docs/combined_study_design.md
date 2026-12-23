@@ -128,15 +128,25 @@ There are at most six named rows, six replicate choices per environment, and
 and independent replicates range from 1 to 20 per proposed time, inclusive.
 Named manual schedules accept up to 30 proposed times. These bounds apply to
 new allocations; retained observations and historical replicate counts keep
-their own recorded values. Curve-recovery comparisons allow up to 10,000
-candidate-study simulations. Selecting IVIVC
-assessment applies the tighter limits of 1,200 candidate-study simulations,
-100,000 propagation draws, and 10 million evaluated point draws. These totals
+their own recorded values. Recovery and IVIVC comparisons allow up to 20,000
+candidate-study simulations. IVIVC assessment additionally allows up to
+10 million propagation draws and 100 million evaluated point draws. Each
+candidate still permits 2–200 studies, and each study permits 2–500 IVIVC draws.
+The separate calibration task retains its existing limits. These totals
 use the expanded candidate count, including schedules that may prove
 unavailable. Exceeding a limit gives an input error before source fitting;
 the app preserves the requested settings rather than reducing them silently.
-The live summary shows systematic and named candidate totals, simulated-study
-work, and applicable IVIVC draw counts. If an imported target is needed to count
+The always-visible **Calculation size** panel above Current calculation setup
+and Current calculation map shows the requested candidate and candidate-study
+totals prominently, with systematic/named counts, applicable draw totals, and
+request limits. Its links reach count choices, named designs, each active
+environment's sampling opportunities, studies per candidate, and IVIVC draws.
+Links open the relevant collapsed settings without changing values or running
+a calculation. Local feedback remains beside the candidate controls. The live
+setup and map repeat candidate counts in Compared designs/Candidate allocations
+and the candidate-study total in Results to calculate, with editing links.
+Incomplete counts stay unresolved; clearing all assessments clears the estimate.
+If an imported target is needed to count
 the evaluation points, the complete point-draw total is checked during
 calculation. The summary does not predict elapsed runtime.
 

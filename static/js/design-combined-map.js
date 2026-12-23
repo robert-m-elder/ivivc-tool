@@ -59,8 +59,9 @@
             path.label + ' retained observations', 'Keep recorded responses and precision fixed',
             {entries: [...path.retained.entries, ...(!path.proposed ? path.variability.entries : [])]}));
         const variabilityEntries = new Set(flow.sides.flatMap(path => path.variability.entries.map(entry => entry.key)));
-        const allocations = node('allocations', 'Candidate allocations', future.length ?
-            'Entered schedules, generated times, and replicate choices' : 'Retained-only allocations',
+        const allocations = node('allocations', 'Candidate allocations',
+            parts.compared_designs.entries.find(entry => entry.key === 'requested')?.text || (future.length ?
+                'Entered schedules, generated times, and replicate choices' : 'Retained-only allocations'),
             {entries: parts.compared_designs.entries.filter(entry => !variabilityEntries.has(entry.key)), lines: flow.allocations});
         const simulation = future.length ? node('simulation', 'Simulate proposed measurements',
             'New measurements in ' + future.map(path => path.label.toLowerCase()).join(' and '),

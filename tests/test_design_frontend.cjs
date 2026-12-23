@@ -392,6 +392,21 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         starting.apply = element("button", {type: "button", "data-apply-combined-starting-point": "", disabled: ""}, starting.panel);
         starting.description = element("p", {"data-combined-starting-point-description": ""}, starting.panel);
         starting.status = element("p", {"data-combined-starting-point-status": "", role: "status", "aria-live": "polite"}, starting.panel);
+        const workload = controls.workload = {panel: element('section', {'data-combined-workload-overview': ''}, group), links: {}, sampling: {}};
+        for (const key of ['total', 'breakdown', 'draws', 'limits', 'attention']) {
+            workload[key] = element('p', {['data-combined-workload-' + key]: ''}, workload.panel);
+        }
+        const workloadLink = (key, target, section = 'combined-candidates-heading', extra = {}) => {
+            const link = element('a', {href: '#' + target, 'data-combined-setup-link': '', 'data-setup-target': target,
+                'data-setup-fallback': section, 'data-setup-section': section, ...extra}, workload.panel);
+            workload.links[key] = link; return link;
+        };
+        workloadLink('counts', 'combined_sweep_enabled');
+        workloadLink('named', 'combined-named-designs');
+        workloadLink('studies', 'n_simulations', 'design-calculation-heading');
+        workloadLink('draws', 'combined_interval_draws', 'design-calculation-heading', {'data-combined-workload-ivivc': ''});
+        for (const side of ['in_vitro', 'in_vivo']) workload.sampling[side] = workloadLink(side,
+            'combined-' + side + '-sampling-opportunities', 'combined-candidates-heading', {'data-combined-workload-sampling': side});
         const overview = controls.overview = {panel: element("details", {"data-combined-setup-overview": "", hidden: ""}, group), sections: {}};
         overview.panel.open = true;
         overview.heading = element("summary", {id: "combined-setup-overview-heading"}, overview.panel);
@@ -470,7 +485,8 @@ function fixture({planning = false, calibration = false, combined = false, sweep
             const profile = field(role + "-sd-profile-file", "", profileGroup, "input", "file", prefix + "profile");
             const historyGroup = element("div", {"data-combined-historical": side}, group);
             const history = field(prefix + "historical_error", "supplied", historyGroup, "select");
-            const samplingPanel = element("fieldset", {"data-combined-sampling-side": side}, group);
+            const samplingPanel = element("fieldset", {id: 'combined-' + side + '-sampling-opportunities',
+                tabindex: '-1', "data-combined-sampling-side": side}, group);
             const manualConstraints = element("div", {"data-combined-manual-constraints": side}, samplingPanel);
             const constraints = field(prefix + "constraints", "on", manualConstraints, "input", "checkbox");
             constraints.checked = false;
@@ -574,9 +590,9 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         const candidatesGroup = element("fieldset", {id: "combined-candidates", "data-combined-candidates": "", "data-max-candidates": "100"}, group);
         if (sweeps) {
             const limits = element("script", {id: "combined-workload-limits", type: "application/json"}, root);
-            limits.textContent = JSON.stringify({candidates: 100, recovery_candidate_simulations: 10000,
-                ivivc_candidate_simulations: 1200, ivivc_propagation_draws: 100000,
-                ivivc_point_draws: 10000000});
+            limits.textContent = JSON.stringify({candidates: 100, recovery_candidate_simulations: 20000,
+                ivivc_candidate_simulations: 20000, ivivc_propagation_draws: 10000000,
+                ivivc_point_draws: 100000000});
             const sweep = controls.sweep = {sides: {}};
             sweep.enabled = field("combined_sweep_enabled", "on", candidatesGroup, "input", "checkbox");
             sweep.enabled.checked = true;
@@ -3793,6 +3809,54 @@ test("systematic and named candidates share the cap and an oversized request is 
     assert.equal(page.summary.hidden, false);
 });
 
+test('prominent workload counts, active budgets, and editing links follow the current Combined inputs', async () => {
+    const page = fixture({combined: true, sweeps: true});
+    const controls = page.combined, size = controls.workload, sweep = controls.sweep;
+    controls.recovery.in_vitro.checked = true;
+    controls.ivivc.checked = true; controls.intervalDraws.value = '100'; sweep.mode.value = 'independent';
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    assert.equal(size.panel.tagName, 'SECTION');
+    assert.equal(size.total.textContent, '81 candidates · 8,100 candidate-study simulations');
+    assert.match(size.breakdown.textContent, /81 systematic · 0 named · Maximum 100/);
+    assert.match(size.limits.textContent, /20,000 candidate-study simulations.*10,000,000 IVIVC propagation draws.*100,000,000 evaluated point draws/);
+    assert.match(size.draws.textContent, /810,000 IVIVC propagation draws/);
+    assert.equal(size.attention.hidden, true);
+    assert.equal(size.links.draws.hidden, false);
+    assert.equal(size.sampling.in_vitro.hidden, false); assert.equal(size.sampling.in_vivo.hidden, false);
+    assert.match(controls.overview.sections.compared_designs.textContent, /81 candidates requested/);
+    assert.match(controls.overview.sections.calculated_results.textContent, /8,100 candidate-study simulations requested \(limit 20,000\)/);
+    assert.match(liveMapStage(page, 'allocations').textContent, /81 candidates requested/);
+    assert.match(liveMapStage(page, 'results').textContent, /8,100 candidate-study simulations requested/);
+    controls.overview.panel.open = false; controls.map.panel.open = false;
+    await page.emit(size.links.studies, 'click');
+    assert.equal(page.document.activeElement, page.simulations); assert.equal(page.details.open, true);
+    await page.emit(size.links.named, 'click');
+    assert.equal(page.document.activeElement, controls.namedDetails); assert.equal(controls.namedDetails.open, true);
+    await page.emit(size.sampling.in_vivo, 'click');
+    assert.equal(page.document.activeElement.id, 'combined-in_vivo-sampling-opportunities');
+    await page.emit(size.links.counts, 'click'); assert.equal(page.document.activeElement, sweep.enabled);
+    controls.namedDetails.open = false; controls.overview.panel.open = false; controls.map.panel.open = false;
+    page.simulations.value = '200'; await page.emit(page.simulations, 'input');
+    assert.match(size.total.textContent, /16,200 candidate-study simulations/);
+    assert.equal(controls.namedDetails.open, false); assert.equal(controls.overview.panel.open, false); assert.equal(controls.map.panel.open, false);
+    sweep.sides.in_vivo.replicates.value = '';
+    await page.emit(sweep.sides.in_vivo.replicates, 'input');
+    assert.match(size.total.textContent, /Candidate count unresolved · Simulation count unresolved/);
+    assert.equal(size.total.dataset.candidateSimulations, ''); assert.equal(size.draws.hidden, true);
+    assert.equal(size.attention.hidden, false); assert.equal(size.attention.dataset.state, 'error');
+    sweep.sides.in_vivo.replicates.value = '1,2,3'; controls.target.checked = true;
+    await page.emit(controls.target, 'change');
+    assert.match(size.total.textContent, /16,200 candidate-study simulations/);
+    assert.equal(size.attention.dataset.state, 'pending'); assert.match(size.attention.textContent, /checked during calculation/);
+    controls.ivivc.checked = false; controls.recovery.in_vitro.checked = false;
+    await page.emit(controls.ivivc, 'change');
+    assert.equal(size.draws.hidden, true); assert.equal(size.links.draws.hidden, true);
+    assert.doesNotMatch(size.limits.textContent, /propagation draws/); assert.equal(size.sampling.in_vitro.hidden, true);
+    controls.recovery.in_vivo.checked = false; await page.emit(controls.recovery.in_vivo, 'change');
+    assert.match(size.total.textContent, /Choose an assessment/); assert.equal(size.total.dataset.candidateSimulations, '');
+    assert.equal(page.requests.length, 0); assert.equal(page.simulations.value, '200'); assert.equal(controls.intervalDraws.value, '100');
+});
+
 test("workload guidance retains requested draws, marks unknown target work, and does not restrict generation", async () => {
     const page = fixture({combined: true, sweeps: true});
     const controls = page.combined, sweep = controls.sweep;
@@ -3804,8 +3868,9 @@ test("workload guidance retains requested draws, marks unknown target work, and 
     assert.equal(controls.expansionSummary.dataset.expandedCount, "81");
     assert.equal(controls.workloadSummary.dataset.candidateSimulations, "8100");
     assert.equal(controls.workloadSummary.dataset.propagationDraws, "810000");
-    await page.emit(page.form, "submit");
-    assert.equal(page.requests.length, 0);
+    await page.successfulCalculation();
+    assert.equal(page.requests.length, 1);
+    await page.emit(page.inputsButton, 'click');
     assert.equal(page.simulations.value, "100");
     assert.equal(controls.intervalDraws.value, "100");
     page.simulations.value = "10";
@@ -3829,7 +3894,7 @@ test("workload guidance retains requested draws, marks unknown target work, and 
     controls.intervalDraws.value = "unused invalid count";
     await page.emit(page.simulations, "input");
     const pending = page.emit(controls.generate, "click");
-    assert.equal(page.requests.length, 1);
+    assert.equal(page.requests.length, 2);
     page.requests.at(-1).resolve({ok: true, json: async () => generationPayload([])});
     await pending;
     assert.equal(controls.generationContent.hidden, false);

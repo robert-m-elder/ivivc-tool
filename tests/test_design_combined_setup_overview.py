@@ -57,6 +57,32 @@ class CombinedSetupOverviewMarkup(unittest.TestCase):
                 identifiers = [attrs['id'] for _, attrs, _ in page.elements if 'id' in attrs]
                 self.assertEqual(len(identifiers), len(set(identifiers)))
 
+    def test_workload_summary_is_visible_above_live_disclosures_and_links_to_existing_settings(self):
+        for page in self.pages:
+            owner, = [row for row in page.elements if 'data-combined-workload-overview' in row[1]]
+            self.assertEqual(owner[0], 'section')
+            self.assertNotIn('hidden', owner[1])
+            self.assertFalse(any(tag == 'details' for tag, _ in owner[2]))
+            self.assertTrue(any(attrs.get('data-design-task') == 'combined' for _, attrs in owner[2]))
+            self.assertTrue(any(attrs.get('id') == 'design-setup-form' for _, attrs in owner[2]))
+            overview, = [row for row in page.elements if 'data-combined-setup-overview' in row[1]]
+            mapping, = [row for row in page.elements if 'data-combined-setup-map' in row[1]]
+            self.assertLess(page.elements.index(owner), page.elements.index(overview))
+            self.assertLess(page.elements.index(owner), page.elements.index(mapping))
+            children = [row for row in page.elements if any('data-combined-workload-overview' in attrs for _, attrs in row[2])]
+            self.assertFalse(any(tag in ('input', 'select', 'textarea', 'button') for tag, _, _ in children))
+            by_id = {attrs['id']: attrs for _, attrs, _ in page.elements if 'id' in attrs}
+            links = [attrs for tag, attrs, _ in children if tag == 'a']
+            self.assertEqual(len(links), 6)
+            for link in links:
+                target = link['data-setup-target']
+                self.assertEqual(link['href'], '#' + target)
+                self.assertIn(target, by_id)
+                self.assertIn(link['data-setup-fallback'], by_id)
+                self.assertIn(link['data-setup-section'], by_id)
+            headline, = [attrs for _, attrs, _ in children if 'data-combined-workload-total' in attrs]
+            self.assertEqual((headline['role'], headline['aria-live']), ('status', 'polite'))
+
     def test_optional_overview_loads_before_the_controller_at_standalone_and_mounted_urls(self):
         for page in self.pages:
             scripts = [attrs['src'] for tag, attrs, _ in page.elements if tag == 'script' and 'src' in attrs]

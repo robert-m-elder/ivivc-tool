@@ -121,21 +121,24 @@ test('work totals distinguish recovery and IVIVC and leave unknown target point 
     assert.equal(ivivc.candidateSimulations, 972);
     assert.equal(ivivc.propagationDraws, 97200);
     assert.equal(ivivc.pointDraws, null);
-    assert.equal(buildWorkload({...input, assessIVIVC: true, intervalDraws: 100}).issues[0].field, 'n_simulations');
+    assert.equal(buildWorkload({...input, assessIVIVC: true, intervalDraws: 100}).valid, true);
     assert.equal(buildWorkload({...input, simulations: '1e2'}).candidateSimulations, null);
     assert.equal(buildWorkload({...input, simulations: ''}).candidateSimulations, null);
 });
 
 test('candidate, simulation, draw, and point budgets apply independently and honor supplied limits', () => {
-    const input = {candidateCount: 100, simulations: 10, assessIVIVC: true, intervalDraws: 100, evaluationPoints: 100};
+    const input = {candidateCount: 100, simulations: 200, assessIVIVC: true, intervalDraws: 500, evaluationPoints: 10};
     const boundary = buildWorkload(input);
     assert.equal(boundary.valid, true);
-    assert.equal(boundary.propagationDraws, 100000);
-    assert.equal(boundary.pointDraws, 10000000);
+    assert.equal(boundary.candidateSimulations, 20000);
+    assert.equal(boundary.propagationDraws, 10000000);
+    assert.equal(boundary.pointDraws, 100000000);
     assert.equal(buildWorkload({...input, candidateCount: 101}).issues[0].code, 'candidate_limit');
-    assert.equal(buildWorkload({...input, simulations: 13}).issues[0].code, 'simulation_limit');
-    assert.equal(buildWorkload({...input, intervalDraws: 101}).issues[0].code, 'propagation_limit');
-    assert.equal(buildWorkload({...input, evaluationPoints: 101}).issues[0].code, 'point_limit');
+    assert.equal(buildWorkload(input, {ivivc_candidate_simulations: 19999}).issues[0].code, 'simulation_limit');
+    assert.equal(buildWorkload(input, {ivivc_propagation_draws: 9999999}).issues[0].code, 'propagation_limit');
+    assert.equal(buildWorkload({...input, evaluationPoints: 11}).issues[0].code, 'point_limit');
+    assert.equal(buildWorkload({...input, simulations: 201}).issues[0].code, 'simulations');
+    assert.equal(buildWorkload({...input, intervalDraws: 501}).issues[0].code, 'draws');
     assert.equal(buildWorkload({...input, candidateCount: 0}).issues[0].field, 'combined-candidates');
     const restricted = buildWorkload({...input, candidateCount: 37}, {candidates: 36, ivivc_point_draws: 1000});
     assert.deepEqual(restricted.issues.map(issue => issue.code), ['candidate_limit', 'point_limit']);

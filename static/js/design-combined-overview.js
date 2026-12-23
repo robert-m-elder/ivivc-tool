@@ -389,24 +389,26 @@
             const workload = counts?.workload;
             const simulations = need('n_simulations', 'simulated studies per design');
             const invalidStudies = workload?.issues.some(issue => issue.field === 'n_simulations');
+            const limit = workload?.limits?.candidate_simulations;
+            const total = workload?.candidateSimulations;
+            const work = Number.isFinite(total) ? ' ' + total.toLocaleString() + ' candidate-study simulations requested' +
+                (Number.isFinite(limit) ? ' (limit ' + limit.toLocaleString() + ')' : '') + '.' : '';
             line(parts.calculated_results, 'workload', counts?.known ? counts.count + ' candidate designs requested; ' +
                 (invalidStudies || simulations === 'not supplied' ? 'review the simulated-study count.' :
-                    simulations + ' simulated studies per assessed design.') : 'Candidate count is unresolved.',
-                [link('n_simulations', 'Change study count')]);
-            if (counts?.known) line(parts.compared_designs, 'requested', 'Requested allocations: ' + counts.sweep.count + ' systematic; ' +
-                (counts.count - counts.sweep.count) + ' from named designs.',
+                    simulations + ' simulated studies per assessed design.') + work : 'Candidate count is unresolved.',
+                [link('n_simulations', 'Change study count'), link('combined-candidates-heading', 'Edit count choices')]);
+            if (counts?.known) line(parts.compared_designs, 'requested', counts.count + ' candidates requested: ' + counts.sweep.count + ' systematic; ' +
+                (counts.count - counts.sweep.count) + ' from named designs' +
+                (Number.isFinite(workload?.limits?.candidates) ? '; maximum ' + workload.limits.candidates : '') + '.',
                 [link('combined-candidates-heading', 'Edit candidates'), link('combined-named-designs', 'Edit named designs')], ['combined-candidates'], true);
             if (sweep) line(parts.compared_designs, 'sweep', 'Systematic sweep: ' + (sweepLabels[value('combined_sweep_mode')] || 'choose count mode') + '.',
                 [link('combined_sweep_mode', 'Change sweep mode'), link('combined_sweep_enabled', 'Change sweep inclusion')],
                 ['combined_sweep_number_of_times', 'combined_sweep_replicates', ...active.flatMap(side =>
-                    ['combined_sweep_' + side + '_number_of_times', 'combined_sweep_' + side + '_replicates'])], true);
+                    ['combined_sweep_' + side + '_number_of_times', 'combined_sweep_' + side + '_replicates'])]);
             for (const issue of [...(counts?.issues || []), ...(workload?.issues || [])]) {
                 const target = issue.field_id || issue.field || 'combined-candidates-heading';
                 const named = /^combined_candidate_\d+_name$/.test(target);
                 problem('invalid', target, (named ? (value(target) || 'Unnamed design') + ': ' : '') + issue.message, issue.code || 'counts');
-            }
-            if (workload?.candidateSimulations !== null && workload?.candidateSimulations !== undefined) {
-                line(parts.calculated_results, 'simulations', 'Requested candidate-study simulations: ' + workload.candidateSimulations + '.');
             }
             if (active.some(side => checked('combined_recover_' + side))) {
                 const endpoints = [];

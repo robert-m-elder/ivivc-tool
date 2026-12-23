@@ -296,15 +296,15 @@
             </div>
         </details>
     </details>
-    <div class="design-combined-workload" aria-live="polite" aria-atomic="true">
-        <p class="design-help" data-combined-expansion-summary role="status" aria-live="polite"></p>
+    <div class="design-combined-workload">
+        <p class="design-help" data-combined-expansion-summary></p>
         <p class="design-help" data-combined-workload-summary></p>
         <p class="design-help" data-combined-workload-note></p>
     </div>
 </fieldset>
 {% for side, title in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
 {% set prefix = 'combined_' ~ side ~ '_' %}
-<fieldset class="design-comparison-options design-input-box design-environment-group design-input-frame" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sampling-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
+<fieldset id="combined-{{ side }}-sampling-opportunities" tabindex="-1" class="design-comparison-options design-input-box design-environment-group design-input-frame" data-input-environment="{{ side }}" data-input-purpose="sampling" data-combined-sampling-side="{{ side }}"{% if side == 'in_vitro' %} hidden{% endif %}>
     <legend>{{ title }} sampling opportunities and timing</legend>
     <div class="design-field" data-combined-manual-constraints="{{ side }}">
         <label class="design-checkbox-label" for="{{ prefix }}constraints"><input id="{{ prefix }}constraints" name="{{ prefix }}constraints" type="checkbox" value="on"> Apply sampling constraints to manually specified schedules</label>

@@ -1,0 +1,17 @@
+<section class="design-section design-input-box design-workload-overview" aria-labelledby="combined-workload-heading" data-combined-workload-overview>
+    <h3 id="combined-workload-heading" tabindex="-1">Calculation size</h3>
+    <p class="design-workload-total" data-combined-workload-total role="status" aria-live="polite" aria-atomic="true">Resolve the candidate counts to estimate the requested work.</p>
+    <p class="design-help" data-combined-workload-breakdown></p>
+    <p class="design-help" data-combined-workload-draws hidden></p>
+    <p class="design-help" data-combined-workload-limits></p>
+    <p class="design-help" data-combined-workload-attention role="status" aria-live="polite" aria-atomic="true" hidden></p>
+    <p class="design-workload-links">
+        <a href="#combined_sweep_enabled" data-combined-setup-link data-setup-target="combined_sweep_enabled" data-setup-fallback="combined-candidates-heading" data-setup-section="combined-candidates-heading">Count choices (N, n)</a>
+        <a href="#combined-named-designs" data-combined-setup-link data-setup-target="combined-named-designs" data-setup-fallback="combined-candidates-heading" data-setup-section="combined-candidates-heading">Named designs</a>
+        {% for side, label in [('in_vitro', 'In vitro'), ('in_vivo', 'In vivo')] %}
+        <a href="#combined-{{ side }}-sampling-opportunities" data-combined-setup-link data-setup-target="combined-{{ side }}-sampling-opportunities" data-setup-fallback="combined-candidates-heading" data-setup-section="combined-candidates-heading" data-combined-workload-sampling="{{ side }}" hidden>{{ label }} sampling opportunities</a>
+        {% endfor %}
+        <a href="#n_simulations" data-combined-setup-link data-setup-target="n_simulations" data-setup-fallback="design-calculation-heading" data-setup-section="design-calculation-heading">Studies per candidate</a>
+        <a href="#combined_interval_draws" data-combined-setup-link data-setup-target="combined_interval_draws" data-setup-fallback="design-calculation-heading" data-setup-section="design-calculation-heading" data-combined-workload-ivivc hidden>IVIVC draws per study</a>
+    </p>
+</section>

@@ -215,15 +215,14 @@ class CombinedSystematicStudies(unittest.TestCase):
                 context = present_combined_result(result)
                 self.assertEqual({row['name'] for row in context['comparison_overview']['candidates']}, set(variants))
 
-    def test_excessive_systematic_work_is_rejected_before_any_source_is_required(self):
+    def test_per_candidate_study_limit_is_checked_before_any_source_is_required(self):
         values = systematic_form(
-            combined_sweep_mode='independent', n_simulations='200',
+            combined_sweep_mode='independent', n_simulations='201',
             combined_sweep_in_vitro_number_of_times='3,4,5',
             combined_sweep_in_vitro_replicates='1,2,3',
             combined_sweep_in_vivo_number_of_times='3,4,5',
             combined_sweep_in_vivo_replicates='1,2,3')
-        # Missing sources would fail preparation. This request must instead be
-        # rejected from its expanded simulation workload before fitting begins.
+        # The larger total budget does not raise the per-candidate study limit.
         with self.assertRaises(PlanningInputError) as caught:
             run_combined_comparison(values)
         self.assertEqual(caught.exception.field_id, 'n_simulations')

@@ -298,8 +298,12 @@ class CombinedFrontendAdapter(unittest.TestCase):
         oversized = course(time=np.linspace(0., 8., 201), precision=False)
         cases = [
             (ivivc_form(combined_assess_target='on'), oversized, 'combined-target-file'),
+            (ivivc_form(combined_interval_draws='501'), None, 'combined_interval_draws'),
             (ivivc_form(n_simulations='200', combined_interval_draws='500',
-                combined_candidate_1_name='Second', combined_candidate_1_in_vivo_times='0,4,8'),
+                combined_evaluation_times=','.join(str(value) for value in range(100)),
+                combined_candidate_0_in_vivo_replicates='1,2,3,4,5,6',
+                combined_candidate_1_name='Second', combined_candidate_1_in_vivo_times='0,4,8',
+                combined_candidate_1_in_vivo_replicates='1,2,3,4,5,6'),
              None, 'combined_interval_draws'),
         ]
         for values, target, field in cases:

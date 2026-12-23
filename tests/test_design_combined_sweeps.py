@@ -156,15 +156,17 @@ class CombinedReplicateSweeps(unittest.TestCase):
 
     def test_expanded_workload_is_rejected_before_source_fitting(self):
         values = ivivc_form(
-            n_simulations='200', combined_candidate_0_in_vivo_replicates='1,2,3,4',
+            n_simulations='200', combined_interval_draws='500',
+            combined_evaluation_times=','.join(str(value) for value in range(100)),
+            combined_candidate_0_in_vivo_replicates='1,2,3,4,5,6',
             combined_candidate_1_name='Second specification',
             combined_candidate_1_in_vivo_times='0,2,4,8',
-            combined_candidate_1_in_vivo_replicates='1,2,3,4')
+            combined_candidate_1_in_vivo_replicates='1,2,3,4,5,6')
         with patch('utilities.design_combined.prepare_combined_environments',
                    side_effect=AssertionError('Expanded workload must be checked before fitting')):
             with self.assertRaises(PlanningInputError) as caught:
                 compare(values)
-        self.assertEqual(caught.exception.field_id, 'n_simulations')
+        self.assertEqual(caught.exception.field_id, 'combined_interval_draws')
 
     def test_preview_and_comparison_keep_manual_companion_combination_identity(self):
         values = generated_form(

@@ -996,10 +996,10 @@ effect of replication at unchanged times, use a manual schedule or add an
 editable copy of a generated variant and enter the desired replicate list there.
 
 There are at most 100 expanded candidates per request, including unavailable
-generated candidates. Curve-recovery-only requests allow 10,000 candidate-study
-simulations. If IVIVC assessment is selected, the limits remain 1,200
-candidate-study simulations, 100,000 IVIVC propagation draws, and 10 million
-evaluated point draws. A candidate-study is one simulated study for one joint
+generated candidates. Recovery and IVIVC requests allow 20,000 candidate-study
+simulations. IVIVC requests additionally allow 10 million propagation draws and
+100 million evaluated point draws. The 2–200 studies-per-candidate and 2–500
+IVIVC draws-per-study controls retain their ranges. A candidate-study is one simulated study for one joint
 candidate; selecting both recovery environments does not count it twice.
 Propagation draws multiply candidate-studies by the requested IVIVC draw count.
 Point draws additionally multiply by the relationship and target evaluation
@@ -1085,10 +1085,11 @@ unrequested, or stale responses cannot overwrite the current draft or earlier
 preview. The same request signature continues to track whether comparison
 results correspond to the current inputs.
 
-For example, 81 candidates with 100 simulated studies fit the recovery-only
-budget. With IVIVC assessment and 100 propagation draws, 81 candidates permit
-at most 12 simulated studies each under the draw budget; the point budget must
-also be satisfied. No calculation setting is lowered automatically.
+For example, 81 candidates with 100 simulated studies request 8,100
+candidate-studies. With IVIVC assessment and 100 propagation draws they request
+810,000 propagation draws; the point budget must also be satisfied. Both
+recovery-only and IVIVC requests can use this study count. No calculation
+setting is lowered automatically.
 `settings['workload']` records the requested counts and applicable limits,
 including all requested candidates before schedule feasibility is known.
 The browser receives limits from `combined_workload_limits()` and uses a small
@@ -1099,6 +1100,29 @@ count is not inferred from browser state; when target assessment is selected,
 the full point-draw total remains unknown until calculation imports the target.
 Generation previews ignore assessment workload settings. No client check
 changes simulations, propagation draws, or selected count lists.
+
+**Calculation size** is a noncollapsible section above the live setup and map,
+inside the Combined inputs. A headline shows candidates and candidate-study
+simulations; subordinate lines show systematic/named composition, applicable
+draw totals, and request limits. Unknown counts are cleared rather than keeping
+the previous estimate. With no selected assessment, the panel asks for one.
+An imported target leaves the full point-draw total pending, with the server
+performing the complete check. Errors and pending notices remain distinct.
+Candidate-local feedback is retained, while the prominent headline and notice
+own the workload live announcements. The renderer updates these text nodes
+only when their text changes.
+
+The panel's links use the same guarded navigation as setup/map links. They open
+closed settings and focus an active control or section without changing form
+values, submitting a request, or losing navigation during a pending calculation.
+Environment-specific sampling links follow proposed-measurement modes; the IVIVC
+draw link follows that assessment. Stable sampling-fieldset IDs make those
+destinations focusable. Counts lead the setup's Compared designs entry and the
+map's Candidate allocations summary; Results to calculate includes requested
+candidate-studies and its limit. The browser reads the server's limits, with
+matching frozen defaults in the pure input helper. Combined passes its own
+study, propagation, and point budgets to shared validation helpers; their
+calibration defaults remain unchanged.
 
 `examples/benchmark_combined_sweeps.py` measures numerical preparation and
 assessment separately using generated schedules and public core APIs. It is

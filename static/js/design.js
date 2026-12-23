@@ -735,28 +735,66 @@
         }
 
         function updateCombinedWorkload(state) {
-            const workload = combinedWorkload(state);
+            const enabled = combinedAvailable();
+            const workload = enabled ? combinedWorkload(state) : null;
+            const ivivc = enabled && Boolean(combinedIVIVC?.checked);
+            const limits = {...combinedInputModel?.workloadLimits, ...combinedLimits};
+            const simulationLimit = ivivc ? limits.ivivc_candidate_simulations : limits.recovery_candidate_simulations;
+            const format = value => value.toLocaleString();
+            const text = (element, value) => { if (element.textContent !== value) element.textContent = value; };
+            const studies = workload?.candidateSimulations;
+            const drawParts = [];
+            if (ivivc && workload) {
+                if (workload.propagationDraws !== null) drawParts.push(format(workload.propagationDraws) + ' IVIVC propagation draws');
+                if (workload.pointDraws !== null) drawParts.push(format(workload.pointDraws) + ' evaluated point draws');
+            }
+            root.querySelectorAll('[data-combined-workload-total]').forEach(summary => {
+                summary.dataset.candidateCount = enabled && state.known ? state.count : '';
+                summary.dataset.candidateSimulations = studies ?? '';
+                text(summary, !enabled ? 'Choose an assessment to estimate calculation size.' :
+                    (state.known ? format(state.count) + (state.count === 1 ? ' candidate' : ' candidates') : 'Candidate count unresolved') +
+                    ' · ' + (studies === null || studies === undefined ? 'Simulation count unresolved' : format(studies) + ' candidate-study simulations'));
+            });
+            root.querySelectorAll('[data-combined-workload-breakdown]').forEach(summary => {
+                text(summary, enabled && state.known ? format(state.sweep.count) + ' systematic · ' +
+                    format(state.count - state.sweep.count) + ' named · Maximum ' + format(combinedCandidateLimit) + ' candidates in total.' : '');
+            });
+            root.querySelectorAll('[data-combined-workload-draws]').forEach(summary => {
+                text(summary, drawParts.join(' · ')); summary.hidden = !drawParts.length;
+            });
+            root.querySelectorAll('[data-combined-workload-limits]').forEach(summary => {
+                const parts = [];
+                if (Number.isFinite(simulationLimit)) parts.push(format(simulationLimit) + ' candidate-study simulations');
+                if (ivivc && Number.isFinite(limits.ivivc_propagation_draws)) parts.push(format(limits.ivivc_propagation_draws) + ' IVIVC propagation draws');
+                if (ivivc && Number.isFinite(limits.ivivc_point_draws)) parts.push(format(limits.ivivc_point_draws) + ' evaluated point draws');
+                text(summary, parts.length ? 'Request limits: ' + parts.join(' · ') + '.' : '');
+            });
+            root.querySelectorAll('[data-combined-workload-sampling]').forEach(link => {
+                link.hidden = !combinedSideVaries(link.dataset.combinedWorkloadSampling);
+            });
+            root.querySelectorAll('[data-combined-workload-ivivc]').forEach(link => { link.hidden = !ivivc; });
             root.querySelectorAll('[data-combined-workload-summary]').forEach(summary => {
                 summary.dataset.candidateSimulations = workload?.candidateSimulations ?? '';
                 summary.dataset.propagationDraws = workload?.propagationDraws ?? '';
                 summary.dataset.pointDraws = workload?.pointDraws ?? '';
-                if (!workload) { summary.textContent = 'Resolve the candidate counts to estimate the requested work.'; return; }
-                const parts = [workload.candidateSimulations === null ? 'Enter a valid simulated-study count.' :
-                    workload.candidateSimulations.toLocaleString() + ' candidate-study simulations'];
-                if (combinedIVIVC?.checked) {
-                    if (workload.propagationDraws !== null) parts.push(workload.propagationDraws.toLocaleString() + ' IVIVC propagation draws');
-                    if (workload.pointDraws !== null) parts.push(workload.pointDraws.toLocaleString() + ' evaluated point draws');
-                }
-                summary.textContent = parts.join(' · ');
+                if (!workload) { text(summary, enabled ? 'Resolve the candidate counts to estimate the requested work.' : 'Choose an assessment to estimate calculation size.'); return; }
+                text(summary, [studies === null ? 'Enter a valid simulated-study count.' :
+                    format(studies) + ' candidate-study simulations', ...drawParts].join(' · '));
+            });
+            const problems = enabled ? state.issues.map(issue => issue.message).concat((workload?.issues || [])
+                .filter(issue => !state.issues.some(item => item.field_id === issue.field)).map(issue => issue.message)) : [];
+            const unknownPoints = ivivc && workload?.pointDraws === null;
+            const noteText = problems.length ? problems.join(' ') : unknownPoints ?
+                'The complete point-draw total is checked during calculation, including imported target observations. Settings are not reduced automatically.' :
+                'Counts describe requested work, not a runtime estimate. Reference preparation and schedule generation also take time.';
+            root.querySelectorAll('[data-combined-workload-attention]').forEach(note => {
+                note.hidden = !problems.length && !unknownPoints;
+                note.dataset.state = problems.length ? 'error' : 'pending';
+                text(note, note.hidden ? '' : noteText);
             });
             root.querySelectorAll('[data-combined-workload-note]').forEach(note => {
                 note.dataset.state = !state.valid || (workload && !workload.valid) ? 'error' : 'ready';
-                const problems = state.issues.map(issue => issue.message).concat((workload?.issues || [])
-                    .filter(issue => !state.issues.some(item => item.field_id === issue.field)).map(issue => issue.message));
-                if (problems.length) { note.textContent = problems.join(' '); return; }
-                note.textContent = combinedIVIVC?.checked && workload?.pointDraws === null ?
-                    'The complete point-draw total is checked during calculation, including imported target observations. Settings are not reduced automatically.' :
-                    'Counts describe requested work, not a runtime estimate. Reference preparation and schedule generation also take time.';
+                text(note, enabled ? noteText : 'Choose an assessment to estimate calculation size.');
             });
             return workload;
         }
@@ -807,7 +845,7 @@
                 summary.dataset.expandedCount = state.sweep.count ?? '';
                 summary.textContent = state.sweep.valid ? state.sweep.count + ' generated candidates. Each environment uses its own sampling opportunities and timing requirements.' : state.sweep.error;
             });
-            const workload = combinedAvailable() ? updateCombinedWorkload(state) : null;
+            const workload = updateCombinedWorkload(state);
             return {...state, workload};
         }
 
@@ -1240,7 +1278,8 @@
         });
         root.addEventListener('click', event => {
             const link = event.target.closest('[data-combined-setup-link]');
-            if (!link || !(link.closest('[data-combined-setup-overview]') || link.closest('[data-combined-setup-map]')) || task.value !== 'combined') return;
+            if (!link || !(link.closest('[data-combined-setup-overview]') || link.closest('[data-combined-setup-map]') ||
+                    link.closest('[data-combined-workload-overview]')) || task.value !== 'combined') return;
             event.preventDefault();
             const active = id => {
                 const target = document.getElementById(id);
