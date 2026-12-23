@@ -1523,9 +1523,17 @@ The controller hides rows for filtering and moves existing row elements for sort
 preserving checkboxes, open details, and colors. Sorting only refreshes the table;
 an outcome sort follows subsequent metric changes. Focus and table scroll survive
 row moves; hiding the focused row moves focus to another visible checkbox or the
-scope control. The controller reads the inspection module's public selection after
-its handlers run, including rejected sixth checks and Clear selection, and removes
-its listeners on disposal. It never owns or rewrites the inspection selection.
+scope control. Inspection publishes `design-combined-selection-changed` on the
+result container after committing the selection and updating its checkboxes and
+status. This includes initial selection, rejected sixth checks, and Clear
+selection. The comparison controller then reads inspection's public selection
+to refresh its count, selected-only table, and selected-only effort plot.
+It also reads the current selection when initialized after inspection and removes
+its listener on disposal. It never owns or rewrites the inspection selection.
+Synchronization uses the committed-selection notification rather than a microtask
+from the original click/change event: native user events can run microtasks between
+listeners, before inspection has handled that event. Regression checks include
+these listener checkpoints, sorting, and an 81-candidate independent sweep.
 
 The **Sampling effort and outcomes** plot offers new distinct times (N),
 replicates per proposed time (n), and new measurements for one explicit

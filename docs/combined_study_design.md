@@ -590,7 +590,9 @@ The first requested candidate is
 selected initially; this is an input-order default, not a performance ranking.
 Colors stay consistent across the selected schedules, recovery curves, and
 IVIVC details. Deselect a design to make room for another, or use **Clear
-selection** to start again.
+selection** to start again. Both selection counts and the table and effort plot's
+Show selected views follow the same current selection. Clearing it leaves those
+selected-only views empty until another design is chosen.
 
 In **Independent curve recovery**, lines show pointwise medians and shading
 shows the 2.5th–97.5th percentiles across the same complete available recovered

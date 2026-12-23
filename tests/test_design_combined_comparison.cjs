@@ -103,6 +103,17 @@ function fixture(data = payload(), {missingRenderer = false, closed = false} = {
             for (const listener of this.listeners[event.type] || []) listener(event);
             if (event.bubbles && this.parentElement) this.parentElement.dispatchEvent(event);
         }
+        async dispatchTrustedEvent(event) {
+            event.target ||= this;
+            const path = [];
+            for (let element = this; element; element = event.bubbles ? element.parentElement : null) path.push(element);
+            for (const element of path) for (const listener of [...(element.listeners[event.type] || [])]) {
+                listener(event);
+                // Native user events can run a microtask checkpoint between
+                // listeners. Scripted dispatchEvent holds the JS call stack.
+                await Promise.resolve();
+            }
+        }
     }
     const holder = new Element('data-combined-result'), root = holder.append(new Element('data-combined-comparison'));
     const add = (attribute, parent = root) => parent.append(new Element(attribute));
@@ -132,6 +143,7 @@ function fixture(data = payload(), {missingRenderer = false, closed = false} = {
     const tableScope = add('data-combined-screening-scope', tableControls), tableContext = add('data-combined-screening-context', tableControls);
     const sort = add('data-combined-screening-sort', tableControls), tableStatus = add('data-combined-screening-status');
     const tableEmpty = add('data-combined-screening-empty'), clear = add('data-combined-inspection-clear');
+    const inspectionStatus = add('data-combined-inspection-status');
     const screening = add('data-combined-screening'), screeningHeading = add('data-combined-screening-heading', screening);
     const screeningAvailabilityHeading = add('data-combined-screening-availability-heading', screening), screeningBody = add('data-combined-screening-body', screening);
     const screeningRows = new Map();
@@ -161,13 +173,15 @@ function fixture(data = payload(), {missingRenderer = false, closed = false} = {
         }, Plots: {resize: target => { calls.resizes.push(target); return Promise.resolve(); }}};
         vm.runInNewContext(renderer, {window, console: {warn() {}}});
     }
-    vm.runInNewContext(views, {window}); vm.runInNewContext(source, {window}); vm.runInNewContext(inspection, {window});
+    vm.runInNewContext(views, {window}); vm.runInNewContext(source, {window});
+    vm.runInNewContext(inspection, {window,
+        CustomEvent: class {constructor(type, options = {}) {this.type = type; Object.assign(this, options);}}});
     window.DesignCombinedComparison.initialize(holder); window.DesignCombinedInspection.initialize(holder);
     window.DesignPlots?.initialize(holder);
     return {holder, root, assessment, metric, description, outcomeContext, panel, view, environmentField, environment,
         companionField, companionLabel, companion, countsContext, matrix, matrixHeading, matrixTable, matrixCaption, matrixStatus,
         matrixLegend, matrixScale, matrixScaleLabel, matrixHelp, plotPanel, axis, scope, availability, target, fallback, status, encoded, calls, window,
-        screening, screeningHeading, screeningAvailabilityHeading, screeningRows, tableScope, tableContext, sort, tableStatus, tableEmpty, clear, document,
+        screening, screeningHeading, screeningAvailabilityHeading, screeningRows, tableScope, tableContext, sort, tableStatus, tableEmpty, clear, inspectionStatus, document,
         selection: () => plain(window.DesignCombinedInspection.getSelection(holder)),
         screeningIds: () => screening.querySelectorAll('[data-combined-screening-row]').map(row => row.getAttribute('data-combined-screening-row')),
         visibleIds: () => screening.querySelectorAll('[data-combined-screening-row]').filter(row => !row.hidden).map(row => row.getAttribute('data-combined-screening-row')),
@@ -177,6 +191,9 @@ function fixture(data = payload(), {missingRenderer = false, closed = false} = {
         cells: () => [...(matrixTable.innerHTML || '').matchAll(/data-combined-matrix-candidate="([^"]*)"/g)].map(match => match[1]),
         select(id, checked) { const control = screeningRows.get(id).control;
             control.checked = checked; control.dispatchEvent({type: 'change', bubbles: true}); },
+        async trustedSelect(id, checked) { const control = screeningRows.get(id).control;
+            control.checked = checked; await control.dispatchTrustedEvent({type: 'change', bubbles: true}); },
+        async trustedClear() { await clear.dispatchTrustedEvent({type: 'click', bubbles: true}); },
         reveal(id, grouped = false) {
             const button = add(grouped ? 'data-combined-matrix-group' : 'data-combined-matrix-reveal', matrixTable);
             button.setAttribute(grouped ? 'data-combined-matrix-group' : 'data-combined-matrix-reveal', id);
@@ -550,6 +567,54 @@ test('selected-only plots update after real inspection handlers without applying
     assert.match(f.availability.textContent, /0 of 0 candidates/);
 });
 
+test('native event checkpoints keep checkbox counts and selected-only table and plot in sync', async () => {
+    const data = independentPayload(), template = data.candidates[0];
+    data.candidates = [];
+    for (const vitroN of [3, 5, 7]) for (const vitroRep of [1, 2, 4])
+        for (const vivoN of [3, 5, 7]) for (const vivoRep of [1, 2, 4]) {
+            const candidate = plain(template), id = 'joint-' + data.candidates.length;
+            Object.assign(candidate, {id, name: id,
+                allocation: {in_vitro: {number_of_times: vitroN, replicates: vitroRep},
+                    in_vivo: {number_of_times: vivoN, replicates: vivoRep}},
+                effort: {in_vitro: {additional: vitroN, replicates: vitroRep, measurements: vitroN * vitroRep},
+                    in_vivo: {additional: vivoN, replicates: vivoRep, measurements: vivoN * vivoRep}}});
+            candidate.metrics[data.metrics[0].key].value = data.candidates.length / 100;
+            data.candidates.push(candidate);
+        }
+    const before = JSON.stringify(data), f = fixture(data); await settle();
+    f.change(f.view, 'plot'); f.change(f.scope, 'selected'); f.change(f.tableScope, 'selected'); await settle();
+    const assertSelection = ids => {
+        assert.deepEqual(f.selection().selectedIds, ids);
+        assert.deepEqual([...f.screeningRows].filter(([, row]) => row.control.checked).map(([id]) => id), ids);
+        assert.deepEqual(new Set(f.visibleIds()), new Set(ids));
+        assert.match(f.tableStatus.textContent, new RegExp('Showing ' + ids.length + ' of 81 designs · ' + ids.length + ' selected'));
+        assert.match(f.inspectionStatus.textContent, ids.length ? new RegExp(ids.length + ' of 5 designs selected') : /No designs selected/);
+        assert.deepEqual(new Set(f.latest().data.flatMap(trace => trace.meta.candidate_ids)), new Set(ids));
+    };
+    assertSelection(['joint-0']);
+    for (let index = 1; index < 5; index++) {
+        await f.trustedSelect('joint-' + index, true); await settle();
+        assertSelection(data.candidates.slice(0, index + 1).map(candidate => candidate.id));
+    }
+    // Rejected programmatic changes must also publish the accepted selection.
+    f.select('joint-5', true); await settle();
+    assertSelection(['joint-0', 'joint-1', 'joint-2', 'joint-3', 'joint-4']);
+    f.change(f.sort, 'metric-desc'); await settle();
+    assert.deepEqual(f.visibleIds(), ['joint-4', 'joint-3', 'joint-2', 'joint-1', 'joint-0']);
+    await f.trustedSelect('joint-1', false); await settle();
+    assertSelection(['joint-0', 'joint-2', 'joint-3', 'joint-4']);
+    await f.trustedClear(); await settle();
+    assertSelection([]);
+    assert.equal(f.tableEmpty.hidden, false);
+    assert.equal(f.clear.disabled, true);
+    f.change(f.tableScope, 'all'); await settle();
+    assert.equal(f.visibleIds().length, 81);
+    await f.trustedSelect('joint-8', true); await settle();
+    f.change(f.tableScope, 'selected'); await settle();
+    assertSelection(['joint-8']);
+    assertUnchanged(f, data, before);
+});
+
 test('matrix navigation reveals hidden candidates while retaining the sort and assigned inspection colors', async () => {
     const f = fixture(groupedPayload()); await settle(); f.change(f.view, 'joint');
     f.change(f.sort, 'metric-desc'); f.change(f.tableScope, 'selected'); await settle();
@@ -742,12 +807,23 @@ test('renderer failures keep table values intact and a subsequent view update ca
     assert.equal(missing.fallback.hidden, false); assert.match(missing.status.textContent, /Numerical values/);
 });
 
-test('disposal removes visual and table listeners and ignores queued selection synchronization', async () => {
+test('disposal removes visual and selection listeners while reinitialization reads the current selection', async () => {
     const f = fixture(payload()); await settle();
+    f.select('candidate-1', true);
     const status = f.tableStatus.textContent, ids = f.screeningIds(), draws = f.calls.draws.length;
-    f.select('candidate-1', true); f.window.DesignCombinedComparison.dispose(f.holder); await settle();
+    assert.match(status, /2 selected/);
+    f.window.DesignCombinedComparison.dispose(f.holder);
+    await f.trustedClear(); await settle();
     assert.equal(f.tableStatus.textContent, status);
+    assert.deepEqual(f.selection().selectedIds, []);
     f.change(f.axis, 'replicates'); f.change(f.sort, 'metric-desc'); f.toggle(true); await settle();
     assert.equal(f.calls.draws.length, draws); assert.deepEqual(f.screeningIds(), ids);
     const row = f.screeningRows.get('candidate-0'); f.reveal('candidate-0'); assert.equal(row.details.open, false);
+    f.window.DesignCombinedComparison.initialize(f.holder); await settle();
+    assert.match(f.tableStatus.textContent, /0 selected/);
+    f.change(f.tableScope, 'selected');
+    assert.deepEqual(f.visibleIds(), []);
+    await f.trustedSelect('candidate-1', true); await settle();
+    assert.deepEqual(f.visibleIds(), ['candidate-1']);
+    assert.match(f.tableStatus.textContent, /1 selected/);
 });

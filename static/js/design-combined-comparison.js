@@ -159,18 +159,13 @@
     }
 
     function syncSelection(state) {
-        if (state.selectionPending) return;
-        state.selectionPending = true;
-        // Inspection owns the selection and enforces its five-design limit.
-        // Read after its event handler, including when it rejects a sixth check.
-        Promise.resolve().then(() => {
-            state.selectionPending = false;
-            if (state.disposed) return;
-            state.selectedIds = window.DesignCombinedInspection?.getSelection(state.owner).selectedIds || [];
-            const metric = state.overview.metrics.find(item => item.key === state.metric.value);
-            if (metric) renderScreening(state, metric);
-            if (state.scope?.value === 'selected') renderPlot(state);
-        });
+        if (state.disposed) return;
+        // Inspection publishes only after committing the checkbox selection.
+        // A microtask from the original user event can run before its handler.
+        state.selectedIds = window.DesignCombinedInspection?.getSelection(state.owner).selectedIds || [];
+        const metric = state.overview.metrics.find(item => item.key === state.metric.value);
+        if (metric) renderScreening(state, metric);
+        if (state.scope?.value === 'selected') renderPlot(state);
     }
 
     function matrixCell(state, candidates, metric) {
@@ -501,10 +496,7 @@
             } else if ([state.assessment, state.environment, state.metric, state.axis, state.scope, state.companion, state.view].includes(event.target)) render(state);
         };
         state.selectionChanged = event => {
-            if (event.target.matches?.('[data-combined-inspection-select]')) syncSelection(state);
-        };
-        state.selectionClicked = event => {
-            if (event.target.closest?.('[data-combined-inspection-clear]')) syncSelection(state);
+            if (event.target === state.owner) syncSelection(state);
         };
         state.clicked = event => {
             const button = event.target.closest?.('[data-combined-matrix-reveal]');
@@ -523,8 +515,7 @@
         state.toggled = () => { if (state.panel.open) renderPlot(state); };
         root.addEventListener('change', state.changed);
         root.addEventListener('click', state.clicked);
-        state.owner.addEventListener('change', state.selectionChanged);
-        state.owner.addEventListener('click', state.selectionClicked);
+        state.owner.addEventListener('design-combined-selection-changed', state.selectionChanged);
         state.panel?.addEventListener('toggle', state.toggled);
         states.set(root, state);
         render(state);
@@ -540,8 +531,7 @@
                 state.disposed = true;
                 root.removeEventListener('change', state.changed);
                 root.removeEventListener('click', state.clicked);
-                state.owner.removeEventListener('change', state.selectionChanged);
-                state.owner.removeEventListener('click', state.selectionClicked);
+                state.owner.removeEventListener('design-combined-selection-changed', state.selectionChanged);
                 state.panel?.removeEventListener('toggle', state.toggled);
                 states.delete(root);
             });

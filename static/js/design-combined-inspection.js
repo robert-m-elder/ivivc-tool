@@ -168,6 +168,9 @@
         state.statuses.forEach(element => { element.textContent = message; });
         state.clearButtons.forEach(button => { button.disabled = !count; });
         state.charts.forEach(chart => renderChart(state, chart, chosen, version));
+        state.root.dispatchEvent(new CustomEvent('design-combined-selection-changed', {
+            detail: chosen, bubbles: true,
+        }));
     }
 
     function initialize(root) {
