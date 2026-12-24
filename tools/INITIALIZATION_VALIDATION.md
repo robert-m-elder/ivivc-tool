@@ -16,7 +16,12 @@ python tools/validate_initialization.py --serve
 Open <http://127.0.0.1:5003/>. Set up a small calculation with IVIVC assessment
 selected, using your actual files and usual models and settings. Start with a
 few candidates and 2–5 simulated studies per candidate. Curve recovery can remain
-selected. Click Calculate and wait for the calculation to finish.
+selected. To compare the previous 25-random-start policy against model-derived
+starts only, open **Advanced calculation settings → IVIVC initialization**,
+enable **Include random starting points**, and leave its count at 25. Click
+Calculate and wait for the calculation to finish. Combined 69 defaults that
+option off, so an ordinary capture otherwise records a zero-random-start
+baseline. This launcher preserves whichever policy you choose.
 
 The terminal prints the saved capture path and a ready-to-copy replay command.
 The capture contains at most 12 input pairs, sampled evenly across the assessed
@@ -39,6 +44,11 @@ Copy the printed replay command, or substitute your actual capture filename:
 ```bash
 python tools/validate_initialization.py "profiling-output/initialization/capture-ID.json" --random-starts 3
 ```
+
+Use `--random-starts 0` to compare against model-derived starts only. Existing
+captures with a 25-start baseline can be reused. The smaller policy never adds
+random starts beyond its captured baseline count; a capture with zero random
+starts compares zero against zero, regardless of a larger CLI request.
 
 For each captured pair, the script runs two assessments:
 

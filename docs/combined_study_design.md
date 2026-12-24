@@ -167,11 +167,10 @@ calculation. The summary does not predict elapsed runtime.
 Repeated IVIVC assessments calculate time constants and their sampled uncertainty
 only when the selected prediction method is time-constant rescaling. Response
 ratios and observed-response inverse mapping retain both calibration fits but
-omit these unused derived quantities. Starting-point searches retain their full
-random and model-specific starting sets, seeds and optimization settings. Their
-objective evaluations share the enclosing optimizer's runtime-warning filter
-and use one finite-value check; the residual weighting and sum-of-squares
-objective are unchanged. Study counts and uncertainty-draw defaults are unchanged.
+omit these unused derived quantities. Starting-point searches retain the existing
+local optimizer, residual weighting and sum-of-squares objective. Objective
+evaluations share the enclosing optimizer's runtime-warning filter and use one
+finite-value check. Study counts and uncertainty-draw defaults are unchanged.
 
 Every registered model supplies a deterministic initialization hook. Linear
 uses the least-squares intercept and slope; Linear (zero intercept) uses the
@@ -181,9 +180,30 @@ zero times and signed responses; finite pairs are used only to construct the
 guesses, without changing the fitting pipeline's input handling. Empty or
 degenerate data receive finite neutral guesses; this does not establish
 identifiability or make unavailable fit uncertainty usable. The hooks are shared
-by IVIVC and study-design fitting. Existing random-start counts remain in effect;
-model-derived-only fitting can be checked with the optional local initialization
-validation script using `--random-starts 0`.
+by IVIVC and study-design fitting.
+
+The assessed IVIVC within each simulated study uses **model-derived starts only**
+by default. Every valid model-derived start is still optimized; this does not
+mean taking one unrefined guess. In **Advanced calculation settings**, enable
+**Include random starting points** to add 1–200 random starts per fitted model;
+the count starts at 25, matching the previous search. Approach 1 fits one
+time-mapping model and Approach 2 fits one calibration model per environment.
+The random starts use the existing bounds, seed and sampling scheme. Source,
+reference-building IVIVC, schedule-generation and curve-recovery fitting retain
+their own initialization settings. The separate calibration task and ordinary
+IVIVC APIs retain their existing defaults.
+
+Use additional random starts to check fit stability or investigate an unexpected
+or failed fit. Convergence alone does not certify the best solution. Disabling
+the option requests zero random starts, including after a fit failure; failed
+fits remain in the availability diagnostics. The count is ignored when the
+option or IVIVC assessment is inactive, and generation previews ignore both
+assessment-initialization controls. Existing choices are retained in the draft
+when switching assessments or approaches. The live setup/map describe the active
+initialization policy with links to the advanced controls. The completed
+overview/map and complete settings record the submitted policy. Local validation captures
+retain the actual search count, and profiler metadata records the selected
+policy. Model-derived-only fitting can be checked using `--random-starts 0`.
 
 Within one Combined calculation, Approach 2 reuses a profile fit when that
 environment's analyzed observations, uncertainty/replicate metadata, model and

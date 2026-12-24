@@ -387,6 +387,22 @@
 <div data-design-task="combined" hidden>
     <div data-combined-ivivc-advanced hidden>
         {{ number_field('combined_interval_draws', 'IVIVC uncertainty draws per simulated study', 100, 2, '1', 'Used for fitted relationship and independent target-prediction intervals, separately from generating-source parameter draws.') }}
+        <fieldset id="combined-ivivc-initialization" class="design-input-box design-input-subframe">
+            <legend>IVIVC initialization</legend>
+            <div class="design-field">
+                <label class="design-checkbox-label" for="combined_random_initialization"><input id="combined_random_initialization" name="combined_random_initialization" type="checkbox" value="on" disabled aria-describedby="combined-random-initialization-help"> Include random starting points</label>
+                {{ field_error('combined_random_initialization') }}
+                <p id="combined-random-initialization-help" class="design-help">All model-derived starts are always optimized. Enable additional random starts to check fit stability or investigate unexpected or failed fits. A converged fit can still reach a poor local solution. This option applies to IVIVC assessment within simulated studies; source and curve-recovery fitting use their own settings.</p>
+            </div>
+            <div data-combined-random-starts hidden>
+                <div class="design-field">
+                    <label for="combined_random_starts">Additional random starts per fitted model</label>
+                    <input id="combined_random_starts" name="combined_random_starts" type="number" min="1" max="200" step="1" value="25" required disabled aria-describedby="combined-random-starts-help">
+                    <p id="combined-random-starts-help" class="design-help">Use 1–200. The previous search used 25. More starts take longer and do not guarantee the best solution. Model-derived starts remain included.</p>
+                    {{ field_error('combined_random_starts') }}
+                </div>
+            </div>
+        </fieldset>
     </div>
 </div>
 {%- endmacro %}

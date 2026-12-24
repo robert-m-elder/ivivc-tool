@@ -25,6 +25,7 @@ from .design_combined_references import prepare_combined_environments
 from .design_combined_candidates import discover_generated_sides, expand_combined_candidates
 from .design_combined_schedules import parse_combined_sampling, generate_combined_schedules
 from .design_combined_workload import validate_combined_workload
+from .design_combined_initialization import DEFAULT_RANDOM_STARTS, MAX_RANDOM_STARTS
 
 
 @dataclass
@@ -139,6 +140,11 @@ def _settings(form, canonical, choices):
             random_seed=_number(form, 'random_seed', 12345, integer=True, minimum=0, maximum=2**32-1),
         )
     settings.update(choices)
+    if choices['assess_ivivc']:
+        settings['ivivc_random_initialization'] = _checked(form, 'combined_random_initialization')
+        settings['ivivc_random_starts'] = (_number(form, 'combined_random_starts', DEFAULT_RANDOM_STARTS,
+            integer=True, minimum=1, maximum=MAX_RANDOM_STARTS)
+            if settings['ivivc_random_initialization'] else 0)
     registered = {spec.key for spec in iter_model_specs()}
     recovery_models, generation_models = {}, {}
     for side in choices['active_sides']:
@@ -307,6 +313,8 @@ def run_combined_comparison(form: Mapping, *, existing_in_vitro=None, existing_i
     try:
         assessment = (_assessment_options(settings, prediction=prediction, warnings=prepared.warnings)
                       if settings['assess_ivivc'] else None)
+        if assessment is not None:
+            assessment['analysis_config']['grid_search_num_points'] = settings['ivivc_random_starts']
         environments = {
             side: CombinedEnvironment(
                 existing=prepared.analyzed_existing.get(side), reference=prepared.references.get(side),

@@ -7,6 +7,7 @@ even when no complete candidate could be assessed.
 from __future__ import annotations
 
 from .design_combined_map import completed_calculation_map
+from .design_combined_initialization import initialization_description
 
 
 _SIDES = ('in_vitro', 'in_vivo')
@@ -115,6 +116,8 @@ def completed_combined_overview(result, descriptions, context):
                              'reference weights once.')
     analysis = [('Selected models for fitting within each assessed study.' if assessed else
                  'No study analyses ran; the selected models are listed below.')]
+    if settings['assess_ivivc']:
+        analysis.append('IVIVC initialization: ' + initialization_description(settings) + '.')
     if settings.get('assess_target') and settings['assess_ivivc']:
         target = 'Independent target predictions use the same assessment target across designs.'
         if any(result.source_details[side]['source_kind'] == 'ivivc' for side in sides):

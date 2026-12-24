@@ -599,6 +599,11 @@ function fixture({planning = false, calibration = false, combined = false, sweep
         controls.targetFile = field("combined-target-file", "", targetGroup, "input", "file", "combined_prediction");
         const ivivcAdvanced = element("div", {"data-combined-ivivc-advanced": ""}, group);
         controls.intervalDraws = field("combined_interval_draws", "8", ivivcAdvanced);
+        controls.randomInitialization = field('combined_random_initialization', 'on', ivivcAdvanced, 'input', 'checkbox');
+        controls.randomInitialization.checked = false;
+        controls.randomStartsGroup = element('div', {'data-combined-random-starts': '', hidden: ''}, ivivcAdvanced);
+        controls.randomStarts = field('combined_random_starts', '25', controls.randomStartsGroup, 'input', 'number');
+        element('p', {id: 'combined_random_starts-error', 'data-error-for': 'combined_random_starts', hidden: ''}, controls.randomStartsGroup);
         controls.referenceDraws = calibrationControls ? calibrationControls.referenceDraws : field("reference_draws", "4", details);
         const candidatesGroup = element("fieldset", {id: "combined-candidates", "data-combined-candidates": "", "data-max-candidates": "100"}, group);
         if (sweeps) {
@@ -785,6 +790,72 @@ function calculationStream() {
 const calculationTick = () => new Promise(setImmediate);
 const calculationUpdate = {type: 'progress', stage: 'simulating', completed: 1, total: 4,
     candidate_index: 1, candidate_count: 2, assessment: 'in_vivo', assessment_completed: 1, assessment_total: 2};
+
+test('Combined initialization defaults to model starts and submits random counts only when enabled', async () => {
+    const page = fixture({combined: true, initialTask: 'combined'}), controls = page.combined;
+    assert.equal(controls.randomInitialization.disabled, true);
+    assert.equal(controls.randomStarts.disabled, true);
+    controls.ivivc.checked = true; await page.emit(controls.ivivc, 'change');
+    assert.equal(controls.randomInitialization.disabled, false);
+    assert.equal(controls.randomInitialization.checked, false);
+    assert.equal(controls.randomStarts.disabled, true);
+    assert.equal(controls.randomStartsGroup.hidden, true);
+    assert.equal(page.submitted().has('combined_random_initialization'), false);
+    assert.equal(page.submitted().has('combined_random_starts'), false);
+    assert.match(controls.overview.sections.study_analysis.textContent, /IVIVC initialization: Model-derived starts only/);
+    controls.randomInitialization.checked = true; await page.emit(controls.randomInitialization, 'change');
+    assert.equal(controls.randomStarts.disabled, false);
+    assert.equal(controls.randomStartsGroup.hidden, false);
+    assert.equal(page.submitted().get('combined_random_initialization'), 'on');
+    assert.equal(page.submitted().get('combined_random_starts'), '25');
+    controls.randomStarts.value = '7'; await page.emit(controls.randomStarts, 'input');
+    assert.match(controls.overview.sections.study_analysis.textContent, /7 additional random starts per fitted model/);
+    assert.ok(setupLink(page, 'combined_random_initialization'));
+    assert.equal(setupLink(page, 'combined_random_starts').dataset.setupSection, 'design-calculation-heading');
+    assert.equal(page.requests.length, 0);
+});
+
+test('random-start choices survive assessment, approach and task switches without submitting inactive values', async () => {
+    const page = fixture({combined: true, initialTask: 'combined'}), controls = page.combined;
+    controls.ivivc.checked = true; controls.randomInitialization.checked = true;
+    controls.randomStarts.value = '9'; await page.emit(controls.ivivc, 'change');
+    controls.approach.value = 'approach1'; controls.method.value = 'time_mapping';
+    await page.emit(controls.approach, 'change');
+    assert.equal(page.submitted().get('combined_random_starts'), '9');
+    controls.ivivc.checked = false; await page.emit(controls.ivivc, 'change');
+    assert.equal(page.submitted().has('combined_random_starts'), false);
+    assert.equal(page.submitted().has('combined_random_initialization'), false);
+    assert.equal(controls.randomInitialization.checked, true);
+    controls.ivivc.checked = true; await page.emit(controls.ivivc, 'change');
+    assert.equal(page.submitted().get('combined_random_starts'), '9');
+    page.task.value = 'study'; await page.emit(page.task, 'change');
+    assert.equal(page.submitted().has('combined_random_starts'), false);
+    page.task.value = 'combined'; await page.emit(page.task, 'change');
+    assert.equal(page.submitted().get('combined_random_starts'), '9');
+    controls.randomInitialization.checked = false; controls.randomStarts.value = 'inactive invalid';
+    await page.emit(controls.randomInitialization, 'change');
+    assert.equal(page.submitted().has('combined_random_starts'), false);
+    assert.match(controls.overview.sections.study_analysis.textContent, /Model-derived starts only/);
+    assert.doesNotMatch(controls.overview.issueList.textContent, /random starts/);
+});
+
+test('active invalid random counts receive attention in the IVIVC setup and map entries', async () => {
+    const page = fixture({combined: true, initialTask: 'combined'}), controls = page.combined;
+    controls.ivivc.checked = true; controls.randomInitialization.checked = true;
+    controls.randomStarts.value = '201'; await page.emit(controls.ivivc, 'change');
+    assert.match(controls.overview.sections.study_analysis.textContent, /Review the additional random-start count/);
+    const issue = setupIssues(page, 'study_analysis').find(item => item.textContent.includes('1 to 200'));
+    assert.ok(issue);
+    assert.ok(controls.map.body.textContent.includes('1 to 200'));
+    controls.randomStarts.value = '25'; await page.emit(controls.randomStarts, 'input');
+    assert.doesNotMatch(controls.overview.issueList.textContent, /1 to 200/);
+    assert.doesNotMatch(controls.map.body.textContent, /1 to 200/);
+    assert.match(controls.map.body.textContent, /25 additional random starts per fitted model/);
+    controls.randomStarts.value = ''; await page.emit(controls.randomStarts, 'input');
+    assert.match(controls.overview.issueList.textContent, /Enter the additional random-start count/);
+    controls.randomInitialization.checked = false; await page.emit(controls.randomInitialization, 'change');
+    assert.doesNotMatch(controls.overview.issueList.textContent, /random-start count/);
+});
 
 test('Combined streams real counters at mounted URLs and keeps results until the terminal payload', async () => {
     const page = fixture({combined: true, initialTask: 'combined', mountPrefix: '/tools/design'});

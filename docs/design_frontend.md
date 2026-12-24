@@ -195,6 +195,17 @@ The completed input summary identifies the analysis task and reference source
 or varied environment alongside the file interpretations and numerical settings
 used for that calculation. It remains tied to the submitted inputs when the
 current draft changes.
+Combined IVIVC assessments default to model-derived starting points only.
+**Advanced calculation settings → IVIVC initialization** offers an unchecked
+**Include random starting points** option. Enabling it reveals an additional
+start count of 25, accepting 1–200 per fitted model. All model-derived starts
+remain included and optimized. Only active assessment controls are validated
+and submitted; switching assessments, approaches or tasks preserves the draft
+choice. The live setup and map describe the choice with editing links and local
+attention for an invalid active count. Completed settings and explanations keep
+the submitted policy. This control applies to the assessed IVIVC within each
+simulated study; source, reference-building, generation, recovery and legacy
+task fitting retain their own initialization settings.
 All three tasks begin with concise inputs and interpretation: a description of
 what was assessed, key source/model choices, and common calculation context.
 The complete input record follows immediately in a closed **Complete settings

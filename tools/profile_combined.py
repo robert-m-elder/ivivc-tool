@@ -64,6 +64,7 @@ TARGETS = {
 SETTING_KEYS = (
     'n_simulations', 'reference_draws', 'interval_draws', 'random_seed',
     'approach_id', 'method', 'model_name', 'model_pair', 'interpolation',
+    'ivivc_random_initialization', 'ivivc_random_starts',
     'relationship', 'assess_target', 'recover_in_vitro', 'recover_in_vivo',
     'recovery_models', 'generation_models', 'active_sides', 'modes', 'sources',
     'requested_candidate_count', 'workload',

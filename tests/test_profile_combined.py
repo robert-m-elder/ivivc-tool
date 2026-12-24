@@ -267,6 +267,8 @@ class CombinedProfileTests(unittest.TestCase):
                 report = metadata(directory)
                 self.assertEqual(report['calculation_status'], 'completed')
                 self.assertEqual(report['settings']['approach_id'], 'approach1')
+                self.assertFalse(report['settings']['ivivc_random_initialization'])
+                self.assertEqual(report['settings']['ivivc_random_starts'], 0)
                 self.assertEqual(report['last_progress']['completed'], 2)
                 csv = next(Path(directory).glob('*.csv')).read_text()
                 self.assertIn('ivivc_core.api.fit_ivivc', csv)

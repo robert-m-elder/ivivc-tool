@@ -5,6 +5,7 @@ from ivivc_core import get_approach_spec
 
 from .design_reference_sources import METHOD_LABELS
 from .design_result_details import _times, _variability
+from .design_combined_initialization import initialization_description
 
 
 _SIDES = ('in_vitro', 'in_vivo')
@@ -149,6 +150,7 @@ def completed_calculation_map(result, overview):
     if settings['assess_ivivc']:
         chosen = _models(sections['study_analysis'], lambda role: role.startswith('Assessed IVIVC'))
         lines = ['Fit the selected IVIVC to each study\'s calibration observations when its inputs are usable.']
+        lines.append('IVIVC initialization: ' + initialization_description(settings) + '.')
         if any(result.source_details[side]['source_kind'] == 'ivivc' for side in sides):
             lines.append('This assessed IVIVC has a separate role from the reference-building IVIVC above.')
         if settings['approach_id'] == 'approach1':

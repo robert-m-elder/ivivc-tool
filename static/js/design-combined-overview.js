@@ -99,7 +99,7 @@
                 if (homes.includes(heading)) return heading;
             }
             if (id.startsWith('combined_reference_')) return homes[1];
-            if (/^(n_simulations|reference_draws|random_seed|combined_interval_draws)$/.test(id)) return homes[4];
+            if (/^(n_simulations|reference_draws|random_seed|combined_interval_draws|combined_random_initialization|combined_random_starts)$/.test(id)) return homes[4];
             if (/candidate|sweep|first_time|last_time|time_step|fixed_times|excluded_times|future_policy|include_zero|timing/.test(id)) return homes[3];
             if (/observation|minimum_sd|sd-profile/.test(id)) return homes[2];
             if (/recover|combined-assessments|^combined_(approach|method|model|ivivc_|relationship|assess_target|evaluation_times|response_levels|interpolation)/.test(id)) return homes[0];
@@ -373,6 +373,20 @@
         if (assessIVIVC) {
             flow.ivivc = record();
             ivivc(flow.ivivc, false);
+            const random = checked('combined_random_initialization');
+            const initializationLinks = [link('combined_random_initialization', 'Change initialization')];
+            let initialization = 'Model-derived starts only';
+            if (random) {
+                const count = need('combined_random_starts', 'the additional random-start count');
+                const valid = /^[+-]?\d+$/.test(count) && Number.isSafeInteger(Number(count)) &&
+                    Number(count) >= 1 && Number(count) <= 200;
+                if (count !== 'not supplied' && !valid) problem('invalid', 'combined_random_starts',
+                    'Use 1 to 200 whole additional random starts.', 'random-starts');
+                initialization = valid ? 'Model-derived starts plus ' + Number(count) +
+                    ' additional random starts per fitted model' : 'Review the additional random-start count';
+                initializationLinks.push(link('combined_random_starts', 'Change random-start count'));
+            }
+            line(flow.ivivc, 'initialization', 'IVIVC initialization: ' + initialization + '.', initializationLinks);
             append(parts.study_analysis, flow.ivivc);
             if (checked('combined_relationship')) {
                 flow.relationship = record();

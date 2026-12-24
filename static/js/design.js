@@ -993,6 +993,9 @@
             const ivivc = available && combinedIVIVC && combinedIVIVC.checked;
             root.querySelectorAll('[data-combined-ivivc-controls], [data-combined-ivivc-advanced]').forEach(group => setActive(group, ivivc));
             syncAssessment(ivivc, 'combined', 'combined');
+            const randomInitialization = document.getElementById('combined_random_initialization');
+            root.querySelectorAll('[data-combined-random-starts]').forEach(group =>
+                setActive(group, ivivc && Boolean(randomInitialization?.checked)));
             syncCandidateRows(combinedCandidates, available, 'combined', 'combined_candidate_', combinedSideVaries);
             syncCombinedReplicates();
         }
@@ -1195,8 +1198,12 @@
             const advanced = ['Parameter draws: ' + (value('reference_draws') || 'not specified')];
             if (task.value === 'calibration') advanced.push('IVIVC uncertainty draws: ' +
                 (value('cal_interval_draws') || 'not specified'));
-            if (task.value === 'combined' && combinedIVIVC && combinedIVIVC.checked) advanced.push('IVIVC uncertainty draws: ' +
-                (value('combined_interval_draws') || 'not specified'));
+            if (task.value === 'combined' && combinedIVIVC && combinedIVIVC.checked) {
+                advanced.push('IVIVC uncertainty draws: ' + (value('combined_interval_draws') || 'not specified'));
+                advanced.push(field('combined_random_initialization')?.checked ?
+                    'Additional random starts: ' + (value('combined_random_starts') || 'not specified') :
+                    'IVIVC starts: model-derived only');
+            }
             advanced.push('Simulated studies: ' + (value('n_simulations') || 'not specified'),
                 'Seed: ' + (value('random_seed') || 'not specified'));
             const summaries = {endpoints: endpointSummary(''), 'combined-endpoints': endpointSummary('combined_'),

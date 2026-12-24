@@ -15,6 +15,7 @@ from .design_calibration_results import (
 from .design_candidate_results import _times_text
 from .design_combined_comparison import build_combined_comparison
 from .design_combined_endpoints import build_combined_endpoint_inspection
+from .design_combined_initialization import initialization_description
 from .design_combined_timeline import build_combined_timelines
 from .design_endpoints import endpoint_definitions
 from .design_ivivc_reference import central_generating_relation
@@ -750,6 +751,9 @@ def present_combined_result(result, *, source_summaries=None, profile_summaries=
         setting_rows.extend([('IVIVC approach', settings['approach_id']), *model_rows,
                              ('Prediction method', settings['method']),
                              ('IVIVC interpolation', settings['interpolation']),
+                             ('IVIVC initialization', initialization_description(settings)),
+                             ('Additional random starts per fitted IVIVC model',
+                              str(settings.get('ivivc_random_starts', 25))),
                              ('Propagation draws per fitted IVIVC', str(settings['interval_draws']))])
         if settings.get('target_normalization') is not None:
             transform = settings['target_normalization']
